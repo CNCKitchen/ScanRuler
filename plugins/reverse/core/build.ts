@@ -4536,8 +4536,17 @@ export class Builder {
     const far = planes.length > 0 ? farReach(step.origin, step.dir, sketch ?? { entities: [], constraints: [], nextId: 1 }, planes) : 0
     const lo = typeof step.from === 'number' ? step.from : -far
     let hi = typeof step.to === 'number' ? step.to : far
-    // Towards the face, whichever side of the sketch it lies on.
-    if (toFace) hi = dot(sub(toFace.origin, step.origin), step.dir) >= lo ? far : -far
+    // Towards the plane or face it reaches to, whichever side of the sketch
+    // it lies on — where the line through the profile's middle meets it.
+    const end = toFace ?? (typeof step.from === 'number' && typeof step.to !== 'number' ? step.to : null)
+    if (end) {
+      const c = dot(step.dir, end.normal)
+      if (Math.abs(c) < 1e-9) throw new Error('A plane this extrusion reaches to runs along it, so it never ends it.')
+      const middles = faces.flatMap((f) => k.faces(f).map((x) => x.centroid))
+      const at = middles.length > 0 ? scale(middles.reduce((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]), 1 / middles.length) : step.origin
+      const meets = dot(sub(at, step.origin), step.dir) + dot(sub(end.origin, at), end.normal) / c
+      hi = meets >= lo ? far : -far
+    }
     const parts = faces.map((f) => k.extrude(f, step.dir, Math.min(lo, hi), Math.max(lo, hi)))
     return trimByPlanes(this.kernel, fuseAll(this.kernel, parts), planes, step.origin)
   }

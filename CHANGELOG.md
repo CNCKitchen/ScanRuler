@@ -7,6 +7,13 @@ saves carry the same number as `appVersion`. How a release is cut is in
 
 ## 0.11.4 — 2026-11-28
 
+- **An extrusion to a plane goes towards the plane** (2026-11-29, Reverse
+  engineer, issue 153). With the extent *To a plane* and no taper, the
+  extrusion always ran along the sketch plane's normal: where the plane it
+  reaches to lay behind the sketch, it ran the other way without end. It now
+  runs towards the plane, whichever side it lies on, as a tapered one already
+  did; a plane running along the extrusion, which never ends it, is refused.
+  Thanks to tomfarnham for the report.
 - **One radius fits on a curved foot again** (2026-11-29, Reverse
   engineer). A fillet's radius fitted on the edges of a foot that curves,
   such as a fan blade's root on a coned hub, was often refused as "cannot
