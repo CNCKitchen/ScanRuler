@@ -323,6 +323,9 @@ export interface EdgeInfo {
   endTangents: [Vec3, Vec3]
   /** The edge sampled for drawing, XYZ interleaved. */
   polyline: Float32Array
+  /** A curved edge sampled for reading a round across it, to a micron: the
+   *  drawing's polyline stands hundredths off it (kernelMath.ts finePath). */
+  path?: Float32Array
 }
 
 export interface BuiltBody {

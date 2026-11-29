@@ -27,7 +27,7 @@ import { patternPitch } from './features'
 import type { ThreadCut } from './thread'
 import { type FaceHistory, type KernelBounds, type KernelMesh, type LoopPiece, type Profile, type RawEdge, type RawFace, type Shape, type StepLabel, type StepPart, type Tracked, type WasmSource } from './kernelTypes'
 import { type OcctLike, type XcafReader, type XYZ } from './occtTypes'
-import { circleThrough, edgeKindOf, faceKindOf, parseHistory, partName, sameFace, stepColor, vec, xyz } from './kernelMath'
+import { circleThrough, edgeKindOf, faceKindOf, finePath, parseHistory, partName, sameFace, stepColor, vec, xyz } from './kernelMath'
 import { loopMiddle, rectangleLoop } from './loops'
 import { draftFaces, moveFace, offsetFacesTracked } from './kernelFaces'
 import { asSolid, booleanFuzz, bothFaceHashes, FUZZY_COARSE_MM, fuzzyBooleans, HASH_BOUND, isTrap, keepingSplits, KernelError, readFace, run, tracked, tracedHistory, withSubShapes } from './kernelOps'
@@ -1535,6 +1535,7 @@ export class ReKernel {
             ends: [at(0), at(1)],
             endTangents: [tangentAt(0), tangentAt(1)],
           }
+          if (kind !== 'line') base.path = finePath(at)
           return radius === undefined ? base : { ...base, radius }
         })
       } finally {

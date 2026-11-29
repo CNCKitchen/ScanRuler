@@ -171,19 +171,31 @@ function scanOf(mesh: Mesh, max: number, box: { min: Vec3; max: Vec3 }, noise: n
 
 const sectionOf = (mesh: Mesh) => async (origin: Vec3, normal: Vec3) => sliceMesh(mesh.positions, mesh.indices, origin, normal)
 
-/** The wheel with its foot rounded `radius` as a scan: split to 0.3 mm
- *  about the blade, ±0.015 mm of noise. */
-const scanned = new Map<number, Promise<Mesh>>()
-function scan(radius = R): Promise<Mesh> {
-  let s = scanned.get(radius)
-  if (!s) {
-    s = (async () => {
+/** The wheel with its foot rounded `radius`, meshed fine, once a radius. */
+const roundedFine = new Map<number, Promise<KernelMesh>>()
+function rounded(radius: number): Promise<KernelMesh> {
+  let m = roundedFine.get(radius)
+  if (!m) {
+    m = (async () => {
       const sharp = await build(wheel())
-      const rounded = await build([...wheel(), { id: 5, kind: 'fillet', name: 'Root', body: 2, edges: rootEdges(sharp.body).map((e) => e.fingerprint), radius, chain: true, visible: true }])
-      expect(rounded.ok).toBe(true)
-      return scanOf(rounded.fine, 0.3, { min: [-14, -2, 2], max: [16, 38, 12] }, 0.015)
+      const built = await build([...wheel(), { id: 5, kind: 'fillet', name: 'Root', body: 2, edges: rootEdges(sharp.body).map((e) => e.fingerprint), radius, chain: true, visible: true }])
+      expect(built.ok).toBe(true)
+      return built.fine
     })()
-    scanned.set(radius, s)
+    roundedFine.set(radius, m)
+  }
+  return m
+}
+
+/** That wheel as a scan: split to 0.3 mm about the blade, ±0.015 mm of
+ *  noise unless asked otherwise. */
+const scanned = new Map<string, Promise<Mesh>>()
+function scan(radius = R, noise = 0.015): Promise<Mesh> {
+  const key = `${radius} ${noise}`
+  let s = scanned.get(key)
+  if (!s) {
+    s = rounded(radius).then((fine) => scanOf(fine, 0.3, { min: [-14, -2, 2], max: [16, 38, 12] }, noise))
+    scanned.set(key, s)
   }
   return s
 }
@@ -241,12 +253,27 @@ describe('rounds on an edge of any shape', () => {
     }
   })
 
+  it('reads the round true on every edge of the foot, noise-free, at R2 and R2.5', async () => {
+    // Each place is taken on the edge itself (EdgeInfo.path), not on the
+    // drawing's polyline: its chords, 4 mm long on the blade's sides, stand
+    // up to 0.05 mm off the curve, and so did the corner every trace was
+    // laid through — at R2 a long side read 2.057 and the other 1.958.
+    const sharp = await build(wheel())
+    for (const radius of [2, 2.5]) {
+      const s = await scan(radius, 0)
+      for (const e of rootEdges(sharp.body)) {
+        const read = await readEdgeRound(sectionOf(s), readEdgeOf(e, sharp.body.topology, sharp.body.mesh), { reach: 3 })
+        expect(read.why).toBeUndefined()
+        const off = read.round!.radius / radius - 1
+        expect(Math.abs(off), `R${radius}: ${read.round!.radius} (${read.radii.join(', ')})`).toBeLessThan(0.006)
+        for (const r of read.radii) expect(Math.abs(r! / radius - 1), `R${radius}: ${read.radii.join(', ')}`).toBeLessThan(0.012)
+      }
+    }
+  })
+
   it('gives every edge of the foot a sigma that takes in the round, at R2 as at R1.1', async () => {
-    // A cut square to the foot reads the round a little large on the
-    // blade's outer side and small on its inner one, the more so the larger
-    // the round: at R2, noise-free, +2.9 % and −2.1 %, where the places'
-    // scatter alone said ±0.9 % at two sigmas. As the fit reads them: the
-    // reach 5 % of the part, widened where the round reads at its top.
+    // As the fit reads them: the reach 5 % of the part, widened where the
+    // round reads at its top.
     const sharp = await build(wheel())
     for (const radius of [R, 2]) {
       const s = await scan(radius)

@@ -73,6 +73,8 @@ export interface RawEdge {
   faceHashes: number[]
   /** The edge sampled for drawing, XYZ interleaved. */
   polyline: Float32Array
+  /** A curved edge sampled for reading across it, to a micron (finePath). */
+  path?: Float32Array
   /** The edge's two ends and the unit tangent at each, pointing along the
    *  edge away from its start — what a tangent chain is walked by. */
   ends: [Vec3, Vec3]

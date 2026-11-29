@@ -29,18 +29,17 @@ const FREE_STATIONS = 7
 
 /** What a round on an edge of any other shape may read off by, as a share
  *  of the round, on top of the scatter of its places — added to its sigma.
- *  The cut is square to the sharp edge, and where a face curves along the
- *  edge the ball rolling between the faces touches it outside the cut, so
- *  every place of the edge reads the round a little large (the face bows
- *  away) or small (towards): on a fan blade's foot of plan radius 40 standing
- *  on a cone, noise-free, ±1 % at R1.1, +2.9 / −2.1 % at R2, +4 / −1.8 % at
- *  R2.5, reading the faces off the body's own mesh or one a hundred times
- *  finer alike. Without it the sigma was the places' scatter alone, and a
- *  fit refused one radius on every edge of that foot — 5 to 13 % of noise
- *  seeds at R1.1, all at R2 — depending on the last bits of the arithmetic,
- *  so on one machine and not another. With it none of 900 seeds were, the
- *  worst within 0.68 of its two sigmas, while an edge 10 % off the others
- *  is still told apart (reFilletFree.test.ts). */
+ *  Each place is read against the sharp body's faces, and how the scan's
+ *  noise falls about the round moves the reading more than its places'
+ *  scatter says: on a fan blade's foot on a cone, ±0.015 mm of noise, up
+ *  to 3.7 % at R0.6, 2.1 % at R1.1, 1.3 % at R2 (900 seeds). Without it a
+ *  fit refused one radius on that foot for a third of the seeds at R0.6;
+ *  with it none of 900 were, the worst within 0.73 of its two sigmas (0.30
+ *  at R1.1, 0.17 at R2), while an edge 10 % off the others is told apart
+ *  98 % of the time at R0.6 and always from R1.1 (reFilletFree.test.ts).
+ *  At 2 % the worst came within 0.89, at 1.5 % two were refused. Until
+ *  each place was taken on the edge itself (EdgeInfo.path) a curved edge
+ *  read its round off by up to 4 % besides, from the drawing's polyline. */
 const FREE_SYSTEMATIC = 0.025
 
 const MIDDLE_SHARE = 0.6
@@ -89,7 +88,7 @@ export function readEdgeOf(edge: EdgeInfo, topology: { faces: readonly FaceInfo[
     fingerprint: edge.fingerprint,
     ends: edge.ends,
     surfaces: edge.faces.map((h) => topology.faces.find((f) => f.hash === h)?.fingerprint),
-    ...(mesh?.faceHash ? { polyline: edge.polyline, faceHashes: edge.faces, mesh } : {}),
+    ...(mesh?.faceHash ? { polyline: edge.path ?? edge.polyline, faceHashes: edge.faces, mesh } : {}),
   }
 }
 

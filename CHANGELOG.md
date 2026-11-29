@@ -7,6 +7,17 @@ saves carry the same number as `appVersion`. How a release is cut is in
 
 ## 0.11.4 — 2026-11-28
 
+- **Rounds on a curved edge read true** (2026-11-29, Reverse engineer). On
+  an edge that is neither a line nor a circle, such as a fan blade's root on
+  a coned hub, each place a round was read at was taken on the edge as drawn
+  on screen, whose straight pieces run a few millimetres long and stand up to
+  0.05 mm off a curved edge. The round was read against that corner, so it
+  came out up to 3 % large on one side of a blade and 2 % small on the other
+  at R2, and 4 % at R2.5. That was the real cause behind *One radius fits on
+  a curved foot again* below, not the cut's direction. The places now lie on
+  the edge itself, and a round of 1.1 to 2.5 mm reads within 0.3 % on that
+  foot. A fit of one radius has more room to spare, and an edge 10 % off the
+  others is now always told apart at R2 (three in four before).
 - **An extrusion to a plane goes towards the plane** (2026-11-29, Reverse
   engineer, issue 153). With the extent *To a plane* and no taper, the
   extrusion always ran along the sketch plane's normal: where the plane it
