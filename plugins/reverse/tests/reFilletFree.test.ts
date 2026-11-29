@@ -171,17 +171,21 @@ function scanOf(mesh: Mesh, max: number, box: { min: Vec3; max: Vec3 }, noise: n
 
 const sectionOf = (mesh: Mesh) => async (origin: Vec3, normal: Vec3) => sliceMesh(mesh.positions, mesh.indices, origin, normal)
 
-/** The rounded wheel as a scan: split to 0.3 mm about the blade, ±0.015
- *  mm of noise. */
-let scanned: Promise<Mesh> | null = null
-function scan(): Promise<Mesh> {
-  scanned ??= (async () => {
-    const sharp = await build(wheel())
-    const rounded = await build([...wheel(), { id: 5, kind: 'fillet', name: 'Root', body: 2, edges: rootEdges(sharp.body).map((e) => e.fingerprint), radius: R, chain: true, visible: true }])
-    expect(rounded.ok).toBe(true)
-    return scanOf(rounded.fine, 0.3, { min: [-14, -2, 2], max: [16, 38, 12] }, 0.015)
-  })()
-  return scanned
+/** The wheel with its foot rounded `radius` as a scan: split to 0.3 mm
+ *  about the blade, ±0.015 mm of noise. */
+const scanned = new Map<number, Promise<Mesh>>()
+function scan(radius = R): Promise<Mesh> {
+  let s = scanned.get(radius)
+  if (!s) {
+    s = (async () => {
+      const sharp = await build(wheel())
+      const rounded = await build([...wheel(), { id: 5, kind: 'fillet', name: 'Root', body: 2, edges: rootEdges(sharp.body).map((e) => e.fingerprint), radius, chain: true, visible: true }])
+      expect(rounded.ok).toBe(true)
+      return scanOf(rounded.fine, 0.3, { min: [-14, -2, 2], max: [16, 38, 12] }, 0.015)
+    })()
+    scanned.set(radius, s)
+  }
+  return s
 }
 
 describe('a face’s trace off the body’s cut', () => {
@@ -237,6 +241,23 @@ describe('rounds on an edge of any shape', () => {
     }
   })
 
+  it('gives every edge of the foot a sigma that takes in the round, at R2 as at R1.1', async () => {
+    // A cut square to the foot reads the round a little large on the
+    // blade's outer side and small on its inner one, the more so the larger
+    // the round: at R2, noise-free, +2.9 % and −2.1 %, where the places'
+    // scatter alone said ±0.9 % at two sigmas. As the fit reads them: the
+    // reach 5 % of the part, widened where the round reads at its top.
+    const sharp = await build(wheel())
+    for (const radius of [R, 2]) {
+      const s = await scan(radius)
+      for (const e of rootEdges(sharp.body)) {
+        const read = await readEdgeRound(sectionOf(s), readEdgeOf(e, sharp.body.topology, sharp.body.mesh), { reach: 4, widen: true })
+        expect(read.why).toBeUndefined()
+        expect(Math.abs(read.round!.radius - radius), `R${radius}: ${read.round!.radius} ± ${read.round!.sigma}`).toBeLessThan(2 * read.round!.sigma)
+      }
+    }
+  })
+
   it('says to pick an edge of any shape on the body when only its fingerprint is at hand', async () => {
     const sharp = await build(wheel())
     const e = rootEdges(sharp.body)[0]
@@ -281,6 +302,13 @@ describe('a fillet’s radius fitted on a blade’s foot', () => {
     })
     expect(round.feature.status).toBe('ok')
     expect(round.fitted.radius.readings).toHaveLength(4)
+    // Not on the edge of refusing: every edge well inside the two sigmas
+    // the fit allows it about the median — a fit that only just holds gives
+    // way on another machine, whose arithmetic differs in the last bits
+    // and meshes the part into other triangles.
+    const readings = round.fitted.radius.readings as { value: number; sigma: number }[]
+    const median = [...readings.map((r) => r.value)].sort((a, b) => a - b).slice(1, 3).reduce((a, b) => a + b) / 2
+    for (const r of readings) expect(Math.abs(r.value - median) / (2 * Math.hypot(r.sigma, round.fitted.radius.sigma)), JSON.stringify(readings)).toBeLessThan(0.6)
     expect(round.fitted.radius.value).toBeGreaterThan(1.0)
     expect(round.fitted.radius.value).toBeLessThan(1.2)
     const again = await run<{ fitted: Record<string, { value: number }> }>('reverse.feature.refit', { feature: 'Root', fields: ['radius'] })

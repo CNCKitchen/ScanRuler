@@ -7,24 +7,32 @@
 import { plugins } from '../plugins/registry'
 import { useStore } from '../state/store'
 import { APP_VERSION } from '../version'
-import { useDismiss } from './useDismiss'
+import { useModal } from './modalFocus'
 
 export function ImprintModal() {
   const open = useStore((s) => s.imprintOpen)
   const close = useStore((s) => s.openImprint)
 
-  // Escape closes it. Captured, so the workspace's own Escape handling — which
-  // would discard the draft behind the dialog — never sees the key.
-  useDismiss(open, () => close(false))
+  // Escape closes it; the focus is in it while it is open (modalFocus).
+  const dialog = useModal(open, () => close(false))
 
   if (!open) return null
   // The plugins' notices on the third-party software they ship.
   const notices = plugins().flatMap((p) => (p.notices ? [{ id: p.id, Notices: p.notices }] : []))
   return (
     <div className="modalback" onClick={() => close(false)}>
-      <div className="modal imprint" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={dialog}
+        className="modal imprint"
+        data-test="imprint-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="imprint-title"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modalhead">
-          <h2>Imprint &amp; Privacy Policy</h2>
+          <h2 id="imprint-title">Imprint &amp; Privacy Policy</h2>
           <button className="x" onClick={() => close(false)} aria-label="Close">
             ×
           </button>
@@ -107,8 +115,9 @@ export function ImprintModal() {
             Besides that recovery copy, this tool stores your settings on your device, in your
             browser’s localStorage: preferences such as the navigation scheme, colours, units,
             export and fit options, the guided hints and the Beta switch, and, if you use the
-            agent connection, its port and the token that pairs it with the agent server. No
-            personal data is stored.
+            agent connection, its port and the token that pairs it with the agent server — those
+            two also in the tab’s sessionStorage, so each tab keeps its own pairing. No personal
+            data is stored.
           </li>
           <li>
             A link that opens a file (an address with <code>?open=</code> or <code>/s/</code>)

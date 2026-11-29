@@ -410,7 +410,7 @@ describe('seams in a fitted chamfer’s picks', () => {
     const top = { box: { min: [-13, -13, 29], max: [13, 13, 31] }, kind: 'circle' }
     await run('reverse.feature.add', { feature: { kind: 'chamfer', name: 'Scan C1', body: 'Pin', edges: [top], distance: 1 } })
     await session.settled()
-    const soup = soupOf(useReverse.getState().bodies[0].id, 2)
+    const soup = soupOf(useReverse.getState().bodies[0].id, 4)
     await run('scan.open', { bytes: stlBytes(soup), name: 'pin.stl', discard: true })
     await run('reverse.feature.remove', { feature: 'Scan C1' })
     await session.settled()

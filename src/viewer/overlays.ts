@@ -58,6 +58,13 @@ const RIM_TUBE_PX = 1.5
 const GHOST_OPACITY = 0.4
 const GHOST_BRUSHING_OPACITY = 0.1
 
+/** Pulls a filled element a step toward the camera in the depth test only.
+ *  A plane fitted to a flat scan lies exactly on it, and the two would fight
+ *  for each pixel and stripe in bands; with this the filled element wins
+ *  there. Nothing moves: the fitted vertices and the depth test stay as they
+ *  are. The committed shell and the ghost of a pending fit both take it. */
+const ON_SURFACE = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 } as const
+
 export interface OverlayElement {
   id: number
   name: string
@@ -390,15 +397,12 @@ export class Overlays {
       } else {
         // The fitted element itself stays on screen — translucent and without
         // depth writes so the scan surface, centre marker and distance lines
-        // stay readable through it. The polygon offset is what keeps it from
-        // fighting the depth buffer along a surface it was fitted to and lies
-        // exactly on: coplanar with the scan, the two would stripe.
+        // stay readable through it, and offset so it does not stripe on the
+        // surface it was fitted to (ON_SURFACE).
         const shell = (mats.shell ??= new THREE.MeshStandardMaterial({
           transparent: true,
           depthWrite: false,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1,
+          ...ON_SURFACE,
           roughness: 0.4,
           metalness: 0,
           side: THREE.DoubleSide,
@@ -1002,6 +1006,7 @@ export class Overlays {
       transparent: true,
       opacity: this.previewBrushing ? GHOST_BRUSHING_OPACITY : GHOST_OPACITY,
       depthWrite: false,
+      ...ON_SURFACE,
       roughness: 0.4,
       metalness: 0,
       side: THREE.DoubleSide,

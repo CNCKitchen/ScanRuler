@@ -80,6 +80,52 @@ export function meshVolume(m: { positions: ArrayLike<number>; indices: ArrayLike
   return Math.abs(v) / 6
 }
 
+/** Whether a face of the shape lies on an offset surface: what a wall, a
+ *  thickened sheet and an offset body have where the body is freeform. */
+export function hasOffsetFace(occt: OcctLike, shape: number): boolean {
+  const faces = occt.getSubShapes(shape, 'face')
+  try {
+    return faces.some((f) => occt.surfaceType(f) === 'offset')
+  } finally {
+    for (const f of faces) occt.release(f)
+  }
+}
+
+/** The chord a mesh checking a volume is drawn to, as a share of the
+ *  shape's diagonal, and the angle, radians: a few parts in a thousand
+ *  short of the volume, in a few hundredths of a second. */
+const CHECKING_CHORD = 1 / 1000
+const CHECKING_ANGLE = 0.2
+
+/** A shape's volume off a mesh of a copy, which leaves its own triangles
+ *  alone — the kernel's own where the mesh does not close, a face of it
+ *  not drawn: a hole lets any volume through. */
+export function volumeOffMesh(occt: OcctLike, shape: number): number {
+  const box = occt.getBoundingBox(shape)
+  const size = Math.hypot(box.xmax - box.xmin, box.ymax - box.ymin, box.zmax - box.zmin)
+  const copy = occt.copy(shape)
+  try {
+    const m = occt.meshShape(copy, { linearDeflection: Math.max(size * CHECKING_CHORD, 1e-3), angularDeflection: CHECKING_ANGLE })
+    const whole = m.indices.length > 0 && (!m.faceGroups || m.faceGroups.length / 3 >= occt.subShapeCount(copy, 'face')) && closes(m)
+    return whole ? meshVolume(m) : occt.getVolume(shape)
+  } finally {
+    occt.release(copy)
+  }
+}
+
+/**
+ * A shape's volume for a check on a shape made to be tried — an offset, a
+ * core, a slab — and let go: whether it has any, whether it is the larger.
+ * The kernel's own, except where a face lies on an offset surface: the
+ * kernel integrates such a face on a B-spline it fits to it first (occt-wasm
+ * 5.17.2 on), exact to parts in 10⁷ and half a second a face, every time it
+ * is asked. There the volume is read off a mesh. A body's own volume is
+ * ReKernel.volume: the kernel's always, read once.
+ */
+export function checkVolume(occt: OcctLike, shape: number): number {
+  return hasOffsetFace(occt, shape) ? volumeOffMesh(occt, shape) : occt.getVolume(shape)
+}
+
 /**
  * The indices without a triangle two of whose corners lie on one point. The
  * mesher leaves one where a surface closes to a point, a cone's apex: its

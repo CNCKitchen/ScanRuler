@@ -6,21 +6,24 @@
 // answer "yes" is remembered in this browser.
 
 import { usePrefs } from '../state/prefsStore'
-import { useDismiss } from './useDismiss'
+import { useModal } from './modalFocus'
 
 export function AgentDataWarning() {
   const asking = usePrefs((s) => s.agentDataAsking)
   const answer = usePrefs((s) => s.answerAgentData)
-  useDismiss(asking, () => answer(false))
+  // Over Settings when its switch asked: Escape answers this, not both.
+  const dialog = useModal(asking, () => answer(false))
 
   if (!asking) return null
   return (
     <div className="modalback" onClick={() => answer(false)}>
       <div
+        ref={dialog}
         className="modal agentdata"
         data-test="agent-data-warning"
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby="agent-data-title"
         onClick={(e) => e.stopPropagation()}
       >

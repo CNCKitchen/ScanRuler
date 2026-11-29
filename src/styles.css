@@ -2897,6 +2897,13 @@ button.x:disabled {
   gap: 10px;
 }
 
+/* A modal takes the focus itself when it opens (ui/modalFocus), as the place
+   the first Tab starts from: no ring round the whole dialog for that. Its
+   controls keep theirs. */
+.modal[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
 .modalhead {
   display: flex;
   align-items: center;
@@ -3385,6 +3392,11 @@ button.x:disabled {
   border: 1px solid var(--line);
   border-radius: var(--r);
   pointer-events: none;
+}
+
+.splitcap.top {
+  top: 10px;
+  bottom: auto;
 }
 
 .splitcap b {
@@ -4543,6 +4555,12 @@ button.x:disabled {
 
 .ctx-menu button.danger:hover:not(:disabled) {
   color: var(--red);
+}
+
+.ctx-check {
+  display: inline-block;
+  width: 16px;
+  color: var(--accent-d);
 }
 
 .ctx-menu button:disabled {

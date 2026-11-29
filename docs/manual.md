@@ -40,6 +40,7 @@ workspaces have references of their own, in
   - [Local fine fit](#local-fine-fit)
   - [The map](#the-map)
   - [Watching the part deform](#watching-the-part-deform)
+  - [Exporting the model pre-deformed](#exporting-the-model-pre-deformed)
 - [Deviation from a fitted element](#deviation-from-a-fitted-element)
 - [Wall thickness](#wall-thickness)
   - [The two methods](#the-two-methods)
@@ -366,6 +367,26 @@ the centre and the zoom are taken back, so you land looking at what you were
 looking at. Every viewport has one, both halves of the point picker included,
 and it fits whatever is actually being shown — with the scan switched off it
 frames the reference rather than the pair of them.
+
+**Right-click the axis gizmo** for a small menu of what is drawn of the
+coordinate frame, each with a check when on: the **axes at zero** (the X, Y
+and Z arrows out of the origin) and the **XYZ planes at zero** (the X = 0,
+Y = 0 and Z = 0 planes, labelled). The gizmo itself always stays. They stand
+at the origin of the scan's coordinates, which is the part's zero once it has
+been aligned. These switches are kept for the session, not saved in the
+project; the Align part editor shows the whole frame while it is open whatever
+they say, and puts them back as they were when it closes. An agent switches
+the same two with the `axes` and `planes` keys of `view.set` and
+`view.render`.
+
+![The menu that opens when the axis gizmo is right-clicked, with Axes at zero and XYZ planes at zero](images/xyz-datum-menu.png)
+
+With both on, the scan sits among the three planes and the arrows; with only
+the axes on, just the arrows remain; with both off, the view is as it was.
+
+![A scan with the three labelled coordinate planes and the X, Y and Z arrows at zero](images/xyz-datum-planes.png)
+![The same scan with only the X, Y and Z axis arrows at zero](images/xyz-datum-axes.png)
+![The same scan with the coordinate frame switched off](images/xyz-datum-off.png)
 
 The viewport uses a **parallel (orthographic) projection** so nothing is
 foreshortened, and rotates freely around the model's bounding-box center with
@@ -1516,6 +1537,57 @@ Only the picture moves, on the graphics card. The colours, the figures, the
 hover reading, the pins and an exported scan are all the part as measured. The
 loop stops when the marking tools or the point picker come out, since both
 work on the scan where it is, and when a new scan or reference is loaded.
+
+### Exporting the model pre-deformed
+
+A part that is printed, moulded or cast comes out warped. Once you have modelled it,
+compared it with a scan of what came out and watched it
+[deform](#watching-the-part-deform), **Export pre-deformed STL**, under *Pre-deformed
+model* below the animation, saves the model moved the other way: each vertex goes by
+minus the deformation at that place, so making this model, by the same process, should
+bring the part out as it was drawn. It needs a map against a reference part, with the
+scan fitted onto it.
+
+| Control | Unit | What it does |
+| --- | --- | --- |
+| **Correction** | × | How many times the measured deformation is undone. 1× moves each vertex by exactly as much as the scan is out, the other way; less is for a process whose warp does not come out the same each time. Not the animation's Scale, which only exaggerates a picture. |
+| **Smoothing** | length | How far the deformation is averaged over the part, for the animation and the exported model alike. It starts at a hundredth of the part's diagonal. Lower follows the scan closely and carries its noise into the model; higher keeps only the broad warp, and the model moves smoothly. Past a hundredth the field is blurred rather than made coarser, so it does not show steps. It is under *Deformation*, beside the animation's Scale. |
+| **Longest edge** | length | The density of the exported model: the reference is cut until no edge is longer. It starts at a hundredth of the part's diagonal, the length the motion is smoothed over, which is as fine as the deformation has detail. The exact number of triangles is shown beside it. |
+| **Export pre-deformed STL** | — | Saves the model, in the reference's own coordinates and millimetres. |
+
+**Preview pre-deformed** opens a second viewport beside the scan, in the same view, with
+the model as it would be exported, drawn faceted as the STL will be. The same key, now
+reading *Hide the pre-deformed preview*, puts it away. While it is up **Update pre-deform**
+works the model out again from the Correction and Longest edge as they stand: changing
+either does not move the preview by itself, and the line under the keys says when it no
+longer matches them. The preview shares the second place with the scan-and-reference
+*Split view*, so opening one puts the other away, and it goes with the fit it was made
+under when that is cleared.
+
+The motion is smoothed as the animation's is, but every reading counts in full: the
+animation moves a reading past the end of the colour scale only as far as the end, the
+exported model does not, so the file does not change with the colour scale. A point with
+no reading does not count. Each reading is placed where it was measured from on the
+reference, which is where the model's vertices are, and a vertex with no scan within a
+grid cell of it, such as a part of the model the scan does not cover, stays where it was;
+the status line after the export says how many. Where the scan stops, the model goes
+from moved to unmoved within a cell or two, not gradually.
+
+1× is exact where the deformation is even over the smoothing length: a face raised by
+0.3 mm everywhere comes down by 0.3 mm. Smoothing averages what lies within it, so
+within a smoothing length or two of an edge or corner the faces either side are averaged
+together, a bump narrower than the smoothing is corrected by less than its height, and
+the two faces of a wall or a hole narrower than about twice the smoothing, which moved
+apart or together, average out and are not corrected. Lower the smoothing to keep such
+detail, as far as the scan's noise allows.
+
+The cut bisects every edge longer than the one asked for, edge by edge, so two
+triangles sharing an edge cut it alike and a closed model stays closed. It adds
+vertices on the model's own flat triangles, so a curved face stays as faceted as the
+reference was; the finer cut lets the model follow the field, not become rounder. A
+long thin triangle costs more than its area suggests, which is why the count is worked
+out rather than estimated. The cut stops at two million triangles and leaves its
+longest edges, which the count then says.
 
 ## Deviation from a fitted element
 

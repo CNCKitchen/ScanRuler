@@ -9,12 +9,13 @@
 // with it ride on it here, out of the way of the paths that have no use for
 // them, and are read where the scan is prepared.
 
-import { unzipSync } from 'fflate'
 import { is3mfFile, isGlbFile, isModelFile, isTextureFile } from '../core/formats'
-import { assertImageDecodable } from '../core/flat/image'
 import type { ObjCompanions, TextureImage } from '../core/parsers/objTexture'
 import { glbColourImages } from '../core/parsers/glb'
-import { ArchiveLimitError, limitedArchiveFilter, THREE_MF_LIMITS, type ArchiveLimits } from '../core/parsers/archiveLimits'
+import { THREE_MF_LIMITS, type ArchiveLimits } from '../core/parsers/archiveLimits'
+import { countPackedTextures } from '../core/parsers/threemfTextures'
+import { extractTexturesOffThread } from '../core/textureClient'
+import { decodeImage } from '../core/textureDecode'
 
 /** What came with a model file, by the file. */
 const companions = new WeakMap<File, readonly File[]>()
@@ -95,23 +96,24 @@ export async function readCompanions(files: readonly { name: string; bytes: Uint
 
 /** What the worker reads a scan with besides its own bytes: the files that
  *  came with a textured OBJ (readCompanions), or the images a 3MF or a GLB
- *  packs — decoded here, as the worker has no way to — a 3MF's named by
- *  their path in the package, a GLB's by their place in the file (see
- *  parsers/glb). The package's thumbnails, under Metadata/, are not the
- *  part's; nor are a GLB's normal and roughness maps. */
+ *  packs, decoded — a 3MF's named by their path in the package, a GLB's by
+ *  their place in the file (see parsers/glb). A GLB's normal and roughness
+ *  maps are not the part's colour.
+ *
+ *  A 3MF's images are unpacked and decoded in a worker of their own
+ *  (parsers/threemfTextures), so the page does not stop while a large
+ *  texture is read; a 3MF without any starts none. A worker that fails
+ *  fails the import, with why. Where nothing can decode an image — a run
+ *  without a browser — the part comes in without its colours, as it would
+ *  with them missing. */
 export async function scanCompanions(name: string, bytes: Uint8Array, extras: readonly { name: string; bytes: Uint8Array }[], limits: ArchiveLimits = THREE_MF_LIMITS): Promise<ObjCompanions | undefined> {
   if (isGlbFile(name)) return glbCompanions(bytes)
   if (!is3mfFile(name)) return readCompanions(extras)
-  let packed: Record<string, Uint8Array>
-  try {
-    packed = unzipSync(bytes, { filter: limitedArchiveFilter((f) => /\.(png|jpe?g)$/i.test(f.name) && !/^\/?metadata\//i.test(f.name), limits) })
-  } catch (error) {
-    if (error instanceof ArchiveLimitError) throw error
-    return undefined // the worker says what is wrong with the file
-  }
-  const images: TextureImage[] = []
-  for (const [path, data] of Object.entries(packed)) {
-    const img = await decodeImage(path, data).catch(() => null)
+  if (countPackedTextures(bytes, limits) === 0 || typeof createImageBitmap !== 'function') return undefined
+  const { images, packed } = await extractTexturesOffThread(bytes, limits)
+  // A worker with no OffscreenCanvas hands the images back packed.
+  for (const f of packed) {
+    const img = await decodeImage(f.name, f.bytes).catch(() => null)
     if (img) images.push(img)
   }
   return images.length > 0 ? { materials: [], images } : undefined
@@ -130,21 +132,4 @@ async function glbCompanions(bytes: Uint8Array): Promise<ObjCompanions | undefin
     if (img) images.push(img)
   }
   return images.length > 0 ? { materials: [], images } : undefined
-}
-
-async function decodeImage(name: string, bytes: Uint8Array): Promise<TextureImage> {
-  // Colours as the file has them: no colour management, and no
-  // premultiplying, which would darken whatever the alpha channel holds.
-  assertImageDecodable(name, bytes)
-  const bitmap = await createImageBitmap(new Blob([bytes as BlobPart]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
-  try {
-    const { width, height } = bitmap
-    const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(width, height) : Object.assign(document.createElement('canvas'), { width, height })
-    const ctx = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null
-    if (!ctx) throw new Error('No 2D canvas to read the texture with.')
-    ctx.drawImage(bitmap, 0, 0)
-    return { name, width, height, rgba: ctx.getImageData(0, 0, width, height).data }
-  } finally {
-    bitmap.close()
-  }
 }

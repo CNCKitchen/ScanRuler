@@ -29,7 +29,7 @@ import {
   type SpaceMouseAxisId,
 } from '../viewer/spaceMouse'
 import { VIEW_THEMES, themeById } from '../viewer/viewThemes'
-import { useDismiss } from './useDismiss'
+import { useModal } from './modalFocus'
 import { NumberInput } from './NumberField'
 
 /** The puck's six motions by 3Dconnexion's names, in the order its trainer
@@ -125,7 +125,6 @@ export function SettingsModal() {
   const setHintsOn = useHintPrefs((s) => s.setOn)
   const agentLink = usePrefs((s) => s.agentLink)
   const setAgentLink = usePrefs((s) => s.setAgentLink)
-  const agentDataAsking = usePrefs((s) => s.agentDataAsking)
   const agentPort = usePrefs((s) => s.agentPort)
   const setAgentPort = usePrefs((s) => s.setAgentPort)
   const agentToken = usePrefs((s) => s.agentToken)
@@ -138,10 +137,10 @@ export function SettingsModal() {
   const puckReverse = usePrefs((s) => s.spaceMouseReverse)
   const setPuckReversed = usePrefs((s) => s.setSpaceMouseReversed)
 
-  // Escape closes it. Captured, like the imprint's, so the workspace's own
-  // Escape handling — which would discard the draft behind the dialog — never
-  // sees the key. With the agent warning up over it, the key is the warning's.
-  useDismiss(open && !agentDataAsking, () => close(false))
+  // Escape closes it, and never reaches the workspace, whose Escape would
+  // discard the draft behind. With the agent warning up over it, the key is
+  // the warning's: modalFocus gives it to the dialog on top.
+  const dialog = useModal(open, () => close(false))
 
   if (!open) return null
   const scheme = schemeById(navScheme)
@@ -150,9 +149,12 @@ export function SettingsModal() {
   return (
     <div className="modalback" onClick={() => close(false)}>
       <div
+        ref={dialog}
         className="modal settings"
         data-test="settings-modal"
         role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
         aria-labelledby="settings-title"
         onClick={(e) => e.stopPropagation()}
       >

@@ -28,6 +28,7 @@ import { useEffect, useState } from 'react'
 import { usePrefs } from '../state/prefsStore'
 import { useStore } from '../state/store'
 import { ASK_OFF_MS, useSupportAsk } from '../state/supportAskStore'
+import { useModal } from './modalFocus'
 
 let closedThisLoad = false
 
@@ -115,12 +116,14 @@ export function SupportAsk() {
   // While it is up the workspace behind sees no keys: what it would do to them
   // cannot be seen through the blur. Caught on the way down, which leaves the
   // browser's own handling alone: Tab, and Enter on the focused button.
+  // Escape, Tab and the focus are modalFocus's.
+  const dialog = useModal(open, close)
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
       e.stopPropagation()
       const onLink = (e.target as Element | null)?.closest?.('a, button')
-      if (e.key === 'Escape' || (e.key === 'Enter' && !onLink)) close()
+      if (e.key === 'Enter' && !onLink) close()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
@@ -137,10 +140,12 @@ export function SupportAsk() {
       onClick={close}
     >
       <div
+        ref={dialog}
         className="modal supportask"
         data-test="support-ask"
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby="support-ask-title"
         onClick={(e) => e.stopPropagation()}
       >
@@ -164,7 +169,7 @@ export function SupportAsk() {
           Don't show this again for a week
         </label>
         <div className="supportask-foot">
-          <button data-test="support-ask-close" autoFocus onClick={close}>
+          <button data-test="support-ask-close" data-autofocus onClick={close}>
             Close &amp; Continue
           </button>
         </div>

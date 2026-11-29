@@ -2,13 +2,14 @@
 // The units window: what an STL about to be opened is in. Put up by the
 // import (state/unitsPromptStore) before it reads the file, with the last
 // answer offered first; Open reads the file in the units picked, Cancel and
-// Escape leave it unopened. "Don't ask again" makes the answer stand for
+// Escape leave it unopened. Open has the focus when it comes up (modalFocus). "Don't ask again" makes the answer stand for
 // every STL from here on — Settings → Files brings the question back.
 
 import { useEffect, useState } from 'react'
 import { MESH_UNITS, type MeshUnits } from '../core/meshUnits'
 import { usePrefs } from '../state/prefsStore'
 import { useUnitsPrompt } from '../state/unitsPromptStore'
+import { useModal } from './modalFocus'
 
 export function UnitsModal() {
   const request = useUnitsPrompt((s) => s.request)
@@ -27,15 +28,13 @@ export function UnitsModal() {
     setRemember(false)
   }, [request])
 
-  // Escape dismisses, Enter opens. Captured, like the settings window's
-  // keys, so the workspace behind never sees them.
+  // Escape dismisses (modalFocus), Enter opens. Captured, so the workspace
+  // behind never sees them.
+  const dialog = useModal(request !== null, cancel)
   useEffect(() => {
     if (!request) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        cancel()
-      } else if (e.key === 'Enter') {
+      if (e.key === 'Enter') {
         e.stopPropagation()
         // Enter on a focused button is that button's: Cancel focused and
         // Enter pressed opened the file all the same (issue 34). The browser
@@ -46,15 +45,18 @@ export function UnitsModal() {
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [request, units, remember, answer, cancel])
+  }, [request, units, remember, answer])
 
   if (!request) return null
   return (
     <div className="modalback" onClick={cancel}>
       <div
+        ref={dialog}
         className="modal units"
         data-test="units-modal"
         role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
         aria-labelledby="units-title"
         onClick={(e) => e.stopPropagation()}
       >
@@ -99,7 +101,7 @@ export function UnitsModal() {
         </label>
         <div className="modalfoot">
           <button onClick={cancel}>Cancel</button>
-          <button className="primary" data-test="units-open" onClick={() => answer(units, remember)}>
+          <button className="primary" data-test="units-open" data-autofocus onClick={() => answer(units, remember)}>
             Open
           </button>
         </div>

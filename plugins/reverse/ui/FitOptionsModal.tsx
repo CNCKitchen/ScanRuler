@@ -10,6 +10,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useUnits } from '../../../src/app/useUnits'
+import { topModal } from '../../../src/ui/modalFocus'
 import { lengthField, NumberInput } from '../../../src/ui/NumberField'
 import type { SketchChains } from '../app/useReverseWorkspace'
 import { DEFAULT_FIT_OPTIONS, type FitOptions } from '../core/fitOptions'
@@ -44,6 +45,9 @@ export function FitOptionsModal({ open, onClose, chainsOf }: { open: boolean; on
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      // A modal dialog over it — Settings — takes the key. This window is
+      // never inside one.
+      if (topModal()) return
       e.stopPropagation()
       onClose()
     }

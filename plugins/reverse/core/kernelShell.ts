@@ -10,6 +10,7 @@ import type { Vec3 } from '../../../src/core/types'
 import { dot, normalize, sub } from '../../../src/core/vec'
 import type { ReKernel } from './kernel'
 import { parseHistory, sameSurface, vec } from './kernelMath'
+import { checkVolume, hasOffsetFace, volumeOffMesh } from './kernelMesh'
 import { bothFaceHashes, HASH_BOUND, KernelError, readFace, tracked, withSubShapes } from './kernelOps'
 import type { FaceHistory, RawFace, Shape, Tracked } from './kernelTypes'
 import type { OcctLike } from './occtTypes'
@@ -93,7 +94,7 @@ export function shellByOffsetCut(occt: OcctLike, kernel: ReKernel, solid: Shape,
     made.push(cutter)
     const result = tracked(occt, o.cutWithHistory(solid, cutter, kernel.faceHashes(solid), HASH_BOUND))
     const closed = kernel.isClosedSolid(result.shape)
-    if (!closed || !(o.getVolume(result.shape) < o.getVolume(solid) - o.getVolume(core))) {
+    if (!closed || !(checkVolume(occt, result.shape) < checkVolume(occt, solid) - checkVolume(occt, core))) {
       kernel.release(result.shape)
       return closed ? 'the core and the openings cut out took less than the core.' : 'the core and the openings cut out leave no closed solid.'
     }
@@ -119,9 +120,9 @@ function wallUnder(occt: OcctLike, face: number, read: RawFace, solid: Shape, th
   for (const sign of [-1, 1]) {
     const slab = o.thicken(face, sign * thickness, 1e-3)
     const inside = o.common(slab, solid)
-    const within = o.getVolume(inside)
+    const within = checkVolume(occt, inside)
     o.release(inside)
-    if (within > 0.5 * o.getVolume(slab)) return slab
+    if (within > 0.5 * checkVolume(occt, slab)) return slab
     o.release(slab)
   }
   return null
@@ -140,12 +141,12 @@ export function shellPlain(occt: OcctLike, kernel: ReKernel, solid: Shape, faceH
     // away, so a hollow weighs no more than the closed one — the body
     // less its core — and where there is no core to tell, still less
     // than the body.
-    const volume = o.getVolume(solid)
-    const most = Math.min(volume * (1 - 1e-6), typeof core === 'string' ? Infinity : volume - o.getVolume(core) + volume * 1e-4)
+    const volume = checkVolume(occt, solid)
+    const most = Math.min(volume * (1 - 1e-6), typeof core === 'string' ? Infinity : volume - checkVolume(occt, core) + volume * 1e-4)
     const result = withSubShapes(occt, solid, 'face', faceHashes, (faces) =>
       tracked(occt, o.shellWithHistory(solid, faces, thickness, 1e-3, kernel.faceHashes(solid), HASH_BOUND)),
     )
-    if (!kernel.isClosedSolid(result.shape) || !(o.getVolume(result.shape) < most)) {
+    if (!kernel.isClosedSolid(result.shape) || !(checkVolume(occt, result.shape) < most)) {
       kernel.release(result.shape)
       throw new KernelError('the thick solid handed the body back without hollowing it.')
     }
@@ -165,18 +166,18 @@ function innerCore(occt: OcctLike, solid: Shape, distance: number): Shape | stri
   } catch (e) {
     return `the kernel's offset of the body inward by the wall failed (${rawRefusal(e)}).`
   }
-  if (o.isNull(core) || !(o.getVolume(core) > 1e-9)) {
-    o.release(core)
-    return 'the wall is as thick as the body — nothing is left inside to take away.'
-  }
+  // Its volume is read once, by offsetFault: none is its first finding.
   const fault = offsetFault(occt, solid, core, -distance)
   if (fault === null) return core as Shape
   o.release(core)
+  if (fault === NO_VOLUME) return 'the wall is as thick as the body — nothing is left inside to take away.'
   return `the kernel's offset of the body inward by the wall came out broken: ${fault}.`
 }
 
 /** The sides of a box, as offsetFault names them. */
 const SIDES = ['−x', '−y', '−z', '+x', '+y', '+z']
+/** What offsetFault finds in an offset that is null or holds nothing. */
+const NO_VOLUME = 'it has no volume'
 
 /**
  * What is wrong with the offset `made` the kernel made of `solid` by
@@ -193,9 +194,16 @@ const SIDES = ['−x', '−y', '−z', '+x', '+y', '+z']
  */
 export function offsetFault(occt: OcctLike, solid: Shape, made: number, distance: number): string | null {
   const o = occt
-  if (o.isNull(made) || !(o.getVolume(made) > 1e-9)) return 'it has no volume'
+  if (o.isNull(made)) return NO_VOLUME
+  // Off a mesh where the offset's faces are offset surfaces (checkVolume),
+  // and the body's then too: both meshes run short of their surfaces by
+  // the same skin, so an offset smaller than that skin still tells.
+  const meshed = hasOffsetFace(occt, made)
+  const volume = meshed ? volumeOffMesh(occt, made) : o.getVolume(made)
+  if (!(volume > 1e-9)) return NO_VOLUME
   const grown = distance > 0
-  if (grown ? !(o.getVolume(made) > o.getVolume(solid)) : !(o.getVolume(made) < o.getVolume(solid))) return `it is no ${grown ? 'larger' : 'smaller'} than the body`
+  const body = meshed ? volumeOffMesh(occt, solid) : o.getVolume(solid)
+  if (grown ? !(volume > body) : !(volume < body)) return `it is no ${grown ? 'larger' : 'smaller'} than the body`
   const outer = o.getBoundingBox(solid)
   const box = o.getBoundingBox(made)
   // How far each side of the box moved out — in, negative.
@@ -254,7 +262,7 @@ export function shellSharpInside(occt: OcctLike, kernel: ReKernel, solid: Shape,
     if (rounds.length === 0) return null
     const sharp = o.defeature(solid, rounds, 0) as Shape
     made.push(sharp)
-    if (o.isNull(sharp) || !(o.getVolume(sharp) > 1e-9)) return 'the rounds no larger than the wall cannot be taken off the body.'
+    if (o.isNull(sharp) || !(checkVolume(occt, sharp) > 1e-9)) return 'the rounds no larger than the wall cannot be taken off the body.'
     // The faces to open, found again on the body without its rounds: a
     // flat face has grown into the corner the round left, on its plane.
     const after = kernel.faces(sharp)
@@ -285,7 +293,7 @@ export function shellSharpInside(occt: OcctLike, kernel: ReKernel, solid: Shape,
     const kept = (hash: number) => (result.history.has(hash) ? result.history.get(hash)!.some((h) => left.has(h)) : left.has(hash))
     const why = !kernel.isClosedSolid(result.shape)
       ? 'the wall cut back to the body is no closed solid.'
-      : !(o.getVolume(result.shape) < o.getVolume(solid) * (1 - 1e-6))
+      : !(checkVolume(occt, result.shape) < checkVolume(occt, solid) * (1 - 1e-6))
         ? 'the wall cut back to the body took nothing away.'
         : before.some((f) => !open.has(f.hash) && !kept(f.hash))
           ? 'a face of the body went with the rounds — a pin or a strip thinner than the wall.'

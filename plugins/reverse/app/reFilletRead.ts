@@ -27,6 +27,22 @@ const STATIONS = 3
  *  more places is what says how well the round is known. */
 const FREE_STATIONS = 7
 
+/** What a round on an edge of any other shape may read off by, as a share
+ *  of the round, on top of the scatter of its places — added to its sigma.
+ *  The cut is square to the sharp edge, and where a face curves along the
+ *  edge the ball rolling between the faces touches it outside the cut, so
+ *  every place of the edge reads the round a little large (the face bows
+ *  away) or small (towards): on a fan blade's foot of plan radius 40 standing
+ *  on a cone, noise-free, ±1 % at R1.1, +2.9 / −2.1 % at R2, +4 / −1.8 % at
+ *  R2.5, reading the faces off the body's own mesh or one a hundred times
+ *  finer alike. Without it the sigma was the places' scatter alone, and a
+ *  fit refused one radius on every edge of that foot — 5 to 13 % of noise
+ *  seeds at R1.1, all at R2 — depending on the last bits of the arithmetic,
+ *  so on one machine and not another. With it none of 900 seeds were, the
+ *  worst within 0.68 of its two sigmas, while an edge 10 % off the others
+ *  is still told apart (reFilletFree.test.ts). */
+const FREE_SYSTEMATIC = 0.025
+
 const MIDDLE_SHARE = 0.6
 
 /** The reaches a read is widened to, as multiples of the one asked, where
@@ -243,8 +259,10 @@ export async function readEdgeRound(
       ...wide,
       ...placed,
     }
-  const r = rounding(reading.radius, shape === 'chamfer' ? 'length' : 'radius', reading.sigma)
-  const round: EdgeRound = { radius: round4(reading.radius), sigma: round4(reading.sigma), nominal: r.nominal, off: r.off, sigmas: r.sigmas, residual: { rms: round4(reading.rms), points: reading.points } }
+  // An edge of any other shape reads off by a share of the round besides.
+  const sigma = free ? Math.hypot(reading.sigma, FREE_SYSTEMATIC * reading.radius) : reading.sigma
+  const r = rounding(reading.radius, shape === 'chamfer' ? 'length' : 'radius', sigma)
+  const round: EdgeRound = { radius: round4(reading.radius), sigma: round4(sigma), nominal: r.nominal, off: r.off, sigmas: r.sigmas, residual: { rms: round4(reading.rms), points: reading.points } }
   const sb = found.flatMap((x) => (x.setbacks ? [x.setbacks] : []))
   if (enough(sb.length)) {
     const s = [0, 1].map((k) => combineValues(sb.map((x) => ({ value: x.s[k], sigma: x.sigma[k], points: x.points, rms: x.rms })))!)

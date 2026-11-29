@@ -5,6 +5,121 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.11.4 — 2026-11-28
+
+- **One radius fits on a curved foot again** (2026-11-29, Reverse
+  engineer). A fillet's radius fitted on the edges of a foot that curves,
+  such as a fan blade's root on a coned hub, was often refused as "cannot
+  be one number" though the part had one radius: on such a foot with a
+  round of 1.1 mm, for 5 to 13 % of scans; with one of 2 mm, always. Which
+  ones were refused could depend on the computer, since its arithmetic
+  differs in the last digits and the part is meshed into other triangles.
+  The reading cuts square to the edge, and where a face curves along the
+  edge it reads the round a little large or small: on that foot by up to
+  1 % at R1.1 and 3 % at R2. The sigma of each such edge's reading now
+  takes in 2.5 % of the round besides the scatter along the edge, so the
+  fit, the nominal it rounds to and the two-sigma check all allow for it.
+  None of 900 test scans is refused now, while an edge 10 % off the others
+  still is. The radius read is the same as before; only edges of any other
+  shape than a line or a circle are affected.
+- **Export the reference pre-deformed** (2026-11-28, pull request 124).
+  Under *Deformation* in the Surface Deviation panel, **Export pre-deformed
+  STL** saves the reference, your modelled part, moved the opposite way to
+  how the scan is out, so a process that warps the part as it did brings it
+  out as drawn. Every vertex moves by minus the **Correction** times the
+  smoothed offset of the scan at that place: at 1× a face measured 0.3 mm
+  high comes down by 0.3 mm. Every reading counts in full, whatever the
+  colour scale is set to. A new **Smoothing** setting says how far the
+  offsets are averaged, for the animation and the model alike: within a
+  smoothing length or two of an edge, and across a wall or hole narrower
+  than about twice it, the correction is averaged and less than the reading.
+  Parts of the model the scan does not cover stay where they are, and the
+  status line counts them. The model is cut finer first, to a **Longest
+  edge** you set, with the exact triangle count beside it; a closed model
+  stays closed, and the cut stops at two million triangles and says so.
+  **Preview pre-deformed** shows the model in a second viewport beside the
+  scan, in the same view, and **Update pre-deform** works it out again from
+  the settings. The file is in the reference's own frame, in millimetres.
+  Agents have it as `deviation.pre_deform`. Thanks to Lihomanov Daniil for it.
+- **Reduce mesh says how far it has got** (2026-11-28, pull request 141,
+  Mesh Tools). A reduction of a large scan showed "Reducing…" and little
+  else for as long as it took. The status strip now names the pass and the
+  points pinned so far, the step it is at, and while it measures the
+  reduced mesh against the scan, both ways, how many of the points it has
+  measured, with the percentage beside WORKING. The percentage is of that
+  one measurement and starts again at the next: how many passes a reduction
+  takes is not known until it holds the tolerance. Simplifying, indexing
+  and sorting cannot tell how far they are and say so. The reduced mesh is
+  the same as before, to the bit. A Cut plane moved wholly off the part
+  failed to preview, so the panel went on showing the last preview and
+  offered to cut; it now says the plane misses the part and waits for one
+  that cuts. Thanks to Myuavbug66 for it.
+- **Several parts at once, each with an agent of its own** (2026-11-28,
+  pull request 145, scanruler-mcp). Each part gets a scanruler-mcp on a port
+  of its own and a tab of its own; the connector's README says how, under
+  *Several parts at once*. A tab used to keep its pairing for the whole
+  browser, so a tab reloaded came back to the server the last tab was paired
+  with: its own agent lost it, and the other server turned it away. Each tab
+  now keeps its own pairing and comes back to its own server; a tab opened
+  afresh starts from the last pairing made in the browser, as before. The
+  folders a server writes into and the last project it opened are now kept
+  per port, so an agent is never pointed at the other part's project. On
+  the default port, 7317, they stay where they were. A server on another
+  port starts the first time after the update with no folders: open the
+  scan or the project through it once. Thanks to doooools for it.
+- **Right-click the corner gizmo to show the coordinate frame**
+  (2026-11-28, pull request 151). Where is zero on the part? A right-click on
+  the X Y Z gizmo in the corner of the 3D view opens a small menu that shows
+  the axis arrows out of the zero point, the three coordinate planes (X = 0,
+  Y = 0, Z = 0), or both, with a check beside what is on. Until now they were
+  only shown while the Align part editor was open, which still shows them
+  whole. Zero is the part's own once it is aligned. The switches last for
+  the session and do not move the camera. An agent has the same two as the
+  `axes` and `planes` keys of `view.set` and `view.render`. Thanks to
+  Myuavbug66 for it.
+- **Kernel updated: occt-wasm 5.17.1 → 5.18.6** (2026-11-27, Reverse
+  engineer). The kernel is now on OCCT 8.0.2. A fillet too large for the
+  short edges at its ends is refused with a message; before, it could crash
+  the kernel, and the workspace had to start it again. The same goes for a
+  body with a face whose outline the kernel cannot check. The kernel now
+  measures the walls a shell, a thickened sheet or an offset leaves on a
+  freeform face exactly: on a lofted test part offset by 1 mm, 5.17.1 read
+  the volume 3 % low inward and 7 % low outward. That measurement takes the
+  kernel 0.1 to 0.8 s for each such wall, so a step on a body with one
+  takes that much longer, once. The sizes a failed shell or offset tries
+  while it looks for the largest wall that fits are checked on a mesh
+  instead: on that part the search takes 0.7 s longer than it did, where
+  measuring every try exactly took 4 to 11 s longer. A flat face is drawn
+  and exported on the same points as before, cut into different triangles.
+  The seeded test parts build as before.
+- **A textured 3MF opens without holding the page still** (2026-11-27,
+  pull request 32). A 3MF's texture images were unpacked and decoded on the
+  page itself, which stopped answering meanwhile: with a 4096 × 4096
+  texture and the processor slowed four times, for up to 160 ms at a
+  stretch and nearly 0.4 s in all. They are now read in a worker of their
+  own, and the page is held no longer than for the same part without its
+  texture. A 3MF without textures starts no worker. A texture that cannot
+  be read, or a worker that fails, now stops the import with a message
+  saying so; before, a damaged texture was passed over and the part opened
+  without its colours. Thanks to Greg-J for finding it.
+- **The keyboard stays in an open dialog** (2026-11-27, pull request 31).
+  Settings, the units question, the agent warning, the imprint and the
+  support card left the keyboard's focus in the workspace behind them, so
+  Tab walked through controls under the dialog. Now the focus goes into a
+  dialog when it opens, Tab and Shift+Tab go round inside it, and closing
+  it puts the focus back where it was, on the button that opened it as a
+  rule. With the agent warning up over Settings, Escape closes the warning
+  only, and the focus goes back to the switch that asked. A menu left open
+  behind a dialog, or the Reverse engineer's fit options window, no longer
+  closes on that Escape too. The fit options window stays a tool window
+  beside the sketch. Thanks to Greg-J for finding it.
+- **No more bands on a fit's preview** (2026-11-27, pull request 40). A
+  plane fitted to a flat face showed its preview striped in dark bands
+  until it was created: the translucent preview lies exactly on the scan,
+  and the two fought over every pixel. It now stands a step forward in the
+  depth test, as a created element always has, and reads as one even
+  colour. The fit itself is unchanged. Thanks to Greg-J for finding it.
+
 ## 0.11.3 — 2026-11-27
 
 - **Best fit no longer stops short on flat parts out of CAD** (2026-11-27).

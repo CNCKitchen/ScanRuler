@@ -14,8 +14,8 @@
 //  - colour, from colour groups, base materials' display colours and
 //    textures (the materials extension), as a colour per vertex: the
 //    vertex takes its first triangle's corner. A texture's image is decoded
-//    on the main thread and comes in with the rest of a textured scan's
-//    files (see objTexture);
+//    beforehand, in a worker of its own (threemfTextures), and comes in with
+//    the rest of a textured scan's files (see objTexture);
 //  - in a slicer's project, what the slicer marks as other than the part —
 //    modifiers, support blockers and enforcers, negative volumes — left out,
 //    as are objects the model itself types as support.

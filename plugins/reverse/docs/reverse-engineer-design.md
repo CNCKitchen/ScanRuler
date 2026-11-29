@@ -271,7 +271,19 @@ Decisions that moved while building, recorded here as the plan says:
   (`unifySameDomainWithHistory`, one to one for an untouched face), and
   what is read by hash across a step without a history — a join's and a
   shell's slivers, a cut's faces elsewhere — also by geometry
-  (ReKernel.stoodBefore, kernelMath sameFace). The pin is
+  (ReKernel.stoodBefore, kernelMath sameFace). 5.18.6 since 2026-11-27,
+  on OCCT 8.0.2: a fillet that outgrows the short edges at its ends and a
+  check of a face whose outline cannot be sampled are refused where they
+  trapped. From 5.17.2 the kernel integrates a swept or an offset face on
+  a B-spline it fits to it first: exact where 5.17.1 read an offset of a
+  loft 3 to 7 % low, and 0.1 to 0.8 s for each offset face every time a
+  volume, an area or a centroid is asked. A body's own volume stays the
+  kernel's, read once (ReKernel.volumeOf); a shape made to be tried and
+  let go — a shell's core, an offset, a wall's slab — is checked off a
+  mesh where it has such a face (kernelMesh checkVolume). 8.0.2 cuts a
+  flat face into other triangles on the same points. 5.18.1 and 5.18.2
+  are not to be pinned: their fillets beside a ruled loft's straight
+  edges took too much away and still passed as valid. The pin is
   exact on purpose, so a fix like that arrives only when someone bumps it:
   look at the wrapper's changelog now and then. The wasm is
   22 MB raw, 7 MB gzipped — not the 4.7 MB brotli the survey quoted; still

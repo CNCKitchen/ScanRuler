@@ -33,7 +33,7 @@ import { draftFaces, moveFace, offsetFacesTracked } from './kernelFaces'
 import { asSolid, booleanFuzz, bothFaceHashes, FUZZY_COARSE_MM, fuzzyBooleans, HASH_BOUND, isTrap, keepingSplits, KernelError, readFace, run, tracked, tracedHistory, withSubShapes } from './kernelOps'
 import { fullWidth } from './kernelRounds'
 import { collapsesInward, type FaceOffsetLimit, faceOffsetLimits, mostSpecific, offsetFault, onCopy, rawRefusal, shellByOffsetCut, shellPlain, shellSharpInside } from './kernelShell'
-import { meshEveryFace, meshVolume } from './kernelMesh'
+import { checkVolume, meshEveryFace, meshVolume } from './kernelMesh'
 import { filesOpenEdges, hasLeftHandedTorus, mendTorusLoops, type SmallConic, smallConics, snapCurveEnds, straightConics } from './kernelStep'
 import { narrowFaces, nearestEdges, nearestFaces, type OddEdge, oddEdges, type OddKind, type Poles, type ShortEdge, shortEdges, shellSpots, strayEdges } from './kernelEdges'
 import { type CutPiece, cutPieces, type PointReading, probePoints, probeRay, type RayHit } from './kernelProbe'
@@ -365,7 +365,7 @@ export class ReKernel {
       OcctKernel: { init(options?: { wasm?: WasmSource }): Promise<unknown> }
     }
     const kernel = (await mod.OcctKernel.init(wasm === undefined ? undefined : { wasm })) as OcctLike
-    return new ReKernel(kernel, 'OCCT 8.0.1 via occt-wasm 5.17.1')
+    return new ReKernel(kernel, 'OCCT 8.0.2 via occt-wasm 5.18.6')
   }
 
   private wire(loop: readonly LoopPiece[]): Shape {
@@ -1571,7 +1571,9 @@ export class ReKernel {
       const type = this.occt.getShapeType(shape)
       if (type !== 'solid' && type !== 'compound') return false
       if (this.occt.subShapeCount(shape, 'solid') < 1) return false
-      return this.occt.isValid(shape) && this.volumeOf(shape) > 1e-9
+      // Whether it has any volume: its own where that is known, else as a
+      // check reads it — a shell tried and let go is asked no more.
+      return this.occt.isValid(shape) && (this.volumes.get(shape) ?? checkVolume(this.occt, shape)) > 1e-9
     })
   }
 

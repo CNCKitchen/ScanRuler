@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// How a dialog or a menu goes away while it is open: Escape, and for a menu
-// a press anywhere outside it, a scroll or the window losing focus.
+// How a menu or a popover goes away while it is open: Escape, and for a menu
+// a press anywhere outside it, a scroll or the window losing focus. A modal
+// dialog's keys are modalFocus's; a menu behind one leaves Escape to it.
 
 import { useEffect, useRef } from 'react'
+import { behindModal } from './modalFocus'
 
 export interface DismissOptions {
   /** `take` (the default): Escape closes and goes no further — caught on its
@@ -25,6 +27,7 @@ export function useDismiss(open: boolean, onClose: () => void, options: DismissO
     const take = escape === 'take'
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      if (behindModal(outside ? document.querySelector(outside) : null)) return
       if (take) e.stopPropagation()
       close()
     }
