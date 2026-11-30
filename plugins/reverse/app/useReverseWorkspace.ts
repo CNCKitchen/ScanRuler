@@ -43,7 +43,7 @@ import { colormapById } from '../../../src/core/field/colormap'
 import { usePrefs } from '../../../src/state/prefsStore'
 import { fmtLen, toDisplay, unitWord } from '../../../src/core/units'
 import { useRePrefs } from '../state/rePrefs'
-import { bodyColor, coordinatePlaneShown, featureOfDraft, gripFieldValue, historyEditOf, reEditorOpen, selectionItems, sketchesUsedBy, snapDraftOf, useReverse, type BodyPick } from '../state/reStore'
+import { bodyColor, coordinatePlaneShown, featureOfDraft, gripFieldValue, historyEditOf, reEditorOpen, selectionItems, sketchesUsedBy, snapDraftOf, useFeatureDraftInputs, useReverse, type BodyPick } from '../state/reStore'
 import type { NetworkData } from '../state/reTypes'
 import { useShell } from '../../../src/state/shellStore'
 import { useStore } from '../../../src/state/store'
@@ -280,7 +280,7 @@ export function useReverseWorkspace({
 
   // The feature on a body being set up, read early: the bodies drawn on
   // the part stand in for one of them while it is edited (see below).
-  const featureDraft = useReverse((s) => s.featureDraft)
+  const featureDraft = useFeatureDraftInputs()
   const editingOnBody = featureDraft?.featureId !== undefined && 'body' in featureDraft && featureDraft.body !== null ? { step: featureDraft.featureId, body: featureDraft.body } : null
   // ---- a feature on a body, being set up -------------------------------------------
   // What it asks the viewport for: a shell its faces, a fillet its edges,

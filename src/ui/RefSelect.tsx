@@ -31,15 +31,28 @@ export function NameField({
   value,
   testId,
   onChange,
+  onEnter,
 }: {
   value: string
   testId: string
   onChange: (name: string) => void
+  onEnter?: () => void
 }) {
   return (
     <label className="field">
       <span>Name</span>
-      <input type="text" data-test={testId} value={value} onChange={(e) => onChange(e.target.value)} />
+      <input
+        type="text"
+        data-test={testId}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (!onEnter || e.key !== 'Enter' || e.nativeEvent.isComposing) return
+          e.preventDefault()
+          e.stopPropagation()
+          onEnter()
+        }}
+      />
     </label>
   )
 }

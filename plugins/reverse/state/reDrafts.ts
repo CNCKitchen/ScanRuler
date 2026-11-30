@@ -22,6 +22,19 @@ import { cloneData, networkReady } from './reNetworkDraft'
 import type { ReState } from './reStore'
 import type { BodyInfo, DraftFace, ExtrudeDraft, FeatureDraft, RevolveDraft } from './reTypes'
 
+/** A new Thicken follows the selected sheet until the name field has its own value. */
+export function featureDraftName(s: Pick<ReState, 'featureDraft' | 'bodies' | 'features' | 'rolledBack'>): string | undefined {
+  const d = s.featureDraft
+  if (d?.kind !== 'thicken' || d.featureId !== undefined || d.name !== undefined) return d?.name
+  const sheet = s.bodies.find((b) => b.id === d.sheet)
+  if (!sheet) return undefined
+  const base = `${sheet.name.replace(/ Shell$/i, '')} Solid`
+  const taken = new Set([...s.features, ...s.rolledBack, ...s.bodies].map((item) => item.name.toLowerCase()))
+  let name = base
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`
+  return name
+}
+
 /** Whether the workspace has an editor open — the row keys stand down. */
 export function reEditorOpen(s: Pick<ReState, 'sketchDraft' | 'extrudeDraft' | 'revolveDraft' | 'featureDraft'>): boolean {
   return s.sketchDraft !== null || s.extrudeDraft !== null || s.revolveDraft !== null || s.featureDraft !== null

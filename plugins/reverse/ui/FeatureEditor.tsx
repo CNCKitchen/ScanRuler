@@ -21,8 +21,8 @@ import { snapFitKind } from '../core/snapFace'
 import { symmetryPlaneRef } from '../core/symmetryPlane'
 import { chamferRadius, faceAgainstThread, maxThreadOffset, minorDiameter, sizeForFace, sizeOf, THREAD_STANDARDS, threadDepth, threadDesignation, threadName, threadProblem, threadSizes, threadsPerInch, type ThreadStandard } from '../core/thread'
 import { describeEdgeIn, describeFaceIn } from '../core/topo'
-import { DEFAULT_SPLIT_TOLERANCE_MM } from '../state/reDrafts'
-import { DEFAULT_WALL_MM, type FeatureDraft, type FeatureDraftKind, featureDraftReady, filletModeSwitch, historyEditOf, snapDraftOf, snapPlanOf, trimToleranceFor, useReverse } from '../state/reStore'
+import { DEFAULT_SPLIT_TOLERANCE_MM, featureDraftName } from '../state/reDrafts'
+import { DEFAULT_WALL_MM, type FeatureDraft, type FeatureDraftKind, featureDraftReady, filletModeSwitch, historyEditOf, snapDraftOf, snapPlanOf, trimToleranceFor, useFeatureDraftInputs, useReverse } from '../state/reStore'
 import { AnalysisRow, BuildSays, ClearPicks, Num, OpFields, PreviewLine, StepFileKey, XyzField } from './featureFields'
 import { fileSize } from './featureReading'
 import { lenBare, lenShort } from './reLength'
@@ -31,12 +31,31 @@ import { SweepFields } from './SweepFields'
 import { NetworkFields } from './NetworkEditor'
 import type { ReactElement } from 'react'
 
+function FeatureEditorHeading({ title, kind, editing, testKind }: { title: string; kind: FeatureDraftKind; editing: boolean; testKind: string }) {
+  const name = useReverse(featureDraftName)
+  const nameOnCreate = !editing && (kind === 'surface' || kind === 'thicken')
+  const heading = kind === 'import' || kind === 'moveBody' ? title : `New ${title.toLowerCase()}`
+  return (
+    <>
+      <div className="sec-head">{editing ? `Edit ${name ?? title}` : heading}</div>
+      {(editing || nameOnCreate) && (
+        <NameField
+          value={name ?? ''}
+          testId={`${testKind}-name`}
+          onChange={(name) => useReverse.getState().setFeatureDraft({ name })}
+          onEnter={nameOnCreate ? () => useReverse.getState().commitFeature() : undefined}
+        />
+      )}
+    </>
+  )
+}
+
 /** The box of a feature on a body, or of a body from an element: one
  *  component for the eight kinds, since each is a body, a pick or a
  *  reference, and a number — with the ghost, the map and the grips the
  *  extrude has. */
 export function FeatureEditor() {
-  const d = useReverse((s) => s.featureDraft)
+  const d = useFeatureDraftInputs()
   const bodies = useReverse((s) => s.bodies)
   const features = useReverse((s) => s.features)
   const preview = useReverse((s) => s.preview)
@@ -1209,8 +1228,12 @@ export function FeatureEditor() {
   const bodyNamed = 'body' in d && d.body !== null ? (bodies.find((b) => b.id === d.body)?.name ?? features.find((f) => f.id === d.body)?.name) : null
   return (
     <div className="draftbox" data-test={`${testKind}-editor`}>
-      <div className="sec-head">{d.featureId !== undefined ? `Edit ${d.name ?? title[d.kind]}` : d.kind === 'import' || d.kind === 'moveBody' ? title[d.kind] : `New ${title[d.kind].toLowerCase()}`}</div>
-      {d.featureId !== undefined && <NameField value={d.name ?? ''} testId={`${testKind}-name`} onChange={(name) => set({ name })} />}
+      <FeatureEditorHeading
+        title={title[d.kind]}
+        kind={d.kind}
+        editing={d.featureId !== undefined}
+        testKind={testKind}
+      />
       <BuildSays featureId={d.featureId} />
       {fields}
       {!planned && !leaning && <PreviewLine preview={ready ? preview : { status: 'idle' }} testPrefix={testKind} />}

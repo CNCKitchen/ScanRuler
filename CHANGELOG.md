@@ -5,6 +5,20 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## Unreleased
+
+- **Name a thickened body from its sheet** (Reverse engineer). Thicken’s Name
+  field follows the Sheet selection until you type a name of your own. A sheet
+  called “Bracket Shell” suggests “Bracket Solid”. The new body takes the name
+  shown in the field. Press Enter in Name to create the feature when it is ready.
+
+- **Name a fitted surface when creating it** (Reverse engineer). Fit surface
+  opens with the next available Surface number. Type a name to use it in the
+  feature list and give its body the same name followed by “Shell”. Keeping the
+  suggested name or clearing the field leaves the body numbered “Shell 1”,
+  “Shell 2”, and so on. Typing the name keeps the current fit preview. Press
+  Enter in the Name field to create the surface once the region is ready.
+
 ## 0.12.0 — 2026-11-30
 
 - **Magic extend: units of a repeating part put in or taken out**
