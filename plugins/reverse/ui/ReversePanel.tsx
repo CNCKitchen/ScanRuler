@@ -102,19 +102,15 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
   const planesShown = useReverse((s) => s.planesShown)
   const building = useReverse((s) => s.building)
   const buildError = useReverse((s) => s.buildError)
-  const sketchDraft = useReverse((s) => s.sketchDraft)
-  const extrudeDraft = useReverse((s) => s.extrudeDraft)
-  const revolveDraft = useReverse((s) => s.revolveDraft)
-  const featureDraft = useReverse((s) => s.featureDraft)
   const len = useLength()
   const re = useReverse
   // Draw the rows again when a number is marked fitted or forgotten.
   useFitMarks((s) => s.version)
-  const editorOpen = reEditorOpen({ sketchDraft, extrudeDraft, revolveDraft, featureDraft })
+  const editorOpen = useReverse(reEditorOpen)
   const scope = useReverse((s) => s.parameterTable.scope)
   /** The feature reopened for editing: the rows after it are drawn set
    *  aside, as the part is built without them while the box is open. */
-  const editingId = editingFeatureId({ sketchDraft, extrudeDraft, revolveDraft, featureDraft })
+  const editingId = useReverse(editingFeatureId)
   const editingAt = editingId === null ? -1 : features.findIndex((f) => f.id === editingId)
   // The box opens above the list, where a row edited from the bottom of a
   // long list cannot see it: the panel scrolls up to it.

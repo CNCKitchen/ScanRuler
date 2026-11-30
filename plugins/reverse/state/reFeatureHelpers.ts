@@ -286,8 +286,7 @@ export function nameBodies<B extends { id: number; name: string; surface?: boole
   return bodies.map((b) => ({ ...b, name: styles[b.id]?.name || (names.get(b.id) ?? `Body ${b.id}`), color: styles[b.id]?.color ?? bodyColor(b.id) }))
 }
 
-export function nameFor(s: Pick<ReState, 'nextOfKind'>, kind: Feature['kind'] | 'coil'): { name: string; nextOfKind: Record<string, number> } {
-  const n = (s.nextOfKind[kind] ?? 0) + 1
+export function nameFor(s: Pick<ReState, 'nextOfKind'>, kind: Feature['kind'] | 'coil', n = (s.nextOfKind[kind] ?? 0) + 1): { name: string; nextOfKind: Record<string, number> } {
   return { name: `${KIND_LABELS[kind]} ${n}`, nextOfKind: { ...s.nextOfKind, [kind]: n } }
 }
 
