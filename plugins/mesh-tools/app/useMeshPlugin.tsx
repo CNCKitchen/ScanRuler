@@ -20,6 +20,8 @@ import { Icon, type IconName } from '../../../src/ui/icons'
 import type { GripSide, PickHit } from '../../../src/viewer/SceneManager'
 import { typedPlace } from '../core/stretch'
 import { STRETCH_CUT_BACK, STRETCH_CUT_ON } from './stretchSetup'
+import { PATTERN_CUT_BACK, PATTERN_CUT_ON, patternCutOf, patternFoundOf } from './patternSetup'
+import { snapCut } from '../core/pattern'
 import { DELETE_MARK_COLOR, FLIP_MARK_COLOR, OFFSET_MARK_COLOR, reductionApplied, SMOOTH_MARK_COLOR, TRIM_MARK_COLOR, useMeshTools, type MeshView, type TrimView, type WrapView } from '../state/meshStore'
 import { reductionScale } from '../core/reduce'
 import { MeshPanel } from '../ui/MeshPanel'
@@ -114,7 +116,7 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
   useEffect(() => tools.watch(), [tools])
   const { reduceField, reduceRgb, copyField, copyRgb } = tools
   const {
-    runReduce, applyReduction, discardReduction, removeIslands, deleteMarked, flipScan, cutScan, mirrorScan, stretchScan, fillScanHoles, smoothScan, densifyScan, offsetScan, shellScan, booleanScan, trimScan,
+    runReduce, applyReduction, discardReduction, removeIslands, deleteMarked, flipScan, cutScan, mirrorScan, stretchScan, patternScan, fillScanHoles, smoothScan, densifyScan, offsetScan, shellScan, booleanScan, trimScan,
     wrap, cancelWrap, applyWrap, discardWrap, adoptEditedCopy, discardEditedCopy,
   } = useMeshWorkspace(tools)
   // The units on screen: the maps' figures and the status lines of the
@@ -124,6 +126,21 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
   const signed = (v: number) => formatSigned(v, units)
 
   const onMesh = useShell((s) => s.workspace === 'mesh')
+  // The coordinate planes are down in Mesh Tools until switched on there —
+  // the part being edited is what is looked at. Leaving, what the other
+  // workspaces showed is put back, and what was chosen here is kept for the
+  // next visit.
+  const meshPlanes = useRef(false)
+  useEffect(() => {
+    const scene = sceneRef.current
+    if (!onMesh || !scene) return
+    const outside = scene.planesShown()
+    scene.setPlanesShown(meshPlanes.current)
+    return () => {
+      meshPlanes.current = scene.planesShown()
+      scene.setPlanesShown(outside)
+    }
+  }, [onMesh, sceneRef])
   const fileName = useStore((s) => s.fileName)
   const report = useMeshTools((s) => s.report)
   const applied = useMeshTools(reductionApplied)
@@ -142,6 +159,9 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
   const hasCopy = useMeshTools((s) => s.copyTriangles !== null)
   // Stretch shows the part as it would leave it in the scan's place.
   const stretchShown = useMeshTools((s) => s.tool === 'stretch' && s.stretchPreview !== null && !s.stretchDragging)
+  // Magic extend shows the part, its units tinted, in the scan's place
+  // while there is a repeat to show.
+  const patternShown = useMeshTools((s) => s.tool === 'pattern' && patternFoundOf(s) !== null)
   const copyDeviation = useMeshTools((s) => s.copyDeviation)
   // The copy waiting while another workspace is on screen, which measures
   // the scan as it was: said there once for each state of the copy — hidden,
@@ -234,7 +254,43 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
   // worked out once it lets go (see useMeshWorkspace) — and kept as one step
   // of the undo history, not one for every move.
   const stretchDrag = useRef<{ at: number; atAuto: boolean; value: number | null; frame: number } | null>(null)
+  // Magic extend's arrows the same way: the cut slid on the part as it is,
+  // the tint and the outlines following once a frame, and, let go, snapped
+  // to the nearest place a cut may go — or a plain stretch's middle near it.
+  const patternDrag = useRef<{ at: number; atAuto: boolean; value: number | null; frame: number } | null>(null)
+  const patternGripDrag = (side: GripSide, delta: number, phase: 'start' | 'move' | 'end'): boolean => {
+    const m = useMeshTools.getState()
+    const found = patternFoundOf(m)
+    if (phase === 'start') {
+      if (!found) return true
+      patternDrag.current = { at: patternCutOf(m, found), atAuto: m.patternAtAuto, value: null, frame: 0 }
+      useMeshTools.setState({ patternDragging: true })
+      return true
+    }
+    const drag = patternDrag.current
+    if (!drag || !found) return true
+    if (phase === 'move') {
+      const along = side === PATTERN_CUT_BACK ? -delta : delta
+      drag.value = Math.min(found.extent.max - found.pitch, Math.max(found.extent.min, drag.at + along))
+      if (!drag.frame) {
+        drag.frame = requestAnimationFrame(() => {
+          drag.frame = 0
+          if (patternDrag.current === drag && drag.value !== null) useMeshTools.setState({ patternAt: drag.value, patternAtAuto: false })
+        })
+      }
+      return true
+    }
+    if (drag.frame) cancelAnimationFrame(drag.frame)
+    patternDrag.current = null
+    useMeshTools.setState({ patternAt: drag.at, patternAtAuto: drag.atAuto, patternDragging: false })
+    if (drag.value !== null) {
+      const snapped = snapCut(found, drag.value, Math.max(0.5, 0.05 * found.pitch))
+      if (snapped !== drag.at) m.setPatternAt(snapped)
+    }
+    return true
+  }
   const gripDrag = (side: GripSide, delta: number, phase: 'start' | 'move' | 'end'): boolean => {
+    if (side === PATTERN_CUT_BACK || side === PATTERN_CUT_ON) return patternGripDrag(side, delta, phase)
     if (side !== STRETCH_CUT_BACK && side !== STRETCH_CUT_ON) return false
     const m = useMeshTools.getState()
     if (phase === 'start') {
@@ -287,7 +343,7 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
     pick: () => {},
     gripDrag,
     hoverReadout: reduceMapShown || copyMapShown,
-    hideScan: showReduced || wrapShown === 'wrap' || (listing && !scanListed) || stretchShown,
+    hideScan: showReduced || wrapShown === 'wrap' || (listing && !scanListed) || stretchShown || patternShown,
     // The view bar's Scan key: with no tool in hand, the same switch as the
     // scan's eye in the parts list; with one, what is on the stage is the
     // tool's to say.
@@ -366,6 +422,7 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
         onCut={() => void cutScan({ units })}
         onMirror={() => void mirrorScan({ units })}
         onStretch={() => void stretchScan({ units })}
+        onMagicExtend={() => void patternScan({ units })}
         onFillHoles={() => void fillScanHoles(undefined, { units })}
         onSmooth={() => void smoothScan(undefined, { units })}
         onDensify={() => void densifyScan({ units })}

@@ -84,7 +84,7 @@ import type {
 } from '../core/types'
 import { blockedRefs, defaultMethod, dependentsOf, type DimensionDraft, type Draft, draftFromElement, type Element, elementColor, evalConstructDraft, freshCounters, freshDraft, keptOf, nextPointPick, reevaluateConstructions, type SelectMode, transformSource, unlinkedSource, withoutRegion } from './elementModel'
 import { type AlignDraft, type AlignmentProposal, alignSlotPicks, withSlotPicks, withSlotRef } from './alignModel'
-import { centreShadowDraft, dimensionRefsOf, type Section, sectionMeasureRefs, type SectionDraft, sectionDraftReady, sectionKeyOf, type SectionKind, specFields, settleSectionDraft } from './sectionModel'
+import { basePlaneRefs, centreShadowDraft, constructionRefsOf, dimensionRefsOf, type Section, sectionMeasureRefs, type SectionDraft, sectionDraftReady, sectionKeyOf, type SectionKind, specFields, settleSectionDraft } from './sectionModel'
 export { type Section, type SectionDraft, sectionDraftColorOf, sectionDraftReady } from './sectionModel'
 export { alignCenterOf, type AlignDraft, alignmentPreview, type AlignmentProposal, type AlignPreview, alignSlotPicks } from './alignModel'
 export { blockedRefs, type DimensionDraft, type Draft, draftColorOf, draftHolds, type Element, orientedDraft, picksItsPoints, type SelectMode } from './elementModel'
@@ -102,7 +102,7 @@ interface AppState {
   vertexCount: number
   triangleCount: number
   /** Half the scan's bounding-box diagonal — the scale constructed elements
-   *  without an inherent size are drawn at. */
+   *  without an inherent size are drawn at. NO_SCAN_SIZE with no scan. */
   modelSize: number
   /** Centre of the scan's bounding box, carried through every applied
    *  alignment — what a first alignment centres on the origin. */
@@ -538,7 +538,7 @@ function freshScanState() {
 /** The constructions and alignments worked out again over `elements`, the
  *  sections standing in as the planes they were cut on. */
 function rebuilt(elements: Element[], s: Pick<AppState, 'modelSize' | 'sections'>): Element[] {
-  return reevaluateConstructions(elements, s.modelSize, sectionMeasureRefs(s.sections))
+  return reevaluateConstructions(elements, s.modelSize, [...sectionMeasureRefs(s.sections), ...basePlaneRefs(s.modelSize)])
 }
 
 /** What deleting `doomed` — elements, and a section if one is among them —
@@ -597,7 +597,7 @@ function withoutRefs(s: AppState, doomed: ReadonlySet<number>): Partial<AppState
                 ...s.draft,
                 refs: s.draft.refs.map((r) => (r !== null && doomed.has(r) ? null : r)),
               }),
-              dimensionRefsOf(elements, sections),
+              constructionRefsOf(elements, sections, s.modelSize),
               s.modelSize,
             )
           : s.draft
@@ -606,12 +606,17 @@ function withoutRefs(s: AppState, doomed: ReadonlySet<number>): Partial<AppState
   }
 }
 
+/** The size things are drawn at with no scan loaded — a hand's width, as
+ *  the stage a model with no scan starts on: a plane constructed off the XY
+ *  plane before any scan is a plane to see, not a millimetre's speck. */
+export const NO_SCAN_SIZE = 50
+
 export const useStore = create<AppState>()((set, get) => ({
   projectName: null,
   setProjectName: (name) => set({ projectName: name?.trim() || null }),
   fileName: null,
   ...freshScanState(),
-  modelSize: 1,
+  modelSize: NO_SCAN_SIZE,
   modelCenter: [0, 0, 0],
   busy: false,
   working: null,
@@ -716,7 +721,7 @@ export const useStore = create<AppState>()((set, get) => ({
 
   startDraft: (kind) =>
     set((s) => ({
-      draft: freshDraft(kind, defaultMethod(kind), s.settings),
+      draft: freshDraft(kind, defaultMethod(kind, s.fileName !== null), s.settings),
       discarded: null,
       dimDraft: null,
       alignDraft: null,
@@ -732,7 +737,7 @@ export const useStore = create<AppState>()((set, get) => ({
     set((s) => {
       const el = s.elements.find((e) => e.id === id)
       if (!el) return {}
-      const draft = draftFromElement(el, dimensionRefsOf(s.elements, s.sections), s.modelSize, s.settings)
+      const draft = draftFromElement(el, constructionRefsOf(s.elements, s.sections, s.modelSize), s.modelSize, s.settings)
       return {
         draft,
         discarded: null,
@@ -838,7 +843,7 @@ export const useStore = create<AppState>()((set, get) => ({
       // built on it.
       if (id !== null && blockedRefs(s.draft.editId, s.elements).has(id)) return {}
       const refs = s.draft.refs.map((r, i) => (i === slot ? id : r))
-      const draft = evalConstructDraft({ ...s.draft, refs }, dimensionRefsOf(s.elements, s.sections), s.modelSize)
+      const draft = evalConstructDraft({ ...s.draft, refs }, constructionRefsOf(s.elements, s.sections, s.modelSize), s.modelSize)
       // A slot filled from the list or by a click on an element hands the
       // pick on to the next empty one, as a click on the scan does.
       const waiting = s.draft.pickSlot
@@ -853,7 +858,7 @@ export const useStore = create<AppState>()((set, get) => ({
       if (m.mode !== 'construct' || m.slots[slot]?.role !== 'point') return {}
       const refs = s.draft.refs.map((r, i) => (i === slot ? null : r))
       return {
-        draft: { ...evalConstructDraft({ ...s.draft, refs }, dimensionRefsOf(s.elements, s.sections), s.modelSize), pickSlot: slot },
+        draft: { ...evalConstructDraft({ ...s.draft, refs }, constructionRefsOf(s.elements, s.sections, s.modelSize), s.modelSize), pickSlot: slot },
         errorText: null,
       }
     }),
@@ -885,7 +890,7 @@ export const useStore = create<AppState>()((set, get) => ({
         },
       ]
       const refs = s.draft.refs.map((r, i) => (i === slot ? id : r))
-      const draft = evalConstructDraft({ ...s.draft, refs, pickSlot: null }, dimensionRefsOf(elements, s.sections), s.modelSize)
+      const draft = evalConstructDraft({ ...s.draft, refs, pickSlot: null }, constructionRefsOf(elements, s.sections, s.modelSize), s.modelSize)
       return {
         nextId: id + 1,
         nextNumber: num + 1,
@@ -901,14 +906,14 @@ export const useStore = create<AppState>()((set, get) => ({
     set((s) => {
       if (!s.draft) return {}
       const params = s.draft.params.map((p, i) => (i === index ? value : p))
-      return { draft: evalConstructDraft({ ...s.draft, params }, dimensionRefsOf(s.elements, s.sections), s.modelSize) }
+      return { draft: evalConstructDraft({ ...s.draft, params }, constructionRefsOf(s.elements, s.sections, s.modelSize), s.modelSize) }
     }),
 
   setDraftParams: (params, note) =>
     set((s) => {
       if (!s.draft) return {}
       return {
-        draft: { ...evalConstructDraft({ ...s.draft, params }, dimensionRefsOf(s.elements, s.sections), s.modelSize), note },
+        draft: { ...evalConstructDraft({ ...s.draft, params }, constructionRefsOf(s.elements, s.sections, s.modelSize), s.modelSize), note },
       }
     }),
 
@@ -1021,7 +1026,7 @@ export const useStore = create<AppState>()((set, get) => ({
           ...d,
           ...edit,
           seed: alive(d.seed) || (d.seed != null && d.seed < 0) ? d.seed : null,
-          refs: d.refs.map((r) => (alive(r) ? r : null)),
+          refs: d.refs.map((r) => (alive(r) || (r != null && basePlaneOf(r) !== undefined) ? r : null)),
           orient:
             d.orient && (alive(d.orient.ref) || basePlaneOf(d.orient.ref) !== undefined)
               ? d.orient

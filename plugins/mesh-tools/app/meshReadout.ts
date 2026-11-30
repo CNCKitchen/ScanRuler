@@ -11,6 +11,7 @@ import type { Vec3 } from '../../../src/core/types'
 import { reductionStale, scanEditFigure, scanEditText, trimStale, useMeshTools, wrapStale, type ScanEdit } from '../state/meshStore'
 import type { TrimReport } from '../core/trimToScan'
 import { booleanSolids } from './booleanSolids'
+import { patternFoundOf } from './patternSetup'
 
 type MeshState = ReturnType<typeof useMeshTools.getState>
 
@@ -45,6 +46,18 @@ function settingsOut(m: MeshState = useMeshTools.getState()) {
       ...(m.stretchPreview ? { preview: m.stretchPreview } : {}),
       ...(m.stretchError ? { error: m.stretchError } : {}),
     },
+    magicExtend: (() => {
+      const found = patternFoundOf(m)
+      return {
+        along: found?.name ?? m.patternAlong,
+        at: m.patternAtAuto ? (found?.cut ?? null) : m.patternAt,
+        count: m.patternCount,
+        search: m.patternStatus,
+        ...(found ? { pitch: found.pitch, units: found.units, also: (m.patternSurvey?.found ?? []).filter((f) => f !== found).map((f) => f.name) } : {}),
+        ...(m.patternPreview ? { preview: m.patternPreview } : {}),
+        ...(m.patternError ? { error: m.patternError } : {}),
+      }
+    })(),
     fillHoles: { size: m.holeSize, patch: m.fillMode },
     smooth: { size: m.smoothSize, limit: m.smoothLimit, keepEdges: m.smoothEdges, scope: m.smoothScope },
     densify: { maxEdge: m.densifyEdge },

@@ -509,6 +509,19 @@ export function methodsForKind(kind: ElementKind): CreationMethod[] {
   return CREATION_METHODS.filter((m) => m.kind === kind)
 }
 
+/** Whether a method works on the scan — a fit, a pick, a search over the
+ *  mesh — rather than from other elements and typed numbers alone. */
+export function needsScan(m: CreationMethod): boolean {
+  return m.mode !== 'construct' || m.surface === true
+}
+
+/** The methods a kind can be made by with no scan loaded: its constructions
+ *  that stand on elements and numbers alone. None for a kind only a fit
+ *  makes. */
+export function scanFreeMethods(kind: ElementKind): CreationMethod[] {
+  return methodsForKind(kind).filter((m) => !needsScan(m))
+}
+
 export function creationMethod(kind: ElementKind, id: string): CreationMethod {
   const m = CREATION_METHODS.find((c) => c.kind === kind && c.id === id)
   if (!m) throw new Error(`Unknown creation method "${id}" for ${kind}.`)

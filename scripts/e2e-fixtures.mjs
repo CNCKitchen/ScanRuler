@@ -258,6 +258,29 @@ export function notchedBlockScan() {
     if (k < 4 && i >= 15 && i < 25) return false
     return true
   }
+  const path = join(mkdtempSync(join(tmpdir(), 'scanruler-shadow-')), 'notched-block.stl')
+  writeFileSync(path, stl('ScanRuler e2e notched block', voxelCorners([nx, ny, nz], filled)))
+  return path
+}
+
+/** A block 52 × 20 × 12 with a row of four square pockets 6 × 6, 9 deep,
+ *  10 apart along X — the end walls 8 thick, the walls between 4: a part
+ *  made of a repeating unit, for Magic extend. Returns the STL's path. */
+export function pocketRowScan() {
+  const [nx, ny, nz] = [52, 20, 12]
+  const filled = (i, j, k) => {
+    if (i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz) return false
+    if (k >= 3 && j >= 7 && j < 13 && i >= 8 && i < 44 && (i - 8) % 10 < 6) return false
+    return true
+  }
+  const path = join(mkdtempSync(join(tmpdir(), 'scanruler-pattern-')), 'pocket-row.stl')
+  writeFileSync(path, stl('ScanRuler e2e pocket row', voxelCorners([nx, ny, nz], filled)))
+  return path
+}
+
+/** The outside faces of a solid made of unit cubes, `filled(i, j, k)` saying
+ *  which, as triangle corners wound outward. */
+function voxelCorners([nx, ny, nz], filled) {
   const corners = []
   for (let i = 0; i < nx; i++)
     for (let j = 0; j < ny; j++)
@@ -281,7 +304,5 @@ export function notchedBlockScan() {
             corners.push(q[0], q[1], q[2], q[0], q[2], q[3])
           }
       }
-  const path = join(mkdtempSync(join(tmpdir(), 'scanruler-shadow-')), 'notched-block.stl')
-  writeFileSync(path, stl('ScanRuler e2e notched block', corners))
-  return path
+  return corners
 }

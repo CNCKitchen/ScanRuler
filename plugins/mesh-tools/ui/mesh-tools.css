@@ -47,3 +47,149 @@
   grid-template-columns: repeat(3, 1fr);
   margin-bottom: 8px;
 }
+
+/* A job's progress in a tool panel: the bar, its percent, and the step the
+   job is at under it. */
+.progressbar {
+  margin: 6px 0 8px;
+}
+
+.progressbar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.progressbar-track {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.progressbar-track span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s ease-out;
+}
+
+/* No figure yet: a short stretch running along the track. */
+.progressbar-track span.waiting {
+  width: 30%;
+  animation: progressbar-run 1.2s ease-in-out infinite;
+}
+
+@keyframes progressbar-run {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+.progressbar-row b {
+  min-width: 3.2em;
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dim);
+}
+
+.progressbar-note {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--dim);
+}
+
+/* Magic extend: what was found, the other directions it was found along,
+   and the units to put in or take out. */
+.pattern-found {
+  margin: 2px 0 6px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.pattern-also {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.pattern-also button {
+  padding: 3px 8px;
+  font-size: 11.5px;
+  border-radius: 11px;
+}
+
+.pattern-units {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.pattern-units > span {
+  flex: 1;
+  font-size: 12px;
+}
+
+.pattern-units button {
+  width: 28px;
+  padding: 4px 0;
+  font-weight: 700;
+}
+
+.pattern-units output {
+  min-width: 3em;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.kv.pattern-cut button {
+  flex: none;
+  padding: 1px 8px;
+  font-size: 11px;
+}
+
+/* Magic extend's + and − on the stage, beside the arrows on the cut: a
+   point on the part, the button stood off it (meshScene placePatternSteps). */
+.pattern-step {
+  width: 0;
+  height: 0;
+}
+
+.pattern-step button {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #d6409f;
+  background: var(--panel, #fff);
+  color: #d6409f;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.pattern-step button:hover:not(:disabled) {
+  background: #d6409f;
+  color: #fff;
+}
+
+.pattern-step button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}

@@ -434,11 +434,11 @@ export function bodyColor(id: number): string {
   return PALETTE[(bodyMaker(id) + 5 + 3 * islandOf(id)) % PALETTE.length]
 }
 
-/** Whether a coordinate plane is drawn: as its eye was set, else shown on a
- *  blank stage — the planes are what a model with no scan starts from — and
- *  hidden over a scan, which says where the part is by itself. */
-export function coordinatePlaneShown(planesShown: Partial<Record<WorldAxis, boolean>>, axis: WorldAxis, hasScan: boolean): boolean {
-  return planesShown[axis] ?? !hasScan
+/** Whether a coordinate plane is drawn: as its eye was set, else shown —
+ *  over a scan as on a blank stage, since where zero is, is what a part is
+ *  modelled from (and the viewport's own planes stand down for these). */
+export function coordinatePlaneShown(planesShown: Partial<Record<WorldAxis, boolean>>, axis: WorldAxis): boolean {
+  return planesShown[axis] ?? true
 }
 
 /** The number the grip field shows, and its unit — or null while no grip

@@ -77,6 +77,7 @@ function stage(): { scene: SceneManager; part: THREE.Group } {
     scanOpacity: () => 1,
     click: () => {},
     sizeStage: () => {},
+    coordinatePlanesChanged: () => {},
     takeIn: () => {},
     framedSphere: () => new THREE.Sphere(new THREE.Vector3(), 400),
   } as unknown as SceneLayerHost

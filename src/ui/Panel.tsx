@@ -13,7 +13,8 @@ import { describeShadow } from '../core/section/shadow'
 import { isExtruded } from '../state/sectionModel'
 import { cutSummary } from '../core/section/slice'
 import { formatPrimary } from '../core/summary'
-import { describeConstruction } from '../core/elements/construct'
+import { describeConstruction, scanFreeMethods } from '../core/elements/construct'
+import { basePlaneOf } from '../core/basePlanes'
 import { unlinkedSource, type Element } from '../state/elementModel'
 import type { CloudFormat } from '../core/exportPointCloud'
 import type { ScaleReference } from '../core/scanScale'
@@ -136,7 +137,7 @@ export function Panel({
    *  follows them (issue 46). */
   const linkedTitle = (el: Element): string | undefined => {
     if (el.source.type !== 'constructed' || !unlinkedSource(el)) return undefined
-    const names = el.source.refs.map((id) => elements.find((e) => e.id === id)?.name ?? '?')
+    const names = el.source.refs.map((id) => basePlaneOf(id)?.name ?? elements.find((e) => e.id === id)?.name ?? '?')
     return `${el.name}: ${describeConstruction(el.source.method, names, el.source.params, units)} — linked, it follows its sources. Open it to unlink.`
   }
   const triangleCount = useStore((s) => s.triangleCount)
@@ -279,7 +280,11 @@ export function Panel({
                 data-test={`fit-${k.id}`}
                 className={draft?.kind === k.id && draft.editId === undefined ? 'on' : undefined}
                 aria-pressed={draft?.kind === k.id && draft.editId === undefined}
-                disabled={!fileName || busy || draft?.editId !== undefined || dimDraft !== null}
+                // With no scan, the kinds that can be constructed — off the
+                // coordinate planes and typed numbers — can be made all the
+                // same; the ones only a fit makes wait for a scan.
+                disabled={(!fileName && scanFreeMethods(k.id).length === 0) || busy || draft?.editId !== undefined || dimDraft !== null}
+                title={!fileName && scanFreeMethods(k.id).length === 0 ? `A ${k.label.toLowerCase()} is fitted to a scan — open one first` : undefined}
                 onClick={() => onStartDraft(k.id)}
               >
                 <Icon name={KIND_ICON[k.id]} />

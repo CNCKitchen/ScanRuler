@@ -11,6 +11,7 @@ import type { ElementKind, ElementSource, FitData, SigmaPreset, Vec3 } from './t
 import { diameterRange, verdictLines, type EvaluatedDimension } from './dimensions'
 import { hasDiameter } from './elements/assumed'
 import { describeConstruction } from './elements/construct'
+import { basePlaneOf } from './basePlanes'
 import {
   extendedSpans,
   fitsInside,
@@ -171,7 +172,7 @@ export function buildSummary(
   units: DisplayUnits = 'mm',
 ): string {
   const nameOf = (id: number): string =>
-    (elements.find((e) => e.id === id) ?? sections.find((sec) => sec.id === id))?.name ?? '?'
+    (basePlaneOf(id) ?? elements.find((e) => e.id === id) ?? sections.find((sec) => sec.id === id))?.name ?? '?'
   const len = (v: number, mmDecimals = 4): string => fmtLen(v, units, mmDecimals)
   const bare = (v: number, mmDecimals = 4): string => fmtLen(v, units, mmDecimals, { bare: true })
   const pos = (v: Vec3): string => formatPos(v, units)

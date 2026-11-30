@@ -8,7 +8,7 @@
 import { transformFit } from '../core/alignment'
 import type { Rigid } from '../core/deviation/rigid'
 import type { Limit, SphereAnchor } from '../core/dimensions'
-import { ConstructionError, creationMethod, evaluateConstruction, takesSurface } from '../core/elements/construct'
+import { ConstructionError, creationMethod, evaluateConstruction, scanFreeMethods, takesSurface } from '../core/elements/construct'
 import type { Extension } from '../core/elements/extend'
 import { moveGuide, type FitGuide } from '../core/fit/guide'
 import { isOrientable, type Orient, OrientError, orientFit, referenceNormal } from '../core/elements/orient'
@@ -289,7 +289,14 @@ export function draftColorOf(s: {
 }
 
 /** Default creation method per kind: the one that touches the scan. */
-export function defaultMethod(kind: ElementKind): string {
+export function defaultMethod(kind: ElementKind, hasScan = true): string {
+  if (!hasScan) {
+    // With no scan, what is made is made off the coordinate planes and typed
+    // numbers: a plane offset from one, a point or a circle where typed.
+    const free = scanFreeMethods(kind)
+    const first = { plane: 'plane-offset', point: 'point-coords', circle: 'circle-coords' }[kind as string]
+    return free.find((m) => m.id === first)?.id ?? free[0]?.id ?? defaultMethod(kind)
+  }
   if (kind === 'point') return 'pick'
   if (kind === 'line') return 'line-two-points'
   if (kind === 'circle') return 'circle-points'

@@ -44,6 +44,14 @@ const PUCK_SETTLE_MS = 250
 export interface ClipSphere {
   center: THREE.Vector3
   radius: number
+  /** A radius about the origin the clip range takes in as well — the
+   *  coordinate planes drawn at zero, which a part standing away from the
+   *  origin does not enclose. 0 or absent for none. */
+  aboutOrigin?: number
+  /** What is drawn past the part, asked every frame — a part a plugin shows
+   *  lengthened before the edit is made — taken in by the clip range as
+   *  well. Null for nothing. */
+  beyond?: () => THREE.Sphere | null
 }
 
 export class OrthoNavigator {
@@ -297,8 +305,23 @@ export class OrthoNavigator {
     const axis = this.tmp2.set(0, 0, -1).applyQuaternion(this.camera.quaternion)
     const d = this.tmp.copy(this.clipSphere.center).sub(this.camera.position).dot(axis)
     const r = this.clipSphere.radius * 1.5 + 1e-3
-    this.camera.near = d - r
-    this.camera.far = d + r
+    let near = d - r
+    let far = d + r
+    // The frame at zero, bracketed too, where it reaches past the part.
+    const o = this.clipSphere.aboutOrigin ?? 0
+    if (o > 0) {
+      const d0 = -this.camera.position.dot(axis)
+      near = Math.min(near, d0 - o * 1.05)
+      far = Math.max(far, d0 + o * 1.05)
+    }
+    const beyond = this.clipSphere.beyond?.()
+    if (beyond) {
+      const d1 = this.tmp.copy(beyond.center).sub(this.camera.position).dot(axis)
+      near = Math.min(near, d1 - beyond.radius * 1.05)
+      far = Math.max(far, d1 + beyond.radius * 1.05)
+    }
+    this.camera.near = near
+    this.camera.far = far
     this.camera.updateProjectionMatrix()
   }
 
@@ -324,7 +347,11 @@ export class OrthoNavigator {
     raycaster.setFromCamera(ndc, this.camera)
     const ray = raycaster.ray
     const along = this.tmp.copy(this.clipSphere.center).sub(ray.origin).dot(ray.direction)
-    const back = along - this.clipSphere.radius * 1.01
+    let back = along - this.clipSphere.radius * 1.01
+    const o = this.clipSphere.aboutOrigin ?? 0
+    if (o > 0) back = Math.min(back, -ray.origin.dot(ray.direction) - o * 1.01)
+    const beyond = this.clipSphere.beyond?.()
+    if (beyond) back = Math.min(back, this.tmp.copy(beyond.center).sub(ray.origin).dot(ray.direction) - beyond.radius * 1.01)
     if (back < 0) ray.recast(back)
   }
 

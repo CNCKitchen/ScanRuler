@@ -44,7 +44,12 @@ export class DatumStage {
   /** Half the side length of the stage quads — what a camera framing the
    *  stage has to enclose. */
   extent(): number {
-    return this.radius * 1.3
+    return DatumStage.extentFor(this.radius)
+  }
+
+  /** The stage's half side for a part of the given radius. */
+  static extentFor(radius: number): number {
+    return radius * 1.3
   }
 
   /** Which of the planes (with their labels) and the axis arrows are drawn.

@@ -215,6 +215,9 @@ export function measureWorkspace({ clientRef, sceneRef }: MeasureDeps) {
     // A new element starts from bare scan, whichever way the last one was
     // collected — the brush stays armed, but nothing is marked for it yet.
     clearPaint()
+    // With no scan, what is built is built about the origin: the stage is
+    // opened there, as the Reverse engineer's blank stage is.
+    if (store.fileName === null) sceneRef.current?.stageWithoutScan(store.modelSize)
     // The kind already in hand, pressed again, starts its box over — it is
     // not put down.
     store.startDraft(kind)

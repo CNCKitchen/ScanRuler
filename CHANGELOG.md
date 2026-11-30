@@ -5,8 +5,49 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
-## 0.11.4 — 2026-11-28
+## 0.12.0 — 2026-11-30
 
+- **Magic extend: units of a repeating part put in or taken out**
+  (2026-11-29, Mesh Tools). A new tool finds the unit a part repeats — the
+  direction, the pitch and the stretch that repeats — and adds or removes
+  whole units, the ends kept as they are: a row of nine pen holders
+  downloaded as an STL becomes a row of eleven, a lid rack of ten fins one
+  of twelve, without going back to CAD. A bar shows the search as it runs;
+  then the units are tinted on the part, the cut outlined, and the panel
+  says *Repeats along X every 26.50 mm, about 9 units*, offering any other
+  direction the part repeats along too. Step the units with − and + in the
+  panel or beside the arrows on the part, and the part is shown as it will
+  be; drag an arrow on the cut or click the part to move it, and it snaps
+  to where the part is the same a pitch on — **Reset** puts it back.
+  **Extend** makes it as one step of the undo history and puts the tool
+  down. An orbit turns about the part as the tool shows it, and in Stretch
+  about the stretched part, rather than where the last turn did; and a part
+  shown much longer than it was is drawn to its far end rather than cut off
+  there, in Stretch too. In the Mesh Tools workspace the coordinate planes
+  are down until switched on from the gizmo's menu. Only clean,
+  straight repeats are offered. Files of several shells — overlapping
+  copies, bodies standing on a base, pockets as inside-out shells — are made
+  one solid first. Agents have `mesh.find_patterns` and `mesh.magic_extend`.
+- **The coordinate planes are up from the start, and something to build on**
+  (2026-11-29). Since the corner gizmo's menu came in, planes went wrong in
+  four ways; each is put right:
+  - The three planes at zero show on a scan from the start. In Reverse
+    engineer they are the workspace's own XY, XZ and YZ planes, the ones a
+    click sketches on, now shown over a scan too: the gizmo's *XYZ planes
+    at zero* and the `planes` key of `view.set` switch those, and no second
+    set is drawn beside them.
+  - Planes at zero were cut off by the view's depth when the part sat away
+    from the origin. The view now reaches as deep as they do while they are
+    shown.
+  - *Offset from plane* and the other constructions that take a plane offer
+    the XY, YZ and XZ planes beside the measured ones and the sections. A
+    plane built on one stays with the coordinate frame.
+  - With no scan open, the kinds that can be constructed (plane, point,
+    line and circle) can be made from the coordinate planes and typed
+    numbers, a plane 20 mm off the XY plane to sketch or extrude to in
+    Reverse engineer, say. The stage opens about the origin at a hand's
+    width. Such elements are not saved in a project yet: a project keeps
+    its elements with its scan.
 - **Rounds on a curved edge read true** (2026-11-29, Reverse engineer). On
   an edge that is neither a line nor a circle, such as a fan blade's root on
   a coned hub, each place a round was read at was taken on the edge as drawn
@@ -40,6 +81,8 @@ saves carry the same number as `appVersion`. How a release is cut is in
   None of 900 test scans is refused now, while an edge 10 % off the others
   still is. The radius read is the same as before; only edges of any other
   shape than a line or a circle are affected.
+## 0.11.4 — 2026-11-28
+
 - **Export the reference pre-deformed** (2026-11-28, pull request 124).
   Under *Deformation* in the Surface Deviation panel, **Export pre-deformed
   STL** saves the reference, your modelled part, moved the opposite way to

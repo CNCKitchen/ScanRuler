@@ -19,6 +19,7 @@ import { flipTriangles } from './core/flip'
 import { cutMesh, cutPreview } from './core/cut'
 import { mirrorMesh } from './core/mirror'
 import { stretchMesh } from './core/stretch'
+import { extendPattern, solidOf, surveyPattern, type PatternResult, type PatternSettings, type PatternSurvey } from './core/pattern'
 import { fillHoles, surveyHoles } from './core/fillHoles'
 import { smoothMesh } from './core/smooth'
 import { densifyMesh } from './core/densify'
@@ -26,6 +27,7 @@ import { booleanMesh, closedness } from './core/boolean'
 import { offsetMesh, thickenMesh } from './core/offset'
 import { hollowMesh } from './core/hollow'
 import { loadManifold } from './core/manifold'
+import type { Manifold } from 'manifold-3d'
 import { defaultBreakSpeck, findBreak } from './core/breakSurface'
 import { prepareBody, trimToScan, type PreparedBody } from './core/trimToScan'
 import { selectVertices } from './core/select'
@@ -41,6 +43,51 @@ let edited: MeshGraph | null = null
  *  under its key: finding the break and making the piece ask for the same
  *  body one after the other. */
 let trimBody: { key: string; body: PreparedBody } | null = null
+
+/** Magic extend's work on the mesh it was made of: the mesh made one
+ *  solid, the survey of it, and the last few previews — stepping +1, +2, +1
+ *  asks for the same ones again. Dropped, the solid freed, when another mesh
+ *  is worked on or this one moves. */
+let pattern: {
+  mesh: MeshGraph
+  solid: Manifold
+  survey: { key: string; result: PatternSurvey } | null
+  previews: { key: string; result: PatternResult }[]
+} | null = null
+
+const PREVIEWS_KEPT = 4
+
+function dropPattern(): void {
+  pattern?.solid.delete()
+  pattern = null
+}
+
+async function patternOf(g: MeshGraph, ctx: WorkerContext): Promise<NonNullable<typeof pattern>> {
+  if (pattern?.mesh === g) return pattern
+  dropPattern()
+  ctx.progress('Loading the mesh boolean…', 0)
+  const wasm = await loadManifold()
+  ctx.progress('Making one solid of the part…', 0.02)
+  pattern = { mesh: g, solid: solidOf(wasm, g.positions, g.indices, g.vertexCount), survey: null, previews: [] }
+  return pattern
+}
+
+/** The part with units put in or taken out, worked out once for each
+ *  setting while the mesh stands. */
+async function patternMade(g: MeshGraph, settings: PatternSettings, ctx: WorkerContext, say: boolean): Promise<PatternResult> {
+  const p = await patternOf(g, ctx)
+  const key = JSON.stringify(settings)
+  const known = p.previews.find((x) => x.key === key)
+  if (known) return known.result
+  const wasm = await loadManifold()
+  // A preview says nothing: the panel shows it is being worked out, and a
+  // line in the status strip would stand after it.
+  if (say) ctx.progress(settings.count > 0 ? 'Putting the units in…' : 'Taking the units out…')
+  const result = extendPattern(wasm, p.solid, g, settings)
+  p.previews.push({ key, result })
+  if (p.previews.length > PREVIEWS_KEPT) p.previews.shift()
+  return result
+}
 
 type Payload<K extends keyof MeshToolsOps> = MeshToolsOps[K]['payload']
 
@@ -122,6 +169,25 @@ const ops: { [K in keyof MeshToolsOps]: (payload: Payload<K>, ctx: WorkerContext
     }
   },
 
+  async 'pattern-survey'({ axes }, ctx) {
+    const g = subjectOf(ctx)
+    const p = await patternOf(g, ctx)
+    const key = JSON.stringify(axes)
+    if (p.survey?.key !== key) p.survey = { key, result: surveyPattern(p.solid, axes, (text, fraction) => ctx.progress(text, fraction)) }
+    return { result: p.survey.result }
+  },
+
+  async 'pattern-preview'({ settings }, ctx) {
+    const g = subjectOf(ctx)
+    const r = await patternMade(g, settings, ctx, false)
+    // Copies: the result is kept for the next ask, and a buffer handed over
+    // is gone from this side.
+    const positions = r.positions.slice()
+    const indices = r.indices.slice()
+    const rim = r.rim.slice()
+    return { result: { positions, indices, rim, report: r.report }, transfer: [positions.buffer, indices.buffer, rim.buffer] }
+  },
+
   closedness(_payload, ctx) {
     const g = subjectOf(ctx)
     return { result: closedness(g.indices, g.vertexCount) }
@@ -189,6 +255,10 @@ const ops: { [K in keyof MeshToolsOps]: (payload: Payload<K>, ctx: WorkerContext
       const stretched = stretchMesh(g.positions, g.indices, g.vertexCount, edit.settings)
       result = stretched
       report = { kind: 'stretch', report: stretched.report }
+    } else if (edit.type === 'pattern') {
+      const made = await patternMade(g, edit.settings, ctx, true)
+      result = { positions: made.positions.slice(), indices: made.indices.slice(), vertexMap: made.vertexMap.slice() }
+      report = { kind: 'pattern', report: made.report }
     } else if (edit.type === 'fill-holes') {
       ctx.progress('Filling holes…')
       const filled = fillHoles(g.positions, g.indices, g.vertexCount, edit.maxSize, edit.mode, ctx.progress, edit.at)
@@ -270,6 +340,8 @@ const ops: { [K in keyof MeshToolsOps]: (payload: Payload<K>, ctx: WorkerContext
   },
 
   'set-edited'({ staged }, ctx) {
+    // Magic extend's solid was made of the mesh going.
+    dropPattern()
     if (staged === null) edited = null
     else {
       const g = ctx.takeStaged(staged)
@@ -323,11 +395,13 @@ const plugin: WorkerPlugin = {
   scanReplaced() {
     edited = null
     trimBody = null
+    dropPattern()
   },
   // The copy is in the scan's frame, and stays in it; a body prepared before
   // the move is sent again as it now stands.
   transformed(transform) {
     trimBody = null
+    dropPattern()
     if (!edited) return
     rigidApplyToPoints(transform, edited.positions)
     rigidRotateVectors(transform, edited.normals)

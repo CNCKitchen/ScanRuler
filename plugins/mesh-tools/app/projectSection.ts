@@ -94,6 +94,7 @@ export type ScanEditJson =
   | { kind: 'cut'; plane: string; removed: number; capped: number; open: number }
   | { kind: 'mirror'; mode: 'whole' | 'symmetric'; plane: string; triangles: number }
   | { kind: 'stretch'; axis: string; at: number; amount: number; piece?: boolean }
+  | { kind: 'pattern'; axis: string; pitch: number; count: number; at: number }
   | { kind: 'fill'; maxSize: number; mode: 'curved' | 'flat'; holes: number; triangles: number }
   | { kind: 'smooth'; size: number; limit: number; maxMove: number; region?: number }
   | { kind: 'densify'; maxEdge: number; added: number; triangles: number }
@@ -241,6 +242,9 @@ function validateMeshPart(raw: unknown): MeshPart {
         fields(edit, 'axis', 'string', where)
         fields(edit, 'at amount', 'number', where)
         if (edit.piece !== undefined && typeof edit.piece !== 'boolean') invalid(`${where}.piece`)
+      } else if (edit.kind === 'pattern') {
+        fields(edit, 'axis', 'string', where)
+        fields(edit, 'pitch count at', 'number', where)
       } else if (edit.kind === 'fill') {
         fields(edit, 'maxSize holes triangles', 'number', where)
         if (edit.mode !== 'curved' && edit.mode !== 'flat') invalid(`${where}.mode`)
@@ -297,6 +301,8 @@ function scanEditOf(e: ScanEditJson): ScanEdit {
       return { kind: e.kind, mode: e.mode, plane: e.plane, triangles: e.triangles }
     case 'stretch':
       return { kind: e.kind, axis: e.axis, at: e.at, amount: e.amount, ...(e.piece !== undefined ? { piece: e.piece } : {}) }
+    case 'pattern':
+      return { kind: e.kind, axis: e.axis, pitch: e.pitch, count: e.count, at: e.at }
     case 'fill':
       return { kind: e.kind, maxSize: e.maxSize, mode: e.mode, holes: e.holes, triangles: e.triangles }
     case 'smooth':

@@ -117,7 +117,7 @@ describe('cleaning a scan up through the commands', () => {
     expect((await refused('mesh.inspect')).code).toBe('no_scan')
     const mesh = listCommands().filter((c) => c.name.startsWith('mesh.'))
     expect(mesh.map((c) => c.name)).toEqual(
-      expect.arrayContaining(['mesh.parts', 'mesh.inspect', 'mesh.remove_islands', 'mesh.delete_marked', 'mesh.flip_normals', 'mesh.cut', 'mesh.fill_holes', 'mesh.smooth', 'mesh.densify', 'mesh.offset', 'mesh.boolean', 'mesh.shell', 'mesh.wrap', 'mesh.apply_wrap', 'mesh.reduce', 'mesh.trim', 'mesh.use_edited', 'mesh.discard_edited', 'mesh.export']),
+      expect.arrayContaining(['mesh.parts', 'mesh.inspect', 'mesh.find_patterns', 'mesh.magic_extend', 'mesh.remove_islands', 'mesh.delete_marked', 'mesh.flip_normals', 'mesh.cut', 'mesh.fill_holes', 'mesh.smooth', 'mesh.densify', 'mesh.offset', 'mesh.boolean', 'mesh.shell', 'mesh.wrap', 'mesh.apply_wrap', 'mesh.reduce', 'mesh.trim', 'mesh.use_edited', 'mesh.discard_edited', 'mesh.export']),
     )
     for (const c of mesh) {
       const w = schemaWeight(c.input)
@@ -320,6 +320,59 @@ describe('cleaning a scan up through the commands', () => {
 
     expect(undoLabels()).toEqual(['Agent: stretch along X', 'Agent: stretch along X'])
     expect(useMeshTools.getState().pending.map((e) => e.kind)).toEqual(['stretch', 'stretch'])
+    await run('history.undo')
+    await run('history.undo')
+    expect((await run<Figures>('mesh.inspect')).working).toBe('scan')
+  })
+
+  it('finds the unit a block of bores repeats, puts two in and takes one out, a step each', async () => {
+    // A block 104 long with four columns of three blind bores, 24 apart.
+    const { default: Module } = await import('manifold-3d')
+    const wasm = await Module()
+    wasm.setup()
+    const bores = []
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) bores.push(wasm.Manifold.cylinder(36, 9, 9, 32).translate([16 + 24 * i, 15 + 22 * j, 5]))
+    const block = wasm.Manifold.cube([104, 74, 40]).subtract(wasm.Manifold.union(bores))
+    const mesh = block.getMesh()
+    const soup = new Float32Array(mesh.triVerts.length * 3)
+    mesh.triVerts.forEach((v, i) => soup.set(mesh.vertProperties.subarray(v * mesh.numProp, v * mesh.numProp + 3), i * 3))
+    await open('bores.stl', soup)
+    useHistory.setState({ past: [], future: [] })
+
+    const seen = await run<{ searched: string[]; found: { along: string; pitch: number; units: number; cut: number; validCuts: [number, number][]; mostRemovable: number }[] }>('mesh.find_patterns')
+    expect(seen.searched.slice(0, 3)).toEqual(['X', 'Y', 'Z'])
+    expect(seen.found.map((f) => f.along)).toEqual(['X', 'Y'])
+    expect(seen.found[0]).toMatchObject({ units: 4, mostRemovable: 3 })
+    expect(seen.found[0].pitch).toBeCloseTo(24, 2)
+
+    // Asked first: nothing changes.
+    const asked = await run<{ report: { newExtent: { min: number; max: number }; volumeBefore: number; volumeAfter: number } }>('mesh.magic_extend', { count: 2, preview: true })
+    expect(asked.report.newExtent.max - asked.report.newExtent.min).toBeCloseTo(152, 3)
+    expect(undoLabels()).toEqual([])
+
+    const longer = await run<EditAnswer>('mesh.magic_extend', { along: 'x', count: 2 })
+    expect(longer.edit).toMatchObject({ kind: 'pattern', text: '+2 units along X (24 mm pitch)' })
+    expect(longer.mesh).toMatchObject({ working: 'edited copy', open: 0, bad: 0 })
+    expect(longer.mesh.bounds.max[0] - longer.mesh.bounds.min[0]).toBeCloseTo(152, 3)
+    expect(longer.mesh.volume).toBeCloseTo(asked.report.volumeAfter, 0)
+    // The units in, the tool is put down.
+    expect(useMeshTools.getState()).toMatchObject({ tool: null, patternCount: 0 })
+
+    // A cut where the part is not the same a pitch on is refused, with the
+    // nearest place it can go; so is taking out more than there is.
+    const off = await refused('mesh.magic_extend', { count: 1, at: 145 })
+    expect(off.code).toBe('invalid_input')
+    expect(off.message).toMatch(/nearest place it can go is/)
+    expect((await refused('mesh.magic_extend', { count: -6 })).code).toBe('invalid_input')
+    expect((await refused('mesh.magic_extend', { along: 'Z', count: 1 })).code).toBe('invalid_input')
+
+    const shorter = await run<EditAnswer>('mesh.magic_extend', { count: -1 })
+    expect(shorter.edit.text).toBe('−1 unit along X (24 mm pitch)')
+    expect(shorter.mesh).toMatchObject({ open: 0, bad: 0 })
+    expect(shorter.mesh.bounds.max[0] - shorter.mesh.bounds.min[0]).toBeCloseTo(128, 3)
+
+    expect(undoLabels()).toEqual(['Agent: magic extend along X', 'Agent: magic extend along X'])
+    expect(useMeshTools.getState().pending.map((e) => e.kind)).toEqual(['pattern', 'pattern'])
     await run('history.undo')
     await run('history.undo')
     expect((await run<Figures>('mesh.inspect')).working).toBe('scan')

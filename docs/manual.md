@@ -373,11 +373,16 @@ coordinate frame, each with a check when on: the **axes at zero** (the X, Y
 and Z arrows out of the origin) and the **XYZ planes at zero** (the X = 0,
 Y = 0 and Z = 0 planes, labelled). The gizmo itself always stays. They stand
 at the origin of the scan's coordinates, which is the part's zero once it has
-been aligned. These switches are kept for the session, not saved in the
+been aligned; the planes are on from the start, the axes off. The view
+reaches as deep as they do, so a part away from the origin does not cut them
+off. These switches are kept for the session, not saved in the
 project; the Align part editor shows the whole frame while it is open whatever
-they say, and puts them back as they were when it closes. An agent switches
-the same two with the `axes` and `planes` keys of `view.set` and
-`view.render`.
+they say, and puts them back as they were when it closes. In Reverse
+engineer the planes are the workspace's own, the ones a click sketches on,
+and *XYZ planes at zero* switches those. In Mesh Tools the planes are off
+until switched on there; leaving it puts back what the other workspaces
+showed. An agent switches the same two with
+the `axes` and `planes` keys of `view.set` and `view.render`.
 
 ![The menu that opens when the axis gizmo is right-clicked, with Axes at zero and XYZ planes at zero](images/xyz-datum-menu.png)
 
@@ -502,9 +507,20 @@ Anywhere a *point* is asked for, a sphere or a circle stands in with its
 center; anywhere an *axis* is asked for, a cylinder stands in with its axis —
 the standard metrology reduction — and a circle offers its normal in the
 dropdowns too, so a line through two circle centers or a 3-2-1 alignment off a
-bore's rim needs nothing special. Constructed elements re-evaluate
+bore's rim needs nothing special. Anywhere a *plane* is asked for in a
+construction, the **XY, YZ and XZ planes** are offered too, so a plane 20 mm
+off the XY plane is an offset like any other; what is built on one stays with
+the coordinate frame. Constructed elements re-evaluate
 automatically when a source element is re-fitted, and deleting an element
 removes everything built on it.
+
+**With no scan open**, the elements that can be constructed (planes, points,
+lines and circles) can be made all the same, from the coordinate planes and
+typed-in numbers: a plane offset from one, a point or a circle where it is
+typed. Only the methods that need no scan are offered. The stage opens about
+the origin, and Reverse engineer offers such a plane to sketch on or extrude
+to. They are not saved in a project yet, since a project keeps its elements
+with its scan.
 
 The plane–cylinder intersection refuses a cylinder leaning more than 5°
 against the plane: the section is then honestly an ellipse, and this tool does

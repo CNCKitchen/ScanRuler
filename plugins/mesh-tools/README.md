@@ -13,11 +13,12 @@ tool's key again, puts it away — and they are of the two kinds the
 workspace has:
 
 - **Remove islands**, **Delete marked**, **Flip normals**, **Cut**,
-  **Mirror**, **Stretch**, **Fill holes**, **Smooth**, **Densify**, **Shrink/expand**, **Boolean** and
+  **Mirror**, **Stretch**, **Magic extend**, **Fill holes**, **Smooth**, **Densify**, **Shrink/expand**, **Boolean** and
   **Shell/hollow** edit a copy of the scan — the specks floating off it,
   what is not the part, a surface facing the wrong way, the
   base it stood on, the other hand of the part or the side it lost, a
-  length that has to change, the holes the scanner left, the scatter on it, the
+  length that has to change, units of a repeating part to put in or take
+  out, the holes the scanner left, the scatter on it, the
   long triangles of an STL exported from CAD, the
   spray it was scanned under, a bore it could not see to the bottom of, the
   inside a print does not need — which every workspace measures once it is
@@ -30,7 +31,7 @@ workspace has:
   mesh or the wrap the edited copy.
 
 A good order is the one the keys suggest: islands and marked surface off
-first, the normals turned the right way out, then the cut, a mirror and a stretch, then the holes,
+first, the normals turned the right way out, then the cut, a mirror, a stretch and a magic extend, then the holes,
 smoothing, a shrink or an expansion, a boolean, the shell or a wrap, and the
 reduction last.
 
@@ -327,6 +328,106 @@ out) and `piece` (a point on the piece to stretch alone). `preview: true`
 answers what it would do — where it cuts, the part's reach before and after
 — without editing. Either way the answer names, under `outOfRound`, the
 measured features the stretch puts out of round.
+
+### Magic extend
+
+A part made of a repeating unit gets units added or taken out: a row of
+nine pen holders becomes eleven or eight, a lid rack of ten fins becomes
+twelve, a block with four columns of bores gets a fifth. The ends stay as
+they are. Without it, this means going back to CAD — and for a file
+downloaded as an STL there is no CAD to go back to.
+
+1. Pick **Magic extend**. The part is searched for its repeat while a bar
+   under the header shows how far the search has got and what it is doing
+   ("Reading the part along X…"). A part of a hundred thousand triangles
+   takes a second or two.
+2. The panel says what it found — *Repeats along X every 26.50 mm, about
+   9 units* — and the units are tinted on the part, in two shades of
+   magenta by turns, the unit that will be copied in a stronger one, its
+   two cuts outlined; each unit stands out from the next. If the part repeats in another direction too, a key
+   under the line says so (*Also repeats along Y (12.20 mm)*), and a click
+   on it shows that one instead. With nothing found, the panel says so.
+3. Step **Units** with **−** and **+** — in the panel, on the round buttons
+   beside the arrows on the cut, or with the minus and plus keys: +2 puts
+   two units in, −1 takes one out. The units put in are counted from the
+   cut, so the arrows stand on the first joint. The part is shown as it will be, in the
+   scan's place, the units put in tinted strongly and each joint outlined.
+   The panel gives where the cut is and the part's length along the
+   direction, before and after.
+4. To move the cut, drag either arrow on it, or click the part where it
+   should go. While an arrow is dragged, the places a cut may go are
+   tinted faintly; let go, and the cut snaps to the nearest of them — to
+   the middle of a plain stretch of wall, when it is near one. **Reset**,
+   beside where the cut is, puts it back where the search placed it.
+5. **Extend** (or **Remove**, or **Enter**) makes it, as one step of the
+   undo history, and puts the tool down. Pick it again for the next — to
+   extend a grid in X and then in Y is two edits.
+
+The part must be closed: the tool says so, and asks for Fill holes or Wrap
+first, where it is not. A file from CAD often holds more than one shell —
+two overlapping copies of a part, holders standing on a base as separate
+bodies, a pocket as a shell turned inside out — and that is fine: the
+shells are made one solid first, the pockets taken out of it.
+
+Only clean, straight repeats are offered: a unit repeated along a line,
+the same in every copy, over a stretch long enough to hold a cut. A part
+whose rows fan out round an axis, or one whose handle windows do not
+follow the grid of its cells, is not offered along that direction — the
+units would not join. Rotational and fanned patterns, and scans, whose
+sections never match exactly, are for later.
+
+#### How it finds the unit
+
+The part is made one closed solid (Manifold), turned so the direction is
+up, and sliced across it at a fine step — a fifteen-hundredth of its length,
+between 0.1 and 0.5 mm. Each slice is an exact cross-section: its area, its
+width and height, and the number of loops in it make a signature along the
+direction. A shift that matches the signature over a long run is a
+candidate pitch; the one whose run is longest wins, so twice the pitch, which
+also matches, does not take its place. The pitch is then read to a
+micrometre — where a section changes, the change is found exactly by
+halving, and again near a pitch further on — and to the hundredth the part
+was drawn with, where that matches as well.
+
+Then the repeat is proved section by section. At each place along the part,
+the section there and the one a pitch further on are compared by the area
+of what lies in one and not the other. Where that is nothing, cuts there and
+a pitch on meet the same section, and the unit between can be copied on
+without a seam. The longest run of such places, and the pitch past its end,
+is the repeating stretch; about how many units it holds is its length over
+the pitch — about, because the end units may differ. A direction is offered
+only where those places make a band, at least a millimetre wide; single
+planes that happen to match are a pattern only in part, and it is left out
+without a word. A part whose section is the same all along — a plain bar —
+is no pattern either: that is Stretch's.
+
+The cut goes in the middle of the widest stretch where the part is a plain
+extrusion — the wall between two bores, the base between two holders, the
+gap between two fins — leaning toward the middle of the part. The joint
+then lies in flat walls running along the direction, and every copy is a
+whole bore or holder. With no plain stretch (a crate's diagonal braces
+change in every slice), it goes where the section is shortest round.
+
+The edit cuts the solid at the cut and a pitch on with planes, each piece
+reaching a hundredth of a millimetre into the next so the union welds
+sections that are the same rather than meeting face to face. To put units
+in, the unit is copied on as many times as asked and the far end moved out
+by as many pitches; to take them out, the far end is moved in over them.
+The part's own vertices short of the cut keep their numbers, and those past
+it, moved with the far end, keep theirs too, so a marking stays where it
+was. No more units can be taken out than leave one, nor so many put in that
+the part passes two metres or fifty units.
+
+Besides X, Y and Z — after a datum alignment, the datum's — the search
+looks along the part's own principal axes where one lies more than 3° off
+all three, so a row lying at an angle on the plate is found along itself.
+
+Agents run it as `mesh.find_patterns` — every direction found, its pitch,
+the repeating stretch, about how many units, where the cut goes, the places
+it may go and how many units can go — and `mesh.magic_extend`, with
+`count` (negative takes out), `along` (a direction found; left out, the
+first), `at` (the cut; one outside the places it may go is refused with
+the nearest) and `preview`.
 
 ### Fill holes
 
@@ -900,6 +1001,7 @@ tools `mesh_cut` and so on, registered from the plugin's `install()`
 | `mesh.inspect` | the mesh the tools work on in figures — triangles, bounds, open edges, the volume it encloses — and its islands and holes at a size, the middle of each; with `deviation`, the copy measured against the scan in use |
 | `mesh.cut_preview` | what a cut at a plane would close, bridge and leave open |
 | `mesh.stretch` | the mesh cut across an axis or an element's direction and the cut's section put in — or a slab taken out — the whole part past the cut, or one piece; with `preview`, what it would do without the edit; both name the measured features it would put out of round |
+| `mesh.find_patterns`, `mesh.magic_extend` | the unit the mesh repeats in a straight line — along each direction found, the pitch, the repeating stretch, about how many units, the cut and where it may go — and whole units of it put in or taken out at the cut, the ends as they were; with `preview`, what it would do without the edit |
 | `mesh.mark` | a region marked on the part as the window, brush and lasso mark it, for Delete marked, Flip normals, Smooth or Shrink / expand — to look at before the edit, or for the person to put right |
 | `mesh.remove_islands`, `mesh.delete_marked`, `mesh.flip_normals`, `mesh.cut`, `mesh.fill_holes`, `mesh.smooth`, `mesh.densify`, `mesh.offset`, `mesh.boolean`, `mesh.shell` | the edits, each one step of the undo history — Flip normals turns the whole mesh over, or a region; Densify cuts the triangles down to `maxEdge`; Shell hollows a closed part or thickens an open one, as the panel's does |
 | `mesh.reduce`, `mesh.trim` | the reduced mesh and Trim to scan's piece, made beside the scan |
@@ -943,7 +1045,7 @@ the panel, the reduced mesh as STL).
 ## Browser checks
 
 Against a running dev server, like the app's own; `e2e-mesh-edits`,
-`e2e-mesh-trim` and `e2e-agent-mesh` also run in the app's `npm run e2e:ci`,
+`e2e-mesh-pattern`, `e2e-mesh-trim` and `e2e-agent-mesh` also run in the app's `npm run e2e:ci`,
 listed in [ci.json](ci.json).
 
 ```bash
@@ -953,6 +1055,7 @@ node plugins/mesh-tools/scripts/e2e-mesh-boolean.mjs # Mesh Tools: a cylinder mo
 node plugins/mesh-tools/scripts/e2e-mesh-shell.mjs # Mesh Tools: shrink, expand a marked face, hollow, thicken a cut-open copy, undo
 node plugins/mesh-tools/scripts/e2e-mesh-flip.mjs  # Mesh Tools: flip a closed box inside-out and back, then a window-marked patch alone
 node plugins/mesh-tools/scripts/e2e-mesh-stretch.mjs # Mesh Tools: a block cut and 10 put in — an arrow and a click moving the cut, the preview, undo, a slab taken out, one piece waiting for its click
+node plugins/mesh-tools/scripts/e2e-mesh-pattern.mjs # Mesh Tools: a block of bores searched with the bar, two units put in, the cut dragged and snapped, undone, one taken out
 node plugins/mesh-tools/scripts/e2e-mesh-trim.mjs  # Mesh Tools: a box modelled in Reverse engineer trimmed to a block's rough top
 node plugins/mesh-tools/scripts/e2e-agent-mesh.mjs # Mesh Tools through an MCP client: a cube cleaned up, cut and reduced; needs npm --prefix mcp ci
 ```

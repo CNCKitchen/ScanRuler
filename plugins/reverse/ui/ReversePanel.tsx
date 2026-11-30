@@ -581,7 +581,7 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
           browser has its origin planes over its bodies. */}
       <BodyList bodies={bodies}>
         {PLANE_ROWS.map((axis) => {
-          const shown = coordinatePlaneShown(planesShown, axis, fileName !== null)
+          const shown = coordinatePlaneShown(planesShown, axis)
           const name = worldPlaneName(axis)
           return (
             <div key={axis} className={'kv planerow' + (shown ? '' : ' ghost')} data-test="plane-row" title={`The ${name} through the origin — click it in the viewport to sketch on it`}>

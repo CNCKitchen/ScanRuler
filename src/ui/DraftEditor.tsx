@@ -3,7 +3,7 @@
 // rides along while a surface fit is open. Renders nothing without a draft.
 
 import { hasDiameter } from '../core/elements/assumed'
-import { creationMethod, methodsForKind, takesSurface } from '../core/elements/construct'
+import { creationMethod, methodsForKind, scanFreeMethods, takesSurface } from '../core/elements/construct'
 import { isExtendable } from '../core/elements/extend'
 import { isOrientable } from '../core/elements/orient'
 import { elementKindInfo } from '../core/elements/kinds'
@@ -13,7 +13,7 @@ import type { SigmaPreset } from '../core/types'
 import { useMark } from '../state/markStore'
 import { blockedRefs, draftColorOf, orientedDraft, useStore, type SelectMode } from '../state/store'
 import { unlinkedSource } from '../state/elementModel'
-import { dimensionRefsOf } from '../state/sectionModel'
+import { constructionRefsOf, dimensionRefsOf } from '../state/sectionModel'
 import { usePulse } from '../app/useHints'
 import { AssumedField } from './AssumedField'
 import { KnownDiameterField } from './KnownDiameterField'
@@ -54,6 +54,7 @@ export function DraftEditor({
   const busy = useStore((s) => s.busy)
   const elements = useStore((s) => s.elements)
   const sections = useStore((s) => s.sections)
+  const modelSize = useStore((s) => s.modelSize)
   const draft = useStore((s) => s.draft)
   const draftColor = useStore(draftColorOf)
   const setDraftMethod = useStore((s) => s.setDraftMethod)
@@ -76,7 +77,9 @@ export function DraftEditor({
 
   const draftKind = draft && elementKindInfo(draft.kind)
   const method = draft && creationMethod(draft.kind, draft.method)
-  const kindMethods = draft ? methodsForKind(draft.kind) : []
+  // With no scan, only what is built from elements and numbers alone.
+  const hasScan = useStore((s) => s.fileName !== null)
+  const kindMethods = draft ? (hasScan ? methodsForKind(draft.kind) : scanFreeMethods(draft.kind)) : []
   // The element the open draft writes back to, if it is an edit rather than a
   // new element, and what such a draft must not be built on.
   const edited = draft?.editId !== undefined ? elements.find((e) => e.id === draft.editId) : undefined
@@ -85,6 +88,8 @@ export function DraftEditor({
   // What a slot can be filled from: the elements, and the sections as the
   // planes they were cut on, which only a plane's slot takes.
   const refPool = dimensionRefsOf(elements, sections)
+  // A construction's slots take the coordinate planes as well.
+  const slotPool = constructionRefsOf(elements, sections, modelSize)
   // What the draft will be created as: the measured fit, turned onto its
   // reference plane if it is aligned to one. The preview shows this one.
   const shownFit = orientedDraft(draft, refPool).fit
@@ -274,13 +279,13 @@ export function DraftEditor({
                 <RefSelect
                   key={i}
                   label={slot.label}
-                  options={providersFor([slot.role], refPool, blocked, slot.kinds)}
+                  options={providersFor([slot.role], slotPool, blocked, slot.kinds)}
                   value={draft.refs[i]}
                   testId={`draft-ref-${i}`}
                   picking={draft.pickSlot === i}
                   onChange={(id) => setDraftRef(i, id)}
                   onPickNew={
-                    slot.role === 'point' && !slot.kinds ? () => beginDraftPick(i) : undefined
+                    slot.role === 'point' && !slot.kinds && hasScan ? () => beginDraftPick(i) : undefined
                   }
                 />
               ))}

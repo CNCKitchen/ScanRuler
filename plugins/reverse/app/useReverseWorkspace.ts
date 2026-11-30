@@ -523,18 +523,31 @@ export function useReverseWorkspace({
 
   // ---- the coordinate planes ------------------------------------------------------------
   // The XY, YZ and XZ planes at the origin, as their rows in the body list
-  // set them — up on a blank stage, put away over a scan, until their eyes
-  // say otherwise — at the stage's size, which follows the bodies with no
-  // scan. Not under a sketch: its sheet draws where they cross it.
+  // set them — up until their eyes say otherwise — at the stage's size,
+  // which follows the bodies with no scan. Not under a sketch: its sheet
+  // draws where they cross it. While the workspace is on they are the
+  // viewport's coordinate planes: its own stand down, and the corner gizmo's
+  // menu and view.set's planes key switch these.
   const planesShown = useReverse((s) => s.planesShown)
   const modelSize = useStore((s) => s.modelSize)
   const staged = onReverse && (fileName !== null || blankStage)
   useEffect(() => {
     const scene = sceneRef.current
     if (!scene) return
-    const hasScan = useStore.getState().fileName !== null
-    reSceneOf(scene).setCoordinatePlanes(staged && !sketchOpen ? WORLD_AXES.filter((a) => coordinatePlaneShown(planesShown, a, hasScan)) : [])
+    reSceneOf(scene).setCoordinatePlanes(staged && !sketchOpen ? WORLD_AXES.filter((a) => coordinatePlaneShown(planesShown, a)) : [])
   }, [staged, sketchOpen, planesShown, fileName, modelSize, sceneRef])
+  useEffect(() => {
+    const scene = sceneRef.current
+    if (!scene || !onReverse) return
+    const re = reSceneOf(scene)
+    re.setCoordinatePlanesSwitch({
+      shown: () => WORLD_AXES.some((a) => coordinatePlaneShown(useReverse.getState().planesShown, a)),
+      setShown: (on) => {
+        for (const a of WORLD_AXES) useReverse.getState().setPlaneShown(a, on)
+      },
+    })
+    return () => re.setCoordinatePlanesSwitch(null)
+  }, [onReverse, sceneRef])
 
   // ---- what a picker points at ------------------------------------------------------
   // The option under the cursor in a plane or axis list, shown on the part

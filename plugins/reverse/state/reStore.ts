@@ -235,7 +235,7 @@ export interface ReState {
   elementsShown: boolean
   setElementsShown: (shown: boolean) => void
   /** The coordinate planes at the origin as their rows' eyes set them, by
-   *  the axis each stands on; a plane not set follows the stage — see
+   *  the axis each stands on; a plane not set is shown — see
    *  coordinatePlaneShown. Not saved, as the bodies' eyes are not. */
   planesShown: Partial<Record<WorldAxis, boolean>>
   setPlaneShown: (axis: WorldAxis, shown: boolean) => void

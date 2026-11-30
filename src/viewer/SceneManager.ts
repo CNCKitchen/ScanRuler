@@ -18,7 +18,7 @@ import { SurfaceMarking, colorToRgb, type PaintBrush } from './marking'
 import { ExtendGrips, isPluginSide, isSectionSide, type GripSide, type PluginGrip } from './extendGrips'
 import { liftPoint } from '../core/section/lift'
 import { modHeld } from '../ui/platform'
-import { LAYER_ORDER, type SceneLayer, type SceneLayerHost } from './sceneLayers'
+import { LAYER_ORDER, type CoordinatePlanesSwitch, type SceneLayer, type SceneLayerHost } from './sceneLayers'
 import {
   Overlays,
   type OverlayElement,
@@ -270,8 +270,12 @@ export class SceneManager {
    *  framed around it. */
   private stageAligning = false
   /** Which parts of the stage the person has switched on by hand, at the
-   *  part's zero, apart from the editor. */
-  private stageShown = { planes: false, axes: false }
+   *  part's zero, apart from the editor. The planes are up from the start:
+   *  where zero is, is what a part is measured and modelled from. */
+  private stageShown = { planes: true, axes: false }
+  /** A layer has sized the stage with no scan loaded (sizeStage): there is a
+   *  part to draw the frame for. A scan is one by itself. */
+  private layerStaged = false
   /** Stage, lights and surface colours — see viewThemes. Held here as well as
    *  in the viewport because a scan or a reference loaded later has to be
    *  dressed in whatever scheme is current. */
@@ -407,6 +411,8 @@ export class SceneManager {
    *  "the framed scene plus the moved scan" absolutely each call instead of
    *  ratcheting clipSphere up and never back down. */
   private framedClip = { center: new THREE.Vector3(), radius: 1 }
+  /** Where the layers' reaches are put together — see clipSphere.beyond. */
+  private beyondSphere = new THREE.Sphere()
   /** Last cursor position, and whether it has been raycast yet. Hover testing
    *  happens once per frame rather than once per pointermove: a mouse can emit
    *  hundreds of moves a second and only the latest one is on screen. */
@@ -613,6 +619,17 @@ export class SceneManager {
       keepAwake: () => this.deflectionPlaying() || this.marking.strokePending() || this.clipDirty || this.lodShown !== null,
     })
     this.container = container
+    // What a layer draws past the part — a part shown lengthened before the
+    // edit is made — the clip range takes in too, or its far end is cut off.
+    this.clipSphere.beyond = () => {
+      let reach: THREE.Sphere | null = null
+      for (const layer of this.layers) {
+        const r = layer.reach?.()
+        if (!r) continue
+        reach = reach ? this.beyondSphere.copy(reach).union(r) : r
+      }
+      return reach
+    }
     this.gizmo = new AxisGizmo()
     this.stage = new DatumStage(this.scene)
     // A material may carry a clip plane of its own — the slice through the
@@ -2160,19 +2177,40 @@ export class SceneManager {
    *  size of the part now loaded. Cheap to repeat — safe after a scan or
    *  size change. */
   private syncStage(): void {
-    const planes = this.stageAligning || this.stageShown.planes
-    const axes = this.stageAligning || this.stageShown.axes
+    const claimed = this.claimedPlanes()
+    // What is switched on by hand stands only with a part to stand by.
+    const part = this.mesh !== null || this.layerStaged
+    const planes = this.stageAligning || (part && this.stageShown.planes && claimed === null)
+    const axes = this.stageAligning || (part && this.stageShown.axes)
     this.stage.set(planes || axes ? this.modelRadius : null)
     this.stage.setParts(planes, axes)
+    // The clip range takes in whatever stands at zero, the stage or a
+    // layer's planes (never larger than the stage's), wherever the part is:
+    // framed on a part away from the origin, it would slice them.
+    const atZero = planes || axes || (claimed?.shown() ?? false)
+    this.clipSphere.aboutOrigin = atZero ? DatumStage.extentFor(this.modelRadius) * Math.SQRT2 : 0
   }
 
-  /** The coordinate planes (X = 0, Y = 0, Z = 0), switched on by hand. */
+  /** The layer drawing the coordinate planes in the viewport's place, if one
+   *  does now — see SceneLayer.coordinatePlanes. */
+  private claimedPlanes(): CoordinatePlanesSwitch | null {
+    for (const layer of this.layers) {
+      const claimed = layer.coordinatePlanes?.()
+      if (claimed) return claimed
+    }
+    return null
+  }
+
+  /** The coordinate planes (X = 0, Y = 0, Z = 0): the viewport's own, or the
+   *  ones a layer draws in their place. */
   planesShown(): boolean {
-    return this.stageShown.planes
+    return this.claimedPlanes()?.shown() ?? this.stageShown.planes
   }
 
   setPlanesShown(on: boolean): void {
-    this.stageShown.planes = on
+    const claimed = this.claimedPlanes()
+    if (claimed) claimed.setShown(on)
+    else this.stageShown.planes = on
     this.syncStage()
     this.invalidate()
   }
@@ -2796,6 +2834,8 @@ export class SceneManager {
 
   clearScan(): void {
     this.disposeMesh()
+    this.layerStaged = false
+    this.syncStage()
     this.setPreview(null)
     this.setAlignment(null)
     // A run under way may hold the scan's material: started again on what
@@ -3615,12 +3655,14 @@ export class SceneManager {
   addLayer(layer: SceneLayer): () => void {
     this.layers.push(layer)
     this.hoverDirty = true
+    if (layer.coordinatePlanes) this.syncStage()
     this.invalidate()
     return () => {
       const i = this.layers.indexOf(layer)
       if (i < 0) return
       this.layers.splice(i, 1)
       layer.dispose()
+      if (layer.coordinatePlanes) this.syncStage()
       this.invalidate()
     }
   }
@@ -3655,7 +3697,21 @@ export class SceneManager {
       sizeStage: (radius, frame) => this.sizeStage(radius, frame),
       takeIn: (part, framing) => this.takeIn(part, framing),
       framedSphere: () => new THREE.Sphere(this.framedClip.center.clone(), this.framedClip.radius),
+      coordinatePlanesChanged: () => {
+        this.syncStage()
+        this.invalidate()
+      },
     }
+  }
+
+  /** With no scan, open the stage for building on: `radius` as the part's
+   *  size, the camera on a cube of it about the origin — what Measure does
+   *  for a construction made before any scan. Nothing over a scan, or once
+   *  a layer has sized the stage. */
+  stageWithoutScan(radius: number): void {
+    if (this.mesh || this.layerStaged) return
+    const r = radius / Math.sqrt(3)
+    this.sizeStage(radius, new THREE.Box3(new THREE.Vector3(-r, -r, -r), new THREE.Vector3(r, r, r)))
   }
 
   /** With no scan, a layer's size stands in for the part's — what overlays
@@ -3665,6 +3721,7 @@ export class SceneManager {
   private sizeStage(radius: number, frame?: THREE.Box3): void {
     if (this.mesh) return
     this.modelRadius = radius
+    this.layerStaged = true
     this.syncStage()
     if (frame) this.frameCamera(frame, null, STAGE_VIEW)
     this.invalidate()

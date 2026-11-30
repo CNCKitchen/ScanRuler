@@ -13,7 +13,7 @@ import { isStepFile } from '../core/formats'
 import { useDeviation } from '../state/deviationStore'
 import { clearHistory } from '../state/historyStore'
 import { useMark } from '../state/markStore'
-import { useStore } from '../state/store'
+import { NO_SCAN_SIZE, useStore } from '../state/store'
 import { useThickness } from '../state/thicknessStore'
 import { meshUnitsFor } from '../state/unitsPromptStore'
 import type { ScanMaps } from '../plugins/api'
@@ -131,7 +131,7 @@ export function scanImport({ clientRef, sceneRef, sources, imports, maps, clearP
       scanLoaded({ positions: mesh.positions, indices: mesh.indices, modelSize })
     } else {
       sceneRef.current?.clearScan()
-      useStore.setState({ fileName: null, modelSize: 1, modelCenter: [0, 0, 0] })
+      useStore.setState({ fileName: null, modelSize: NO_SCAN_SIZE, modelCenter: [0, 0, 0] })
       scanLoaded(null)
     }
     // Project restoration still has work to do; the import owns this flag.

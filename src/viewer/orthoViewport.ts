@@ -13,7 +13,7 @@ import { spreadLabels } from './labelSpread'
 import type { LinkedView } from './cameraLink'
 import { FrameLoop } from './frameLoop'
 import type { ControlScheme } from './navSchemes'
-import { OrthoNavigator } from './orthoNav'
+import { OrthoNavigator, type ClipSphere } from './orthoNav'
 import {
   aimSpaceMouse,
   listenForSpaceMouse,
@@ -211,7 +211,7 @@ export class OrthoViewport {
   readonly raycaster = new THREE.Raycaster()
   /** Sphere enclosing everything drawn, handed to the navigator by reference so
    *  re-framing a new model just writes to it. */
-  readonly clipSphere = { center: new THREE.Vector3(), radius: 1 }
+  readonly clipSphere: ClipSphere = { center: new THREE.Vector3(), radius: 1, aboutOrigin: 0 }
   /** Skips rendering entirely while the viewport is hidden (behind the
    *  split-screen picker, or kept alive behind `hidden` after its split or 2D
    *  view was closed); everything loaded stays loaded. A paused viewport asks

@@ -843,17 +843,16 @@ describe('the body list', () => {
     expect(named.map((b) => b.name)).toEqual(['Solid 2', 'Solid 4', 'Solid 1', 'Solid 3'])
   })
 
-  it('shows the coordinate planes on a blank stage and hides them over a scan, until an eye says otherwise', () => {
+  it('shows the coordinate planes, over a scan as on a blank stage, until an eye says otherwise', () => {
     useReverse.setState({ planesShown: {} })
-    expect(coordinatePlaneShown(s().planesShown, 'z', false)).toBe(true)
-    expect(coordinatePlaneShown(s().planesShown, 'z', true)).toBe(false)
+    expect(coordinatePlaneShown(s().planesShown, 'z')).toBe(true)
     s().setPlaneShown('z', false)
     s().setPlaneShown('x', true)
-    expect(coordinatePlaneShown(s().planesShown, 'z', false)).toBe(false)
-    expect(coordinatePlaneShown(s().planesShown, 'x', true)).toBe(true)
-    // The plane left alone still follows the stage.
-    expect(coordinatePlaneShown(s().planesShown, 'y', true)).toBe(false)
-    // A new scan starts from the stage's own say again.
+    expect(coordinatePlaneShown(s().planesShown, 'z')).toBe(false)
+    expect(coordinatePlaneShown(s().planesShown, 'x')).toBe(true)
+    // The plane left alone is still shown.
+    expect(coordinatePlaneShown(s().planesShown, 'y')).toBe(true)
+    // A new scan starts with every plane shown again.
     s().reset()
     expect(s().planesShown).toEqual({})
   })

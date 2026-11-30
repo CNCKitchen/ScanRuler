@@ -28,9 +28,10 @@ what reads the scan (Fit surface, Trim, Snap to scan, the slice under a sketch,
 the deviation map) waits for one. The stage follows the bodies as they grow,
 the project saves and opens with features and no scan in it, and a scan
 loaded later joins the model instead of replacing it. The XY, XZ and YZ
-planes stand at the origin on the blank stage, listed at the head of the
-body list with eyes of their own (over a scan they start hidden); a click
-on one in the viewport offers a sketch on it.
+planes stand at the origin, on the blank stage and over a scan alike,
+listed at the head of the body list with eyes of their own (the corner
+gizmo's *XYZ planes at zero* switches all three); a click on one in the
+viewport offers a sketch on it.
 
 **What is picked says what it is.** With no editor open, a click on a body
 takes a **face**, an **edge** or a **corner**, and the chips by the click

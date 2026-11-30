@@ -2,7 +2,7 @@
 // The Mesh Tools workspace's commands — what an agent cleans a scan up,
 // edits it and reduces it through (src/commands), registered from the
 // plugin's install() under `mesh`, the workspace's id: mesh.cut,
-// mesh.mirror, mesh.stretch, mesh.fill_holes, mesh.wrap and the rest. Each is the panel's own code path: the
+// mesh.mirror, mesh.stretch, mesh.magic_extend, mesh.fill_holes, mesh.wrap and the rest. Each is the panel's own code path: the
 // tool put in hand, its settings set through the store as the panel's
 // fields set them, and the verb the panel's button runs
 // (meshToolsSession.ts) run inside one step of the undo history
@@ -44,6 +44,8 @@ import {
   type OffsetDirection,
 } from '../state/meshStore'
 import { featuresCut, stretchSetupOf } from './stretchSetup'
+import { patternAxes } from './patternSetup'
+import { cutValid, snapCut, type PatternFound, type PatternSurvey } from '../core/pattern'
 import { editedCopy } from '../state/editedCopy'
 import { booleanSolids } from './booleanSolids'
 import { buildEditedMesh } from './exportEdited'
@@ -591,6 +593,97 @@ const stretch: Command<{ along: Ref; at?: number; amount: number; piece?: Vec3; 
   },
 }
 
+// ---- Magic extend ---------------------------------------------------------------------
+
+/** The repeat the mesh is made of, as the panel's search finds it — and put
+ *  in the store, where the panel and its verb read it. */
+async function patternSurvey(): Promise<PatternSurvey> {
+  try {
+    return await client().patternSurvey(patternAxes())
+  } catch (e) {
+    throw new CommandError('invalid_input', errorMessage(e))
+  }
+}
+
+/** A repeat found, as a command answers it — mm along its direction. */
+const patternOut = (f: PatternFound) => ({
+  along: f.name,
+  direction: f.dir,
+  pitch: f.pitch,
+  extent: f.extent,
+  repeat: f.repeat,
+  units: f.units,
+  cut: f.cut,
+  validCuts: f.valid,
+  mostRemovable: f.maxRemove,
+  mostAddable: f.maxAdd,
+})
+
+const findPatterns: Command = {
+  name: 'find_patterns',
+  title: 'Find the repeating unit',
+  description:
+    'Look for a unit the mesh repeats in a straight line — a row of holders, a rack of fins — along X, Y and Z (after a datum alignment, the datum’s) and the part’s own axes where they lie at an angle. Answers each direction found, the longest repeating stretch first: its pitch, the stretch that repeats and about how many units it holds (mm along the direction), where the cut goes to start, the places a cut may go (validCuts), and the most units that can be taken out or put in. Only clean repeats are given — the same section a pitch on over a band of places, not a single plane. The mesh must be closed. Changes nothing. Feeds mesh.magic_extend.',
+  input: noInput,
+  readOnly: true,
+  run: async () => {
+    requireScan()
+    const survey = await patternSurvey()
+    return { searched: survey.searched, found: survey.found.map(patternOut), volume: survey.volume }
+  },
+}
+
+const magicExtend: Command<{ along?: string; count: number; at?: number; preview?: boolean }> = {
+  name: 'magic_extend',
+  title: 'Put units of a repeating part in or take them out',
+  description:
+    'Put count whole units of the mesh’s repeating unit in — negative, take them out — the ends kept as they are: a row of nine holders made eleven. along names a direction mesh.find_patterns found ("X", or one of the part’s own axes as it names them); left out, the first found. at is where the cut goes, mm along the direction — the unit copied runs from there a pitch on; it must be one of the places a cut may go (validCuts), and is refused with the nearest one otherwise. Left out, where the search put it. preview answers what it would do — the length along the direction and the volume, before and after — without editing. The mesh must be closed. Edits the copy. One undo step. Returns the edit and the mesh after it.',
+  input: obj(
+    {
+      along: str('The direction, as mesh.find_patterns names it.', { minLength: 1 }),
+      count: int('Units to put in; negative takes them out.'),
+      at: num('Where the cut goes, mm along the direction.'),
+      preview: bool('Answer what it would do without making it.'),
+    },
+    ['count'],
+  ),
+  history: false,
+  run: async ({ along, count, at, preview }) => {
+    requireScan()
+    if (count === 0) invalid('count must not be 0 — put units in, or (negative) take them out.')
+    const survey = await patternSurvey()
+    if (survey.found.length === 0) throw new CommandError('invalid_state', `No repeating unit found along ${survey.searched.join(', ')} — the part has no unit repeated in a straight line, the same in every copy.`)
+    const found = along === undefined ? survey.found[0] : survey.found.find((f) => f.name.toLowerCase() === along.trim().toLowerCase())
+    if (!found) invalid(`Nothing repeats along ${along} — found along ${survey.found.map((f) => f.name).join(', ')}.`)
+    const f = found!
+    if (at !== undefined && !cutValid(f, at, 1e-6)) invalid(`The cut cannot go at ${at} mm along ${f.name}: the part is not the same a pitch further on there. The nearest place it can go is ${Math.round(snapCut(f, at) * 1000) / 1000} mm.`)
+    if (count > f.maxAdd) invalid(`At most ${f.maxAdd} units can be put in along ${f.name}.`)
+    if (count < -f.maxRemove) invalid(`At most ${f.maxRemove} unit${f.maxRemove === 1 ? '' : 's'} can be taken out along ${f.name}.`)
+    const settings = { name: f.name, origin: f.origin, dir: f.dir, pitch: f.pitch, cut: at ?? f.cut, count }
+    if (preview) {
+      let seen
+      try {
+        seen = await client().patternPreview(settings)
+      } catch (e) {
+        throw new CommandError('invalid_input', errorMessage(e))
+      }
+      return { report: seen.report, found: patternOut(f) }
+    }
+    const landed = await step(`magic extend along ${f.name}`, 'Magic extend', async () => {
+      inHand('pattern')
+      // The panel searches the part as the tool comes into hand: that
+      // search first, then this one's answer — the same — in the store.
+      await frames()
+      m().setPatternSurvey(await patternSurvey(), 'ready')
+      m().setPatternAlong(f.name)
+      if (at !== undefined) m().setPatternAt(at)
+      m().setPatternCount(count)
+      return session().patternScan({ inStep: true })
+    }, true)
+    return editAnswer(landed)
+  },
+}
+
 const fillHoles: Command<{ size?: number; patch?: FillMode; at?: Vec3 }> = {
   name: 'fill_holes',
   title: 'Fill holes',
@@ -963,7 +1056,7 @@ const exportPart: Command<{ part: 'edited' | 'reduced' | 'piece'; format?: MeshF
 
 /** The workspace's commands, in the order a cleanup goes: what is there,
  *  islands and marked surface off, the normals the right way, the cut, a
- *  mirror, a stretch, the holes, smoothing, densifying, a shrink
+ *  mirror, a stretch, units of a repeating part, the holes, smoothing, densifying, a shrink
  *  or an expansion, a boolean, the shell, a wrap, and the reduction last. */
 export const meshCommands = [
   parts,
@@ -977,6 +1070,8 @@ export const meshCommands = [
   cut,
   mirror,
   stretch,
+  findPatterns,
+  magicExtend,
   fillHoles,
   smooth,
   densify,

@@ -13,6 +13,7 @@ import type { FillMode, FillReport, HoleSurvey } from './fillHoles'
 import type { HollowReport } from './hollow'
 import type { MirrorMode, MirrorReport } from './mirror'
 import type { OffsetReport, OffsetSettings, ThickenReport, ThickenSide } from './offset'
+import type { PatternAxis, PatternReport, PatternSettings, PatternSurvey } from './pattern'
 import type { PieceSurvey } from './pieces'
 import type { ReduceReport, ReduceSettings } from './reduce'
 import type { SmoothReport, SmoothSettings } from './smooth'
@@ -40,7 +41,9 @@ export type PieceCount = Omit<PieceSurvey, 'islandMask' | 'islandCentres'>
  *  and their names — one by `op` (core/boolean); Shrink / expand moves the
  *  surface along its normal (core/offset); Shell hollows a closed mesh
  *  (core/hollow) or thickens an open one into a solid (core/offset); Stretch
- *  makes a band of it longer or shorter along a direction (core/stretch). */
+ *  makes a band of it longer or shorter along a direction (core/stretch);
+ *  Magic extend puts whole units of a repeating part in, or takes them out
+ *  (core/pattern). */
 export type ScanEditRequest =
   | { type: 'delete-marked'; vertices: Uint32Array }
   | { type: 'flip'; vertices?: Uint32Array }
@@ -54,6 +57,7 @@ export type ScanEditRequest =
   | { type: 'hollow'; thickness: number }
   | { type: 'thicken'; thickness: number; side: ThickenSide }
   | { type: 'stretch'; settings: StretchSettings }
+  | { type: 'pattern'; settings: PatternSettings }
 
 /** What an edit did, tool by tool. */
 export type MeshEditReport =
@@ -69,6 +73,7 @@ export type MeshEditReport =
   | { kind: 'hollow'; report: HollowReport }
   | { kind: 'thicken'; report: ThickenReport }
   | { kind: 'stretch'; report: StretchReport }
+  | { kind: 'pattern'; report: PatternReport }
 
 /** The mesh as an edit leaves it, in scan coordinates, and every old
  *  vertex's new number — −1 for one that went. The worker's own mesh is left
@@ -163,6 +168,16 @@ export interface MeshToolsOps {
   'stretch-preview': {
     payload: { settings: StretchSettings }
     result: { positions: Float32Array; indices: Uint32Array; slab: Uint8Array; rim: Float32Array; report: StretchReport }
+  }
+  /** The repeat the mesh is made of, looked for along each of `axes` and
+   *  the part's own axes off them (core/pattern) — the progress bar hears
+   *  how far the search is. Nothing changes. */
+  'pattern-survey': { payload: { axes: PatternAxis[] }; result: PatternSurvey }
+  /** The mesh as Magic extend would leave it — the very mesh the edit makes
+   *  — and the outline of each joint, to show it by. Nothing changes. */
+  'pattern-preview': {
+    payload: { settings: PatternSettings }
+    result: { positions: Float32Array; indices: Uint32Array; rim: Float32Array; report: PatternReport }
   }
   /** How far the mesh is from closed, which a boolean needs it to be.
    *  Nothing changes. */

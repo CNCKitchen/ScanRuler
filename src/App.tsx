@@ -1601,8 +1601,9 @@ function Workbench() {
   // workspace is for and takes the first file. The moment there is a part to
   // look at it gets out of the way for good — a card over the model is a card
   // over the thing the user came to see, and whatever else the workspace still
-  // needs has its own row in the panel to say so.
-  const needsModels = !fileName
+  // needs has its own row in the panel to say so. In 3D Measure, elements
+  // built with no scan — a plane off the XY plane — are such a part.
+  const needsModels = !fileName && !(workspace === 'elements' && (draft !== null || elements.length > 0))
   const openSample = () =>
     fetchSampleScan()
       .then(openFile)

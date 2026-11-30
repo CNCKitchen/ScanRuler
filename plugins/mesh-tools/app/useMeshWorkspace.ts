@@ -18,6 +18,8 @@ import { fmtArea, fmtLen } from '../../../src/core/units'
 import { cutPlaneOf } from '../core/cutPlane'
 import { cutOutline, typedPlace } from '../core/stretch'
 import { pickingPiece, STRETCH_GRIP_COLOR, stretchGrips, stretchSetupOf } from './stretchSetup'
+import { PATTERN_GRIP_COLOR, patternAxes, patternCutOf, patternFoundOf, patternGrips, patternSetupOf, patternStepped, unextend } from './patternSetup'
+import { snapCut } from '../core/pattern'
 import { useStore } from '../../../src/state/store'
 import { useShell } from '../../../src/state/shellStore'
 import { useMark } from '../../../src/state/markStore'
@@ -622,6 +624,176 @@ export function useMeshWorkspace(session: MeshToolsSession) {
       layer.onStretchPick = null
     }
   }, [stretching, sceneRef])
+
+  // ---- Magic extend ------------------------------------------------------------------
+
+  // The part searched for its repeat as the tool is taken up, and again for
+  // each version of the mesh under it — the progress bar follows the
+  // worker's figures. A result for a mesh no longer the one shown is
+  // dropped.
+  const patterning = workspace === 'mesh' && tool === 'pattern' && fileName !== null && triangleCount > 0
+  useEffect(() => {
+    if (!patterning) return
+    const client = meshToolsOf(clientRef.current!)
+    const scanVersion = client.scanVersion
+    const editedVersion = client.editedVersion
+    let stale = false
+    const current = () => !stale && scanVersion === client.scanVersion && editedVersion === client.editedVersion
+    useMeshTools.getState().setPatternSurvey(null, 'running')
+    useMeshTools.getState().setPatternPreview(null, null)
+    client
+      .patternSurvey(patternAxes())
+      .then((survey) => {
+        if (!current()) return
+        useMeshTools.getState().setPatternSurvey(survey, 'ready')
+        // What was found, for the status strip, in the units on screen.
+        const first = survey.found[0]
+        const units = usePrefs.getState().units
+        useStore
+          .getState()
+          .setStatus(
+            first
+              ? `Magic extend: repeats along ${first.name} every ${fmtLen(first.pitch, units, 2)}, about ${first.units} units${survey.found.length > 1 ? ` — and along ${survey.found.slice(1).map((f) => f.name).join(', ')}` : ''}.`
+              : 'Magic extend: no repeating unit found.',
+          )
+      })
+      .catch((e: unknown) => {
+        if (current()) useMeshTools.getState().setPatternSurvey(null, 'failed', message(e))
+      })
+    return () => {
+      stale = true
+    }
+  }, [patterning, triangleCount, edits, copyVersion, appliedAlignment, surveyAttempt, clientRef])
+
+  // What the part shows while the tool is in hand: at rest — no count, or
+  // the cut being dragged — the mesh on show with its units tinted and the
+  // two cuts outlined, worked out here frame by frame; with a count, the
+  // part as the edit would leave it, the units put in tinted and each joint
+  // outlined, asked of the worker a moment after the settings settle and
+  // standing until the next one lands, so it does not flicker.
+  const patternSurvey = useMeshTools((s) => s.patternSurvey)
+  const patternAlong = useMeshTools((s) => s.patternAlong)
+  const patternAt = useMeshTools((s) => s.patternAt)
+  const patternAtAuto = useMeshTools((s) => s.patternAtAuto)
+  const patternCount = useMeshTools((s) => s.patternCount)
+  const patternDragging = useMeshTools((s) => s.patternDragging)
+  useEffect(() => {
+    const scene = sceneRef.current
+    if (!scene || !patterning) return
+    const layer = meshSceneOf(scene)
+    const found = patternFoundOf({ patternSurvey, patternAlong })
+    const shown = scene.scanMesh()
+    if (!found || !shown) {
+      layer.setPatternView(null)
+      layer.setPatternSteps(null)
+      scene.setFeatureGrips([], PATTERN_GRIP_COLOR)
+      return
+    }
+    const { origin, dir, pitch } = found
+    const cut = patternCutOf({ patternAt, patternAtAuto }, found)
+    // The arrows on the cut, at the middle of its outline on the part as it
+    // is — the part short of the cut is the same in the preview.
+    const here = cutOutline(shown.positions, shown.indices, origin, dir, cut)
+    if (here.centre) scene.setFeatureGrips(patternGrips(here.centre, dir), PATTERN_GRIP_COLOR)
+    else scene.setFeatureGrips([], PATTERN_GRIP_COLOR)
+    // And beside them, + and − for a unit more or fewer.
+    layer.setPatternSteps(here.centre ? { at: here.centre, dir, less: patternCount > -found.maxRemove, more: patternCount < found.maxAdd } : null)
+    const atRest = () => {
+      const on = cutOutline(shown.positions, shown.indices, origin, dir, cut + pitch)
+      const rim = new Float32Array(here.segments.length + on.segments.length)
+      rim.set(here.segments)
+      rim.set(on.segments, here.segments.length)
+      layer.setPatternView(shown, { origin, dir, pitch, cut, repeat: found.repeat, strong: { from: cut, to: cut + pitch }, valid: patternDragging ? found.valid : null }, rim)
+    }
+    if (patternDragging || patternCount === 0) {
+      atRest()
+      if (patternCount === 0) useMeshTools.getState().setPatternPreview(null, null)
+      return
+    }
+    const setup = patternSetupOf({ patternSurvey, patternAlong, patternAt, patternAtAuto, patternCount })
+    if (!setup || 'error' in setup) {
+      atRest()
+      useMeshTools.getState().setPatternPreview(null, setup?.error ?? null)
+      return
+    }
+    const { settings } = setup
+    const client = meshToolsOf(clientRef.current!)
+    const scanVersion = client.scanVersion
+    const editedVersion = client.editedVersion
+    let stale = false
+    const current = () => !stale && scanVersion === client.scanVersion && editedVersion === client.editedVersion
+    useMeshTools.setState({ patternPending: true })
+    const timer = setTimeout(() => {
+      client
+        .patternPreview(settings)
+        .then((p) => {
+          if (!current()) return
+          const n = settings.count
+          layer.setPatternView(
+            p,
+            { origin, dir, pitch, cut, repeat: { from: found.repeat.from, to: found.repeat.to + n * pitch }, strong: p.report.added },
+            p.rim,
+          )
+          useMeshTools.getState().setPatternPreview(p.report, null)
+        })
+        .catch((e: unknown) => {
+          if (!current()) return
+          atRest()
+          useMeshTools.getState().setPatternPreview(null, message(e))
+        })
+    }, 80)
+    return () => {
+      stale = true
+      clearTimeout(timer)
+    }
+  }, [patterning, patternSurvey, patternAlong, patternAt, patternAtAuto, patternCount, patternDragging, copyVersion, clientRef, sceneRef])
+
+  useEffect(() => {
+    const scene = sceneRef.current
+    if (!scene || !patterning) return
+    return () => {
+      meshSceneOf(scene).setPatternView(null)
+      meshSceneOf(scene).setPatternSteps(null)
+      scene.setFeatureGrips([], PATTERN_GRIP_COLOR)
+      const m = useMeshTools.getState()
+      if (m.patternStatus === 'running') m.setPatternSurvey(null, 'idle')
+      m.setPatternPreview(null, null)
+    }
+  }, [patterning, sceneRef])
+
+  // A click on the part while Magic extend is in hand: the cut moves there,
+  // to the nearest place a cut may go — a point on a unit put in is taken
+  // back to the unit it is a copy of.
+  useEffect(() => {
+    const scene = sceneRef.current
+    if (!scene) return
+    const layer = meshSceneOf(scene)
+    if (!patterning) {
+      layer.onPatternPick = null
+      layer.onPatternStep = null
+      return
+    }
+    layer.onPatternStep = (by) => {
+      const m = useMeshTools.getState()
+      const next = patternStepped(m, by)
+      if (next === null || m.editing || m.patternStatus !== 'ready') return
+      m.setPatternCount(next)
+    }
+    layer.onPatternPick = (at) => {
+      const m = useMeshTools.getState()
+      const found = patternFoundOf(m)
+      if (!found || m.editing) return
+      const { origin, dir, pitch } = found
+      const raw = (at[0] - origin[0]) * dir[0] + (at[1] - origin[1]) * dir[1] + (at[2] - origin[2]) * dir[2]
+      const shownCount = m.patternPreview && !m.patternDragging ? m.patternPreview.count : 0
+      const was = unextend(raw, patternCutOf(m, found), pitch, shownCount)
+      m.setPatternAt(snapCut(found, was, Math.max(0.5, 0.05 * pitch)))
+    }
+    return () => {
+      layer.onPatternPick = null
+      layer.onPatternStep = null
+    }
+  }, [patterning, sceneRef])
 
   // ---- The edited copy -------------------------------------------------------------
 

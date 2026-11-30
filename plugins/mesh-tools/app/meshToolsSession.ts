@@ -10,7 +10,7 @@
 // stops. Trim to
 // scan makes something beside the scan too: a body cut to fit the scan's break,
 // the break found and marked on the part to be put right by hand first. Remove islands,
-// Delete marked, Flip normals, Cut, Mirror, Stretch, Fill holes, Smooth, Shrink / expand,
+// Delete marked, Flip normals, Cut, Mirror, Stretch, Magic extend, Fill holes, Smooth, Shrink / expand,
 // Boolean and Shell edit a copy of the scan: the first edit makes it, the worker hands back the
 // copy as it is to be, it is kept as a file and loaded beside the scan — the
 // worker's and the viewport's, which shows it in the scan's place while Mesh
@@ -36,6 +36,7 @@ import type { TrimReport } from '../core/trimToScan'
 import { buildBinaryPly } from '../core/plyWriter'
 import { cutPlaneOf } from '../core/cutPlane'
 import { pickingPiece, stretchSetupOf } from './stretchSetup'
+import { patternSetupOf } from './patternSetup'
 import type { SceneManager } from '../../../src/viewer/SceneManager'
 import { useStore } from '../../../src/state/store'
 import { useShell } from '../../../src/state/shellStore'
@@ -728,6 +729,51 @@ export function createMeshToolsSession({
     )
   }
 
+  /** Put the units the panel counts in at its cut — or take them out — on
+   *  the repeat it shows. */
+  const patternScan = async (run?: EditRun): Promise<EditLanded | null> => {
+    const m = useMeshTools.getState()
+    const s = useStore.getState()
+    if (m.patternStatus !== 'ready') {
+      s.setError(m.patternStatus === 'running' ? 'The part is still being searched for its repeat.' : 'No repeating unit has been found to extend.')
+      return null
+    }
+    if (m.patternCount === 0) {
+      s.setError('Choose how many units to put in — or, negative, to take out.')
+      return null
+    }
+    const setup = patternSetupOf(m)
+    if (!setup) {
+      s.setError('No repeating unit has been found to extend.')
+      return null
+    }
+    if ('error' in setup) {
+      s.setError(setup.error)
+      return null
+    }
+    const { settings } = setup
+    const len = lengthsOf(run?.units)
+    const n = Math.abs(settings.count)
+    const units = `${n} unit${n === 1 ? '' : 's'}`
+    const landed = await workerEdit(
+      'Mesh Tools: magic extend',
+      settings.count > 0 ? 'Putting the units in…' : 'Taking the units out…',
+      () => ({ type: 'pattern', settings }),
+      (r) => {
+        const x = r.kind === 'pattern' ? r.report : null
+        const reach = x ? x.newExtent.max - x.newExtent.min : 0
+        return {
+          edit: { kind: 'pattern', axis: settings.name, pitch: settings.pitch, count: settings.count, at: settings.cut },
+          status: `${settings.count > 0 ? `Put ${units} in` : `Took ${units} out`} along ${settings.name}, ${len.fmt(settings.pitch, 2)} apart — the part now reaches ${len.fmt(reach, 2)} along ${settings.name}. Ctrl+Z puts it back.`,
+        }
+      },
+      run,
+    )
+    // The units in, the tool is put down: the part is shown as it is.
+    if (landed && useMeshTools.getState().tool === 'pattern') useMeshTools.getState().setTool(null)
+    return landed
+  }
+
   /** Close every hole under the size in the panel — or, given a point, the
    *  one of them nearest it alone. */
   const fillScanHoles = (at?: Vec3, run?: EditRun) => {
@@ -1125,6 +1171,7 @@ export function createMeshToolsSession({
     cutScan,
     mirrorScan,
     stretchScan,
+    patternScan,
     fillScanHoles,
     smoothScan,
     densifyScan,

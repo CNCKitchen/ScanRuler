@@ -62,6 +62,15 @@ const ICONS = {
       <path className="i-a" d="M7.5 4.5h9M7.5 4.5l2-2M7.5 4.5l2 2M16.5 4.5l-2-2M16.5 4.5l-2 2" />
     </>
   ),
+  // Three blocks in a row, and a fourth dashed where the row goes on: a
+  // unit of a repeating part, put in once more.
+  magicExtend: (
+    <>
+      <path className="i-g" d="M1.5 10h4v8h-4ZM6.5 10h4v8h-4ZM11.5 10h4v8h-4Z" />
+      <path className="i-a i-ds" d="M17 10h5v8h-5Z" />
+      <path className="i-a" d="M17 5h5M19.5 2.5v5" />
+    </>
+  ),
   // A part cut open: a wall the same thickness all round a sealed hollow.
   shellSolid: (
     <>

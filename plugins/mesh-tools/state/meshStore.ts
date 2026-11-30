@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Everything the Mesh Tools workspace knows. Its tools come in two kinds.
 // Some edit the scan itself — Remove islands, Delete marked, Flip normals,
-// Cut, Mirror, Stretch, Fill holes, Smooth, Shrink / expand, Boolean, Shell — and every
+// Cut, Mirror, Stretch, Magic extend, Fill holes, Smooth, Shrink / expand, Boolean, Shell — and every
 // workspace measures the scan as they leave it; each edit
 // is one step of the undo history, and the list of them says what has been
 // done to the file that was opened. Others make something beside the scan and
@@ -29,6 +29,7 @@ import { DEFAULT_BREAK_DEPTH, type BreakReport } from '../core/breakSurface'
 import type { TrimReport } from '../core/trimToScan'
 import type { MirrorMode } from '../core/mirror'
 import type { StretchReport } from '../core/stretch'
+import type { PatternReport, PatternSurvey } from '../core/pattern'
 import type { Vec3 } from '../../../src/core/types'
 import { defaultWrapGap, type WrapEdges, type WrapReport } from '../core/wrap'
 
@@ -39,7 +40,7 @@ import { fmtLen, fmtVol, type DisplayUnits } from '../../../src/core/units'
 import { typedLen } from '../ui/meshFormat'
 
 /** The tool in hand. */
-export type MeshTool = 'reduce' | 'islands' | 'delete' | 'flip' | 'cut' | 'mirror' | 'stretch' | 'holes' | 'smooth' | 'densify' | 'offset' | 'boolean' | 'trim' | 'shell' | 'wrap'
+export type MeshTool = 'reduce' | 'islands' | 'delete' | 'flip' | 'cut' | 'mirror' | 'stretch' | 'pattern' | 'holes' | 'smooth' | 'densify' | 'offset' | 'boolean' | 'trim' | 'shell' | 'wrap'
 
 /** What the viewport shows of a reduction: the reduced mesh with its
  *  triangles drawn, the scan painted with how far the reduced mesh strays
@@ -54,7 +55,8 @@ export type CutKeep = 'plus' | 'minus'
 
 /** A change made to the scan, as the list of them tells it. The kinds are
  *  the names a saved project knows them by: `pieces` is Remove islands,
- *  `delete` Delete marked, `flip` Flip normals, `cut`, `mirror`, `stretch`, `fill` Fill holes,
+ *  `delete` Delete marked, `flip` Flip normals, `cut`, `mirror`, `stretch`, `pattern` Magic
+ *  extend, `fill` Fill holes,
  *  `smooth`, `offset` Shrink / expand, `boolean`, `shell`, `reduce` a
  *  reduction applied, `wrap` a wrap applied. */
 export type ScanEdit =
@@ -105,6 +107,17 @@ export type ScanEdit =
       amount: number
       /** One piece of the part stretched alone. */
       piece?: boolean
+    }
+  | {
+      kind: 'pattern'
+      /** What the units were put in along, as the panel names it: "X", or
+       *  one of the part's own axes. */
+      axis: string
+      /** The pitch, and the units put in — negative, taken out — at the
+       *  cut, mm along the direction. */
+      pitch: number
+      count: number
+      at: number
     }
   | { kind: 'fill'; maxSize: number; mode: FillMode; holes: number; triangles: number }
   | {
@@ -188,7 +201,7 @@ export type ScanEdit =
 export const MESH_SETTINGS = [
   'tolerance', 'toleranceAuto', 'maxTriangles', 'pieceSize', 'pieceSizeAuto', 'cutRef', 'cutOffset', 'cutOffsetAuto', 'cutKeep',
   'cutCap', 'mirrorRef', 'mirrorOffset', 'mirrorOffsetAuto', 'mirrorKeep', 'mirrorMode', 'stretchRef', 'stretchAt', 'stretchAtAuto',
-  'stretchAmount', 'stretchScope', 'stretchPiece', 'holeSize', 'holeSizeAuto', 'fillMode', 'smoothScope', 'smoothSize', 'smoothSizeAuto', 'smoothLimit', 'smoothLimitAuto',
+  'stretchAmount', 'stretchScope', 'stretchPiece', 'patternAlong', 'patternAt', 'patternAtAuto', 'patternCount', 'holeSize', 'holeSizeAuto', 'fillMode', 'smoothScope', 'smoothSize', 'smoothSizeAuto', 'smoothLimit', 'smoothLimitAuto',
   'smoothEdges', 'densifyEdge', 'densifyEdgeAuto', 'offsetScope', 'offsetDirection', 'offsetDistance', 'boolOp', 'boolSolids', 'trimSolid', 'trimOffset', 'trimDepth',
   'trimFlip', 'shellThickness', 'shellThicknessAuto', 'shellSide', 'wrapGap', 'wrapGapAuto', 'wrapGrow', 'wrapEdges',
 ] as const
@@ -221,6 +234,10 @@ export const OFFSET_MARK_COLOR = '#9b5cf0'
 /** What Stretch stretches: the whole part past the cut, or the one piece of
  *  it picked. */
 export type StretchScope = 'all' | 'piece'
+
+/** Where Magic extend's search of the part stands: not asked, under way,
+ *  done, or failed — `patternError` says why. */
+export type PatternStatus = 'idle' | 'running' | 'ready' | 'failed'
 
 /** Which way Shrink / expand moves the surface: out, the part growing, or
  *  in. */
@@ -386,6 +403,30 @@ interface MeshState {
   /** An arrow on the cut is being dragged: the part is shown as it is with
    *  the cut outlined, and the stretch worked out again once it lets go. */
   stretchDragging: boolean
+
+  // ---- Magic extend ------------------------------------------------------------
+  /** The direction whose repeat is shown, by name — null for the first the
+   *  survey found. */
+  patternAlong: string | null
+  /** Where the cut is, mm along the direction: the unit copied is from
+   *  there to a pitch on. While `patternAtAuto`, where the survey put it. */
+  patternAt: number
+  patternAtAuto: boolean
+  /** Units to put in — negative, to take out. */
+  patternCount: number
+  /** What the search of the mesh in hand found — null until it is done. */
+  patternSurvey: PatternSurvey | null
+  patternStatus: PatternStatus
+  /** What the edit the panel shows would do, worked out while there is a
+   *  count — null at rest or while being worked out; or why it cannot be
+   *  made, or the search failed. */
+  patternPreview: PatternReport | null
+  patternError: string | null
+  /** A preview being worked out: the last one stands meanwhile. */
+  patternPending: boolean
+  /** An arrow on the cut is being dragged: the cut is outlined on the part
+   *  as it is, and the preview worked out again once it lets go. */
+  patternDragging: boolean
 
   // ---- Fill holes -------------------------------------------------------------
   /** Rims smaller than this across are holes to fill, mm. */
@@ -560,6 +601,17 @@ interface MeshState {
   /** A click on the part: the cut there, and the piece clicked. */
   setStretchPiece: (at: Vec3 | null) => void
   setStretchPreview: (report: StretchReport | null, error: string | null) => void
+  /** Another direction's repeat shown: the cut goes where the survey put
+   *  it, and the count back to none. */
+  setPatternAlong: (name: string | null) => void
+  /** Where the cut is, mm along the direction. */
+  setPatternAt: (v: number) => void
+  /** The cut back where the survey put it. */
+  resetPatternAt: () => void
+  setPatternCount: (n: number) => void
+  /** The search under way, done, or failed. */
+  setPatternSurvey: (survey: PatternSurvey | null, status: PatternStatus, error?: string | null) => void
+  setPatternPreview: (report: PatternReport | null, error: string | null) => void
   setHoleSize: (v: number) => void
   setFillMode: (mode: FillMode) => void
   setHoleSurvey: (survey: (HoleSurvey & { maxSize: number }) | null) => void
@@ -658,6 +710,14 @@ const CLEARED = {
   stretchPreview: null,
   stretchError: null,
   stretchDragging: false,
+  patternAtAuto: true,
+  patternCount: 0,
+  patternSurvey: null,
+  patternStatus: 'idle' as PatternStatus,
+  patternPreview: null,
+  patternError: null,
+  patternPending: false,
+  patternDragging: false,
 }
 
 export const useMeshTools = create<MeshState>()((set) => ({
@@ -692,6 +752,9 @@ export const useMeshTools = create<MeshState>()((set) => ({
   stretchAt: 0,
   stretchAmount: 0,
   stretchScope: 'all',
+
+  patternAlong: null,
+  patternAt: 0,
 
   holeSize: 5,
   holeSizeAuto: true,
@@ -779,6 +842,8 @@ export const useMeshTools = create<MeshState>()((set) => ({
     set((s) => ({
       pending: [...s.pending, edit],
       ...(edit.kind === 'stretch' ? { stretchAmount: 0, stretchAt: edit.at, stretchAtAuto: false } : {}),
+      // The part searched again: the cut where the new search puts it.
+      ...(edit.kind === 'pattern' ? { patternCount: 0, patternAtAuto: true, patternPreview: null } : {}),
     })),
 
   takePending: () => set((s) => ({ edits: [...s.edits, ...s.pending], pending: [] })),
@@ -822,6 +887,17 @@ export const useMeshTools = create<MeshState>()((set) => ({
   setStretchPiece: (stretchPiece) => set({ stretchPiece }),
 
   setStretchPreview: (stretchPreview, stretchError) => set({ stretchPreview, stretchError }),
+
+  setPatternAlong: (patternAlong) => set({ patternAlong, patternAtAuto: true, patternCount: 0 }),
+
+  setPatternAt: (v) => set(Number.isFinite(v) ? { patternAt: v, patternAtAuto: false } : {}),
+  resetPatternAt: () => set({ patternAtAuto: true }),
+
+  setPatternCount: (n) => set({ patternCount: Number.isFinite(n) ? Math.round(n) : 0 }),
+
+  setPatternSurvey: (patternSurvey, patternStatus, error = null) => set({ patternSurvey, patternStatus, patternError: error }),
+
+  setPatternPreview: (patternPreview, patternError) => set({ patternPreview, patternError, patternPending: false }),
 
   setHoleSize: (v) => set({ holeSize: Math.max(1e-3, v), holeSizeAuto: false }),
 
@@ -1017,6 +1093,8 @@ export function scanEditText(e: ScanEdit, units: DisplayUnits = 'mm'): string {
       return e.mode === 'whole' ? `Mirrored across ${cutPlaneText(e.plane, units)}` : `Made symmetric about ${cutPlaneText(e.plane, units)}`
     case 'stretch':
       return `${e.amount >= 0 ? 'Put' : 'Took'} ${len(Math.abs(e.amount))} ${e.amount >= 0 ? 'in' : 'out'} at ${e.axis} ${len(e.at)}${e.piece ? ', one piece' : ''}`
+    case 'pattern':
+      return `${e.count > 0 ? '+' : '−'}${Math.abs(e.count)} unit${Math.abs(e.count) === 1 ? '' : 's'} along ${e.axis} (${len(e.pitch)} pitch)`
     case 'fill':
       return `Filled ${count(e.holes)} hole${e.holes === 1 ? '' : 's'} under ${len(e.maxSize)}${e.mode === 'flat' ? ', flat' : ''}`
     case 'smooth':
@@ -1053,6 +1131,8 @@ export function scanEditFigure(e: ScanEdit, units: DisplayUnits = 'mm'): string 
       return `⇋ ${count(e.triangles)} △`
     case 'stretch':
       return `${e.amount >= 0 ? '+' : '−'}${fmtLen(Math.abs(e.amount), units, 3)}`
+    case 'pattern':
+      return `${e.count > 0 ? '+' : '−'}${fmtLen(Math.abs(e.count) * e.pitch, units, 2)}`
     case 'fill':
       return `+${count(e.triangles)} △`
     case 'smooth':

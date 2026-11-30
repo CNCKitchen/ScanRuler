@@ -12,7 +12,7 @@ import * as THREE from 'three'
 import type { SectionFrame, WorldAxis } from '../../../src/core/section/frame'
 import type { Vec3 } from '../../../src/core/types'
 import type { SceneManager } from '../../../src/viewer/SceneManager'
-import { LAYER_ORDER, type SceneLayer, type SceneLayerHost } from '../../../src/viewer/sceneLayers'
+import { LAYER_ORDER, type CoordinatePlanesSwitch, type SceneLayer, type SceneLayerHost } from '../../../src/viewer/sceneLayers'
 import { CAP_SLOT, CapSet, cutColor, type CapPart } from '../../../src/viewer/sliceCap'
 import { hatch } from '../../../src/viewer/hatch'
 import { applyFinish } from '../../../src/viewer/viewThemes'
@@ -58,6 +58,10 @@ export class ReScene {
   /** The Start and End of a varying round's edges, named on the part. */
   private varyingEnds: VaryingEnds
   private planePick = false
+  /** The switch the viewport's gizmo menu and view.set throw for the
+   *  coordinate planes while these stand in for its own — see
+   *  setCoordinatePlanesSwitch. */
+  private planesSwitch: CoordinatePlanesSwitch | null = null
   /** The bodies dimmed while a pick is on for the others. */
   private dimmedBodies = new Set<number>()
   /** Bodies a feature's preview stands in for — see setBodyPreview. */
@@ -357,6 +361,7 @@ export class ReScene {
         if (this.planes.setHovered(axis)) this.host.setCursor(axis ? 'pointer' : '')
         return axis !== null
       },
+      coordinatePlanes: () => this.planesSwitch,
       dispose: () => this.planes.dispose(),
     }
   }
@@ -962,6 +967,15 @@ export class ReScene {
   setCoordinatePlanes(axes: readonly WorldAxis[]): void {
     this.planes.setShown(axes)
     this.host.requestHover()
+    this.host.coordinatePlanesChanged()
+  }
+
+  /** Take the viewport's coordinate planes over — its own then stand down,
+   *  and its switches throw this one — or, with null, hand them back. */
+  setCoordinatePlanesSwitch(sw: CoordinatePlanesSwitch | null): void {
+    if (sw === this.planesSwitch) return
+    this.planesSwitch = sw
+    this.host.coordinatePlanesChanged()
   }
 
   /** Whether a click on a coordinate plane is reported through
