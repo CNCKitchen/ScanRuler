@@ -178,6 +178,50 @@ describe('the feature drafts', () => {
     expect(d.kind === 'surface' && d.region.length === 20 && d.fit.net?.u === 6 && d.fit.expandPct === 20).toBe(true)
   })
 
+  it('suggests the next surface name and commits the name entered in the draft', () => {
+    const re = useReverse.getState()
+    const region = Uint32Array.from({ length: 20 }, (_, i) => i)
+    re.startFeature('surface')
+    expect(useReverse.getState().featureDraft?.name).toBe('Surface 1')
+    re.cancelFeature()
+    re.startFeature('surface')
+    re.setRegion(region)
+    re.commitFeature()
+
+    re.startFeature('surface')
+    expect(useReverse.getState().featureDraft?.name).toBe('Surface 2')
+    re.setFeatureDraft({ name: 'Surface 3' })
+    re.setRegion(region)
+    re.commitFeature()
+    expect(useReverse.getState().features.map((f) => f.name)).toEqual(['Surface 1', 'Surface 3'])
+
+    re.startFeature('surface')
+    expect(useReverse.getState().featureDraft?.name).toBe('Surface 4')
+    re.setFeatureDraft({ name: '   ' })
+    re.setRegion(region)
+    re.commitFeature()
+    const [suggested, custom, blank] = useReverse.getState().features
+    expect(useReverse.getState().bodyStyles).toEqual({ [custom.id]: { name: 'Surface 3 Shell' } })
+    expect([suggested.name, blank.name]).toEqual(['Surface 1', 'Surface 4'])
+  })
+
+  it('reserves surface names below the rollback bar using the same case-insensitive match as feature lookup', () => {
+    const re = useReverse.getState()
+    const region = Uint32Array.from({ length: 20 }, (_, i) => i)
+    re.startFeature('surface')
+    re.setFeatureDraft({ name: 'surface 2' })
+    re.setRegion(region)
+    re.commitFeature()
+    re.rollTo(0)
+
+    re.startFeature('surface')
+    expect(useReverse.getState().featureDraft?.name).toBe('Surface 3')
+    re.setRegion(region)
+    re.commitFeature()
+    re.rollTo(null)
+    expect(useReverse.getState().features.map((f) => f.name)).toEqual(['Surface 3', 'surface 2'])
+  })
+
   it('a trim opens with every surface body in the set and its tolerance read off their fits', () => {
     useReverse.setState({
       bodies: [

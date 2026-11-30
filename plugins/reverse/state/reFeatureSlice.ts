@@ -16,6 +16,16 @@ import { unplacedEdge } from './reSketchDraft'
 import type { ReState } from './reStore'
 import { DEFAULT_FLOOD_DEG, type DraftEdge, type FeatureDraft } from './reTypes'
 
+function nextDraftName(s: ReState, kind: FeatureDraft['kind']) {
+  if (kind !== 'surface') return nameFor(s, kind)
+  const taken = new Set([...s.features, ...s.rolledBack].map((f) => f.name.toLowerCase()))
+  let n = s.nextOfKind.surface ?? 0
+  do {
+    n = n >= Number.MAX_SAFE_INTEGER ? 1 : n + 1
+  } while (taken.has(`surface ${n}`))
+  return nameFor(s, kind, n)
+}
+
 /** A surface's box let go, with the expressions on its numbers: the region
  *  painted by hand is not the box's any more. */
 function unboxed(d: Extract<FeatureDraft, { kind: 'surface' }>): Extract<FeatureDraft, { kind: 'surface' }> {
@@ -150,7 +160,7 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
           break
         }
         case 'surface':
-          draft = { kind, region: new Uint32Array(0), floodDeg: DEFAULT_FLOOD_DEG, paint: false, fit: { ...DEFAULT_SURFACE_FIT }, shape: 'freeform', constrain: { mode: 'auto' } }
+          draft = { kind, name: nextDraftName(s, kind).name, region: new Uint32Array(0), floodDeg: DEFAULT_FLOOD_DEG, paint: false, fit: { ...DEFAULT_SURFACE_FIT }, shape: 'freeform', constrain: { mode: 'auto' } }
           break
         case 'network':
           draft = { kind, ...emptyNetworkDraft() }
@@ -293,12 +303,15 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
       return id
     }
     const id = s.nextFeatureId
-    const { name, nextOfKind } = nameFor(s, d.kind)
+    const { name, nextOfKind } = nextDraftName(s, d.kind)
     const next = withExprs(featureOfDraft(d, id, d.name?.trim() || name), d.exprs)
     if (!next) return null
     set({
       ...remember(s),
       ...leanAfterSnap({ nextFeatureId: id + 1, nextOfKind }, [...hideSketches(s.features, sketchesUsedBy(next)), next], d),
+      ...(next.kind === 'surface' && next.name !== name
+        ? { bodyStyles: { ...s.bodyStyles, [id]: { ...s.bodyStyles[id], name: `${next.name} Shell` } } }
+        : {}),
       featureDraft: null,
       preview: { status: 'idle' },
       gripField: null,

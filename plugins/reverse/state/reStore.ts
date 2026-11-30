@@ -10,6 +10,7 @@
 // it.
 
 import { create } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
 import type { Vec2 } from '../../../src/core/flat/types'
 import type { Vec3 } from '../../../src/core/types'
 import type { EdgeInfo, FaceInfo, FeatureResult } from '../core/build'
@@ -559,6 +560,14 @@ export interface ReState {
    *  edges or faces: all of them are added, none taken off. */
   addDraftEdges: (bodyId: number, edges: EdgeInfo[]) => void
   addDraftFaces: (bodyId: number, faces: FaceInfo[]) => void
+}
+
+/** A surface name is panel text. Keep the same inputs for the viewport and
+ *  fitting controls while only that text changes, even during an active fit. */
+export function useFeatureDraftInputs() {
+  return useReverse(useShallow((s: ReState) =>
+    s.featureDraft?.kind === 'surface' ? { ...s.featureDraft, name: undefined } : s.featureDraft,
+  ))
 }
 
 export const useReverse = create<ReState>()((set, get) => ({
