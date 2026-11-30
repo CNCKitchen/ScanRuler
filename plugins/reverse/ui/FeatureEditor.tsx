@@ -21,7 +21,7 @@ import { snapFitKind } from '../core/snapFace'
 import { symmetryPlaneRef } from '../core/symmetryPlane'
 import { chamferRadius, faceAgainstThread, maxThreadOffset, minorDiameter, sizeForFace, sizeOf, THREAD_STANDARDS, threadDepth, threadDesignation, threadName, threadProblem, threadSizes, threadsPerInch, type ThreadStandard } from '../core/thread'
 import { describeEdgeIn, describeFaceIn } from '../core/topo'
-import { DEFAULT_SPLIT_TOLERANCE_MM } from '../state/reDrafts'
+import { DEFAULT_SPLIT_TOLERANCE_MM, featureDraftName } from '../state/reDrafts'
 import { DEFAULT_WALL_MM, type FeatureDraft, type FeatureDraftKind, featureDraftReady, filletModeSwitch, historyEditOf, snapDraftOf, snapPlanOf, trimToleranceFor, useFeatureDraftInputs, useReverse } from '../state/reStore'
 import { AnalysisRow, BuildSays, ClearPicks, Num, OpFields, PreviewLine, StepFileKey, XyzField } from './featureFields'
 import { fileSize } from './featureReading'
@@ -32,18 +32,18 @@ import { NetworkFields } from './NetworkEditor'
 import type { ReactElement } from 'react'
 
 function FeatureEditorHeading({ title, kind, editing, testKind }: { title: string; kind: FeatureDraftKind; editing: boolean; testKind: string }) {
-  const name = useReverse((s) => s.featureDraft?.name)
-  const newSurface = !editing && kind === 'surface'
+  const name = useReverse(featureDraftName)
+  const nameOnCreate = !editing && (kind === 'surface' || kind === 'thicken')
   const heading = kind === 'import' || kind === 'moveBody' ? title : `New ${title.toLowerCase()}`
   return (
     <>
       <div className="sec-head">{editing ? `Edit ${name ?? title}` : heading}</div>
-      {(editing || newSurface) && (
+      {(editing || nameOnCreate) && (
         <NameField
           value={name ?? ''}
           testId={`${testKind}-name`}
           onChange={(name) => useReverse.getState().setFeatureDraft({ name })}
-          onEnter={newSurface ? () => useReverse.getState().commitFeature() : undefined}
+          onEnter={nameOnCreate ? () => useReverse.getState().commitFeature() : undefined}
         />
       )}
     </>

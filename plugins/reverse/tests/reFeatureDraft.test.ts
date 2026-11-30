@@ -7,6 +7,7 @@ import type { EdgeInfo, FaceInfo } from '../core/build'
 import { findRegions } from '../core/regions'
 import { addRectangle, emptySketch } from '../core/sketch'
 import { useStore } from '../../../src/state/store'
+import { featureDraftName } from '../state/reDrafts'
 import { DEFAULT_FILLET_MM, DEFAULT_WALL_MM, editingFeatureId, featureDraftReady, featureOfDraft, historyEditOf, openFeatureEditor, reEditorOpen, snapFaceOf, snapPlanOf, trimToleranceFor, useReverse } from '../state/reStore'
 
 const face = (hash: number, dir: [number, number, number]): FaceInfo => ({ hash, fingerprint: { kind: 'plane', centroid: [0, 0, 5], dir, area: 100, origin: 2 } })
@@ -220,6 +221,44 @@ describe('the feature drafts', () => {
     re.commitFeature()
     re.rollTo(null)
     expect(useReverse.getState().features.map((f) => f.name)).toEqual(['Surface 3', 'surface 2'])
+  })
+
+  it('suggests a Thicken name from the current sheet and preserves a typed name across sheet changes', () => {
+    const re = useReverse.getState()
+    const sheet = { visible: true, volume: 0, faces: 1, closed: false, triangles: 2, surface: true }
+    useReverse.setState({ bodies: [{ ...sheet, id: 10, name: 'Cover Shell' }, { ...sheet, id: 11, name: 'Flange' }] })
+    const name = () => featureDraftName(useReverse.getState())
+
+    re.startFeature('thicken')
+    expect(name()).toBe('Flange Solid')
+    re.setFeatureDraft({ sheet: 10 })
+    expect(name()).toBe('Cover Solid')
+    re.setFeatureDraft({ sheet: null })
+    expect(name()).toBeUndefined()
+    re.setFeatureDraft({ name: 'Outer wall' })
+    re.setFeatureDraft({ sheet: 11 })
+    re.setFeatureDraft({ sheet: 10 })
+    expect(name()).toBe('Outer wall')
+    const id = re.commitFeature()!
+    expect(useReverse.getState().features.at(-1)).toMatchObject({ id, kind: 'thicken', sheet: 10, name: 'Outer wall' })
+    expect(useReverse.getState().bodyStyles[id]?.name).toBe('Outer wall')
+
+    re.editFeature(id)
+    re.setFeatureDraft({ sheet: 11 })
+    expect(name()).toBe('Outer wall')
+    re.cancelFeature()
+    re.startFeature('thicken', { sheet: 10 })
+    re.setFeatureDraft({ name: '   ' })
+    re.setFeatureDraft({ sheet: 11 })
+    expect(name()).toBe('Flange Solid')
+    const fromSheet = re.commitFeature()!
+    expect(useReverse.getState().bodyStyles[fromSheet]?.name).toBe('Flange Solid')
+
+    re.startFeature('thicken', { sheet: 11 })
+    expect(name()).toBe('Flange Solid 2')
+    re.setFeatureDraft({ name: 'Join flange', op: 'join' })
+    const join = re.commitFeature()!
+    expect(useReverse.getState().bodyStyles[join]).toBeUndefined()
   })
 
   it('a trim opens with every surface body in the set and its tolerance read off their fits', () => {

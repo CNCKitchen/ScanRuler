@@ -562,11 +562,11 @@ export interface ReState {
   addDraftFaces: (bodyId: number, faces: FaceInfo[]) => void
 }
 
-/** A surface name is panel text. Keep the same inputs for the viewport and
+/** Surface and thicken names are panel text. Keep the same inputs for the viewport and
  *  fitting controls while only that text changes, even during an active fit. */
 export function useFeatureDraftInputs() {
   return useReverse(useShallow((s: ReState) =>
-    s.featureDraft?.kind === 'surface' ? { ...s.featureDraft, name: undefined } : s.featureDraft,
+    s.featureDraft?.kind === 'surface' || s.featureDraft?.kind === 'thicken' ? { ...s.featureDraft, name: undefined } : s.featureDraft,
   ))
 }
 

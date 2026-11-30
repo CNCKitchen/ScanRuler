@@ -7,6 +7,11 @@ saves carry the same number as `appVersion`. How a release is cut is in
 
 ## Unreleased
 
+- **Name a thickened body from its sheet** (Reverse engineer). Thicken’s Name
+  field follows the Sheet selection until you type a name of your own. A sheet
+  called “Bracket Shell” suggests “Bracket Solid”. The new body takes the name
+  shown in the field. Press Enter in Name to create the feature when it is ready.
+
 - **Name a fitted surface when creating it** (Reverse engineer). Fit surface
   opens with the next available Surface number. Type a name to use it in the
   feature list and give its body the same name followed by “Shell”. Keeping the

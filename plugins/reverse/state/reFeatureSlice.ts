@@ -10,7 +10,7 @@ import { movableFace, partialRound, type SketchFeature, toolsOf, type TrimTool, 
 import { findRegions } from '../core/regions'
 import { DEFAULT_SURFACE_FIT } from '../core/surfaceFit'
 import { emptyNetworkDraft, networkDraftOf } from './reNetworkDraft'
-import { DEFAULT_DRAFT_DEG, DEFAULT_FILLET_MM, DEFAULT_SPLIT_OVERLAP, DEFAULT_SPLIT_TOLERANCE_MM, DEFAULT_WALL_MM, featureDraftReady, featureOfDraft, historyEditOf, movePivot, roundFaceLength, trimToleranceFor, withMoveBodies } from './reDrafts'
+import { DEFAULT_DRAFT_DEG, DEFAULT_FILLET_MM, DEFAULT_SPLIT_OVERLAP, DEFAULT_SPLIT_TOLERANCE_MM, DEFAULT_WALL_MM, featureDraftName, featureDraftReady, featureOfDraft, historyEditOf, movePivot, roundFaceLength, trimToleranceFor, withMoveBodies } from './reDrafts'
 import { CLOSE_OTHERS, hideElement, hideSection, hideSketches, KIND_LABELS, lastSolid, leanAfterSnap, nameFor, remember, sketchesTakenOn, sketchesUsedBy, withExprs } from './reFeatureHelpers'
 import { unplacedEdge } from './reSketchDraft'
 import type { ReState } from './reStore'
@@ -266,7 +266,15 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
       return { ...CLOSE_OTHERS, featureDraft: draft, buildVersion: s.buildVersion + 1 }
     }),
   setFeatureDraft: (patch) =>
-    set((s) => (s.featureDraft ? { featureDraft: { ...s.featureDraft, ...(patch as object) } as FeatureDraft } : {})),
+    set((s) => {
+      const d = s.featureDraft
+      if (!d) return {}
+      const next = { ...d, ...patch } as FeatureDraft
+      if (d.kind === 'thicken' && next.kind === 'thicken' && d.featureId === undefined && next.sheet !== d.sheet && !next.name?.trim()) {
+        next.name = undefined
+      }
+      return { featureDraft: next }
+    }),
   cancelFeature: () => set((s) => ({ featureDraft: null, preview: { status: 'idle' }, gripField: null, bodyPick: null, hint: null, ...(s.featureDraft?.featureId !== undefined ? { buildVersion: s.buildVersion + 1 } : {}) })),
   commitFeature: () => {
     const s = get()
@@ -304,14 +312,16 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
     }
     const id = s.nextFeatureId
     const { name, nextOfKind } = nextDraftName(s, d.kind)
-    const next = withExprs(featureOfDraft(d, id, d.name?.trim() || name), d.exprs)
+    const chosenName = featureDraftName(s)?.trim()
+    const next = withExprs(featureOfDraft(d, id, chosenName || name), d.exprs)
     if (!next) return null
+    let bodyName: string | undefined
+    if (next.kind === 'surface' && next.name !== name) bodyName = `${next.name} Shell`
+    if (next.kind === 'thicken' && next.op === 'new') bodyName = chosenName
     set({
       ...remember(s),
       ...leanAfterSnap({ nextFeatureId: id + 1, nextOfKind }, [...hideSketches(s.features, sketchesUsedBy(next)), next], d),
-      ...(next.kind === 'surface' && next.name !== name
-        ? { bodyStyles: { ...s.bodyStyles, [id]: { ...s.bodyStyles[id], name: `${next.name} Shell` } } }
-        : {}),
+      ...(bodyName ? { bodyStyles: { ...s.bodyStyles, [id]: { ...s.bodyStyles[id], name: bodyName } } } : {}),
       featureDraft: null,
       preview: { status: 'idle' },
       gripField: null,
