@@ -57,7 +57,7 @@ function touches(step: BuildStep, sketchOf: (id: number) => Sketch | undefined):
       if (step.kind === 'extrude') {
         if (step.faceProfile) reads.push(step.faceProfile.body)
         const until = step.until
-        if (until?.kind === 'face' || until?.kind === 'body') reads.push(until.body)
+        if (until?.kind === 'face' || until?.kind === 'body' || until?.kind === 'fromBody') reads.push(until.body)
         else if (until) {
           if (until.against === 'all') all = true
           else reads.push(...until.against)

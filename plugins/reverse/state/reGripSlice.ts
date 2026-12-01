@@ -67,7 +67,9 @@ export const gripSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'preview'
               ? { ...next, total: tidy(next.total) }
               : extentEndsOnPart(next)
                 ? { ...next, from: tidy(next.from) }
-                : next
+                : next.kind === 'fromBody'
+                  ? { ...next, to: tidy(next.to) }
+                  : next
         set({ extrudeDraft: unlinkSlots(faceExtrudeOp({ ...s.extrudeDraft, extent }), gripSlotPaths(side, s.extrudeDraft)) })
       } else if (phase === 'end') gripStart = null
       return
@@ -124,7 +126,9 @@ export const gripSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'preview'
               ? { ...e, total: Math.abs(value) }
               : extentEndsOnPart(e) && side === 'extrudeFrom'
                 ? { ...e, from: value }
-                : null
+                : e.kind === 'fromBody' && side === 'extrudeTo'
+                  ? { ...e, to: value }
+                  : null
         return extent ? { extrudeDraft: unlinkSlots(faceExtrudeOp({ ...s.extrudeDraft, extent }), gripSlotPaths(side, s.extrudeDraft)) } : {}
       }
       if (s.revolveDraft && side === 'turn') return { revolveDraft: unlinkSlots({ ...s.revolveDraft, angleDeg: revolveAngle(value, s.revolveDraft.pitch) }, gripSlotPaths('turn', null)) }

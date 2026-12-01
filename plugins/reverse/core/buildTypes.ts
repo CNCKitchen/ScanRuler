@@ -19,6 +19,7 @@ import type { Region } from './regions'
 import type { Sketch } from './sketch'
 import type { StepBetween } from './stepsBetween'
 import type { Stray, SurfaceFitResult } from './surfaceFit'
+import type { TrapEdges } from './trapEdges'
 import { type EdgeFingerprint, type FaceFingerprint, matchTolerance } from './topo'
 
 /** A feature step that makes a solid of its own from profiles. */
@@ -150,6 +151,10 @@ export interface FilletTry {
 export interface FilletTries {
   tries: FilletTry[]
   crashed?: string
+  /** The earlier rounds and chamfers whose faces its edges meet, and how
+   *  many of its edges do (trapEdges.ts roundsMet) — what may cap the sizes
+   *  it takes. Absent where they meet none. */
+  rounds?: NonNullable<TrapEdges['rounds']> & { count: number }
 }
 
 /** What a body check reports — see Builder.check. */

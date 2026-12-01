@@ -222,6 +222,9 @@ export interface ReviewMark {
   /** mm³. */
   excess: number
   missing: number
+  /** The plan's regions read at a T of their own: % of the scan in each
+   *  box within it. */
+  regions?: { name: string; tolerance: number; withinT: number | null }[]
 }
 
 const round1 = (v: number) => Math.round(v * 10) / 10

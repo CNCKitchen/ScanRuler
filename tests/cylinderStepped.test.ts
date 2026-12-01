@@ -78,7 +78,7 @@ describe('a bore stepping wider', () => {
   it('refuses a bore too noisy all along, with the size and σ it saw', () => {
     const g = graphOf(steppedBore({ r1: 4.5, l1: 12, r2: 4.5, l2: 12, noise: 0.17 }))
     expect(() => fitCylinderFromSeed(g, [seedNear(g, [4.5, 0, -6])], SETTINGS)).toThrow(
-      /^Couldn't fit a cylinder at this point\. Found R4\.\d\d \(σ 0\.\d\d over \d+\.\d mm along the axis — two surfaces\? give within, or seed nearer one end\)/,
+      /^Couldn't fit a cylinder at this point\. Found R4\.\d\d \(σ 0\.\d\d over \d+\.\d mm along the axis, in 7 slices square to it σ 0\.\d\d, their centres 0\.\d\d off one line — as rough all along/,
     )
   })
 

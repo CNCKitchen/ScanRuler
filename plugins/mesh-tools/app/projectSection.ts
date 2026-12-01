@@ -69,6 +69,10 @@ export interface MeshPart {
    *  existed. */
   offset?: { distance: number; direction: 'expand' | 'shrink'; scope: 'all' | 'marked' }
   shell?: { thickness: number; thicknessAuto: boolean; side: 'in' | 'out' | 'both' }
+  /** Smart scale's settings: the factor, the thinnest wall and top or
+   *  bottom, mm, and which face of a wall grows. Absent before the tool
+   *  existed. */
+  scale?: { factor: number; minWall: number; minTopBottom: number; grow: 'hidden' | 'both' }
   /** Trim to scan's settings: the offset from the break, the depth the break
    *  is found at, and which side is kept. Absent before the tool existed. */
   trim?: { offset: number; depth: number; flip: boolean }
@@ -100,6 +104,7 @@ export type ScanEditJson =
   | { kind: 'densify'; maxEdge: number; added: number; triangles: number }
   | { kind: 'boolean'; op: 'subtract' | 'add' | 'intersect'; solid: string; removed: number; added: number; volume: number }
   | { kind: 'offset'; distance: number; maxMove: number; region?: number }
+  | { kind: 'scale'; factor: number; minWall: number; minTopBottom: number; grow: 'hidden' | 'both'; thickened: number; short: number }
   | { kind: 'reduce'; tolerance: number; held: boolean; p999: number; triangles: number }
   | { kind: 'wrap'; gap: number; grow: number; edges: 'sharp' | 'smooth'; shells: number; triangles: number; dropped: number; bridged: number }
   | {
@@ -139,6 +144,7 @@ const BOOLEAN_OPS: readonly string[] = ['subtract', 'add', 'intersect']
 const SIDES: readonly string[] = ['in', 'out', 'both']
 const MIRROR_MODES: readonly string[] = ['whole', 'symmetric']
 const WRAP_EDGES: readonly string[] = ['sharp', 'smooth']
+const GROW_SIDES: readonly string[] = ['hidden', 'both']
 
 /** Check a part as read from a file. */
 function validateMeshPart(raw: unknown): MeshPart {
@@ -208,6 +214,12 @@ function validateMeshPart(raw: unknown): MeshPart {
     if (!((s.thickness as number) > 0)) invalid('mesh.shell.thickness')
     if (!SIDES.includes(s.side as string)) invalid('mesh.shell.side')
   }
+  if (x.scale !== undefined) {
+    const c = object(x.scale, 'mesh.scale')
+    fields(c, 'factor minWall minTopBottom', 'number', 'mesh.scale')
+    if (!((c.factor as number) > 0) || !((c.minWall as number) >= 0) || !((c.minTopBottom as number) >= 0)) invalid('mesh.scale')
+    if (!GROW_SIDES.includes(c.grow as string)) invalid('mesh.scale.grow')
+  }
   if (x.trim !== undefined) {
     const t = object(x.trim, 'mesh.trim')
     fields(t, 'offset depth', 'number', 'mesh.trim')
@@ -260,6 +272,9 @@ function validateMeshPart(raw: unknown): MeshPart {
       } else if (edit.kind === 'offset') {
         fields(edit, 'distance maxMove', 'number', where)
         if (edit.region !== undefined && typeof edit.region !== 'number') invalid(`${where}.region`)
+      } else if (edit.kind === 'scale') {
+        fields(edit, 'factor minWall minTopBottom thickened short', 'number', where)
+        if (!GROW_SIDES.includes(edit.grow as string)) invalid(`${where}.grow`)
       } else if (edit.kind === 'reduce') {
         fields(edit, 'tolerance p999 triangles', 'number', where)
         fields(edit, 'held', 'boolean', where)
@@ -313,6 +328,8 @@ function scanEditOf(e: ScanEditJson): ScanEdit {
       return { kind: e.kind, op: e.op, solid: e.solid, removed: e.removed, added: e.added, volume: e.volume }
     case 'offset':
       return { kind: e.kind, distance: e.distance, maxMove: e.maxMove, ...(e.region !== undefined ? { region: e.region } : {}) }
+    case 'scale':
+      return { kind: e.kind, factor: e.factor, minWall: e.minWall, minTopBottom: e.minTopBottom, grow: e.grow, thickened: e.thickened, short: e.short }
     case 'reduce':
       return { kind: e.kind, tolerance: e.tolerance, held: e.held, p999: e.p999, triangles: e.triangles }
     case 'wrap':
@@ -373,6 +390,7 @@ function meshPartState(p: MeshPart): Partial<ReturnType<typeof useMeshTools.getS
     ...(p.boolean ? { boolOp: p.boolean.op } : {}),
     ...(p.offset ? { offsetDistance: p.offset.distance, offsetDirection: p.offset.direction, offsetScope: p.offset.scope } : {}),
     ...(p.shell ? { shellThickness: p.shell.thickness, shellThicknessAuto: p.shell.thicknessAuto, shellSide: p.shell.side } : {}),
+    ...(p.scale ? { scaleFactor: p.scale.factor, scaleMinWall: p.scale.minWall, scaleMinTopBottom: p.scale.minTopBottom, scaleGrow: p.scale.grow } : {}),
     ...(p.trim ? { trimOffset: p.trim.offset, trimDepth: p.trim.depth, trimFlip: p.trim.flip } : {}),
     ...(p.wrap ? { wrapGap: p.wrap.gap, wrapGapAuto: p.wrap.gapAuto, wrapGrow: p.wrap.grow, wrapEdges: p.wrap.edges } : {}),
     edits: (p.edits ?? []).map(scanEditOf),
@@ -415,6 +433,7 @@ export const meshSection: ProjectSection<MeshPart> = {
       boolean: { op: x.boolOp },
       offset: { distance: x.offsetDistance, direction: x.offsetDirection, scope: x.offsetScope },
       shell: { thickness: x.shellThickness, thicknessAuto: x.shellThicknessAuto, side: x.shellSide },
+      scale: { factor: x.scaleFactor, minWall: x.scaleMinWall, minTopBottom: x.scaleMinTopBottom, grow: x.scaleGrow },
       trim: { offset: x.trimOffset, depth: x.trimDepth, flip: x.trimFlip },
       wrap: { gap: x.wrapGap, gapAuto: x.wrapGapAuto, grow: x.wrapGrow, edges: x.wrapEdges },
       ...(x.edits.length > 0 ? { edits: x.edits } : {}),

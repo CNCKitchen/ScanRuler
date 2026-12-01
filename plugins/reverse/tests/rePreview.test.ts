@@ -113,6 +113,24 @@ describe('dragging an extrude grip', () => {
     const between = { kind: 'betweenPlanes' as const, a: { kind: 'plane' as const, id: 1 }, b: { kind: 'plane' as const, id: 2 } }
     expect(dragExtrudeExtent(between, 'extrudeFrom', 2)).toEqual(between)
   })
+
+  it('moves only the end of an extrude from a body, outward away from the body', () => {
+    const regions = rectangleRegions(40, 20)
+    // The body lies back past the sketch from To: To's arrow points on out.
+    const out = { kind: 'fromBody' as const, to: 6, body: 2 }
+    const [grip] = extrudeGrips(XY, regions, out)
+    expect(grip.side).toBe('extrudeTo')
+    expect(grip.position[2]).toBe(6)
+    expect(grip.dir[2]).toBe(1)
+    expect(dragExtrudeExtent(out, 'extrudeTo', 2)).toEqual({ ...out, to: 8 })
+    expect(dragExtrudeExtent(out, 'extrudeFrom', 2)).toEqual(out)
+    // Reversed, the body is looked for in front: growth runs back.
+    const back = { ...out, reverse: true }
+    expect(extrudeGrips(XY, regions, back)[0].dir[2]).toBe(-1)
+    expect(dragExtrudeExtent(back, 'extrudeTo', 2)).toEqual({ ...back, to: 4 })
+    expect(extentThroughPoint(out, 'to', 9.004)).toEqual({ ...out, to: 9 })
+    expect(extentThroughPoint(out, 'from', 9)).toBeNull()
+  })
 })
 
 describe('an extent through a point clicked on the part', () => {

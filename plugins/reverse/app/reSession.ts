@@ -34,6 +34,7 @@ import { type BuildInPlay, ReClient } from '../core/reClient'
 import { findRegions, type Region } from '../core/regions'
 import type { Sketch } from '../core/sketch'
 import { withStepsSaid } from '../core/stepWords'
+import { type TrapEdges, trapEdgesText } from '../core/trapEdges'
 import { kernelUnavailableReason } from '../core/wasmSupport'
 import { bodyColor, featuresToBuild, useReverse } from '../state/reStore'
 import { regionOf } from './reSurfaceRegion'
@@ -66,6 +67,20 @@ export const BUILD_LIMIT_MS = 300_000
 /** How long a step has been in play before what the session is busy with
  *  says how to stop it, ms. */
 const STOP_SAID_MS = 30_000
+
+/** A time limit a change puts on the steps of the features it adds or
+ *  edits, shorter than the session's: a wait for the build stops such a
+ *  step in play past it, as at the session's limit (settled). */
+export interface StepBudget {
+  ms: number
+  /** Whether the step of this feature, by id, is held to it. */
+  covers: (featureId: number) => boolean
+}
+
+/** Why a build is stopped: asked for (reverse.build.stop), at a wait's
+ *  limit or a change's budget of a step, or for a change that throws the
+ *  session's work away. */
+export type StopWhy = 'asked' | 'limit' | 'discard' | { budgetMs: number }
 
 /** What a stop of a build did — see the session's stop. */
 export interface Stopped {
@@ -481,14 +496,28 @@ export function createReverseSession({
     return where.length > 0 ? `${name} (${where.join(', ')})` : name
   }
 
+  /** A feature's name by its id, as the list stands. */
+  const featureName = (id: number): string | undefined => useReverse.getState().features.find((f) => f.id === id)?.name
+
+  /** For a round or a chamfer in play whose edges meet earlier rounds, as
+   *  busy says it: how many of them, and which rounds. */
+  const roundsSaid = (edges: TrapEdges | undefined): string => {
+    const met = edges?.rounds
+    if (!edges || !met) return ''
+    const names = met.by.slice(0, 3).map((r) => featureName(r.madeBy) ?? `feature ${r.madeBy}`)
+    const more = met.by.length > names.length ? ` and ${met.by.length - names.length} more` : ''
+    return ` — ${met.edges} of its ${edges.count} edges meet earlier rounds: ${names.join(', ')}${more}`
+  }
+
   /** What the build is at, as busy says it — the step in play, or with
-   *  none the kernel call, and for how long; past STOP_SAID_MS, how to stop
-   *  it. Empty when the kernel has told nothing of it. */
+   *  none the kernel call, and for how long, and for a round the earlier
+   *  rounds its edges run into; past STOP_SAID_MS, how to stop it. Empty
+   *  when the kernel has told nothing of it. */
   const atSaid = (p: BuildInPlay | null): string => {
     const what = p?.step ? stepSaid(p.step, p.call) : (p?.call ?? null)
     if (!p || !what) return ''
     const stop = p.ms >= STOP_SAID_MS ? '; reverse.build.stop stops it and builds the part without it' : ''
-    return `: ${what}, ${Math.round(p.ms / 1000)} s so far${stop}`
+    return `: ${what}, ${Math.round(p.ms / 1000)} s so far${p.step ? roundsSaid(p.edges) : ''}${stop}`
   }
 
   /** What the kernel is busy with that nothing may run over, or null. */
@@ -504,14 +533,17 @@ export function createReverseSession({
    *  it — and a new one started and handed the scan; the feature whose step
    *  was in play suppressed (the save keeps it out), and the part built
    *  again without it, once the scan is in. `why`: asked for (the stop
-   *  command), at a wait's limit (settled), or before a change that throws
-   *  the session's work away — which suppresses nothing, and holds the
-   *  build till `done`. At the limit with no step in play the part is
-   *  left unbuilt, its build failed saying so: built again unchanged it
-   *  would hang the same way, and stop again at the next limit, for good.
+   *  command), at a wait's limit or a change's budget for the step
+   *  (settled), or before a change that throws the session's work away —
+   *  which suppresses nothing, and holds the build till `done`. A round or
+   *  a chamfer stopped says the edges it was given and the earlier rounds
+   *  they meet, as the worker told them before the kernel call. At the
+   *  limit with no step in play the part is left unbuilt, its build failed
+   *  saying so: built again unchanged it would hang the same way, and stop
+   *  again at the next limit, for good.
    *  Null when no build is under way. Resolves once the new kernel is up,
    *  not when the part has built. */
-  const stop = (why: 'asked' | 'limit' | 'discard', done?: Promise<unknown>): Promise<Stopped | null> => {
+  const stop = (why: StopWhy, done?: Promise<unknown>): Promise<Stopped | null> => {
     if (stopping) return stopping
     const c = client
     const p = c?.playing() ?? null
@@ -543,7 +575,15 @@ export function createReverseSession({
       // The work is thrown away: nothing is building now.
       if (why === 'discard') useReverse.setState({ building: false })
       const s = Math.round(p.ms / 1000)
-      const late = why === 'limit' ? `did not finish in ${s} s` : `was stopped after ${s} s`
+      const late =
+        typeof why === 'object'
+          ? `did not build within the ${Math.round(why.budgetMs / 1000)} s it was given (limit)`
+          : why === 'limit'
+            ? `did not finish in ${s} s`
+            : `was stopped after ${s} s`
+      // A round's edges and the rounds they run into, as the worker told
+      // them before the kernel call that did not come back.
+      const edges = why !== 'discard' && p.edges && step && (step.kind === 'fillet' || step.kind === 'chamfer') ? ` ${trapEdgesText(p.edges, featureName)}` : ''
       const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1)
       const where = `${p.played ? 'after its last step' : 'before its first step'}${p.call ? ` (the kernel was ${lower(p.call)})` : ''}`
       // Stopped at the limit with nothing to leave out: not built again.
@@ -557,7 +597,7 @@ export function createReverseSession({
               ? `The build ${late}, ${where}: no step was in play, so nothing was suppressed. The CAD kernel was started again and the part is building again; should it hang there again, a wait stops it at its limit and leaves the part unbuilt.`
               : feature === null
                 ? `${said} ${late}: it was a build of the feature list before a change since. The CAD kernel was started again and the part built as the list stands — nothing was suppressed.`
-                : `${said} ${late}: the CAD kernel was stopped and started again, and the part built without it — ${feature.name} is suppressed. Change it before you build it again (reverse.feature.update { feature: ${JSON.stringify(feature.name)}, set: { suppressed: false } }).`
+                : `${said} ${late}: the CAD kernel was stopped and started again, and the part built without it — ${feature.name} is suppressed. Change it before you build it again (reverse.feature.update { feature: ${JSON.stringify(feature.name)}, set: { suppressed: false } }).${edges}`
       try {
         await bringUp(c)
         await syncScan().catch(() => 'none')
@@ -595,10 +635,11 @@ export function createReverseSession({
    *  unheard with no step in play — is stopped (stop), and the part built
    *  without it waited for, or left unbuilt where no step was in play:
    *  then, as when a stop asked for falls in the wait, it rejects with
-   *  what the stop said. A build that goes on from
+   *  what the stop said. A step `budget` covers is stopped so at its
+   *  budget instead. A build that goes on from
    *  step to step is waited for. Rejects, saying why, when the kernel
    *  cannot run, or nothing it does lands in time. */
-  const settled = (timeoutMs = limitMs): Promise<void> =>
+  const settled = (timeoutMs = limitMs, budget?: StepBudget): Promise<void> =>
     new Promise((resolve, reject) => {
       release()
       let started = Date.now()
@@ -632,6 +673,16 @@ export function createReverseSession({
         if (stopsSaid.length !== stopsSeen) {
           stopsSeen = stopsSaid.length
           started = Date.now()
+        }
+        if (!stopping && budget) {
+          const p = client?.playing() ?? null
+          if (p?.step && p.ms >= budget.ms && budget.covers(p.step.id)) {
+            stop({ budgetMs: budget.ms }).then(
+              () => check(),
+              (e) => finish(() => reject(e instanceof Error ? e : new Error(String(e)))),
+            )
+            return
+          }
         }
         if (!stopping && Date.now() - started > timeoutMs) {
           const p = client?.playing() ?? null

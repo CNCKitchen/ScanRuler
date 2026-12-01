@@ -26,6 +26,7 @@ import { densifyMesh } from './core/densify'
 import { booleanMesh, closedness } from './core/boolean'
 import { offsetMesh, thickenMesh } from './core/offset'
 import { hollowMesh } from './core/hollow'
+import { smartScaleMesh } from './core/smartScale'
 import { loadManifold } from './core/manifold'
 import type { Manifold } from 'manifold-3d'
 import { defaultBreakSpeck, findBreak } from './core/breakSurface'
@@ -291,6 +292,14 @@ const ops: { [K in keyof MeshToolsOps]: (payload: Payload<K>, ctx: WorkerContext
       const thick = thickenMesh(g.positions, g.indices, g.vertexCount, edit.thickness, edit.side, ctx.progress, surface)
       result = thick
       report = { kind: 'thicken', report: thick.report }
+    } else if (edit.type === 'smart-scale') {
+      ctx.progress('Loading the mesh boolean…')
+      const wasm = await loadManifold()
+      ctx.progress('Loading the mesh reducer…')
+      const simplifier = await loadSimplifier()
+      const scaled = smartScaleMesh(wasm, g.positions, g.indices, g.vertexCount, edit.settings, simplifier, ctx.progress)
+      result = scaled
+      report = { kind: 'scale', report: scaled.report }
     } else {
       ctx.progress('Loading the mesh boolean…')
       const wasm = await loadManifold()

@@ -31,6 +31,8 @@ export function keyParameter(f: { kind: 'extrude'; extent: ExtrudeExtent } | { k
       return 'to a face'
     case 'toBody':
       return 'to a body'
+    case 'fromBody':
+      return 'from a body'
     case 'toNext':
       return 'to next'
     case 'toLast':

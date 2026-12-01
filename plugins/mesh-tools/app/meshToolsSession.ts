@@ -42,7 +42,7 @@ import { useStore } from '../../../src/state/store'
 import { useShell } from '../../../src/state/shellStore'
 import { useMark } from '../../../src/state/markStore'
 import { historyAsync, historyBlocked, registerHistory } from '../../../src/state/historyStore'
-import { reduceSettingsOf, useMeshTools, type ScanEdit } from '../state/meshStore'
+import { factorText, reduceSettingsOf, useMeshTools, type ScanEdit } from '../state/meshStore'
 import type { ImportQueue } from '../../../src/app/importQueue'
 import { runImport } from '../../../src/app/imports'
 import type { SourceFiles } from '../../../src/app/project'
@@ -956,6 +956,43 @@ export function createMeshToolsSession({
     )
   }
 
+  // ---- Smart scale ---------------------------------------------------------------------
+
+  /** Scale the copy as the panel says, every wall the scale takes under
+   *  its limit thickened back to it. */
+  const smartScaleScan = (run?: EditRun) => {
+    const { scaleFactor: factor, scaleMinWall: minWall, scaleMinTopBottom: minTopBottom, scaleGrow: grow } = useMeshTools.getState()
+    const len = lengthsOf(run?.units)
+    const by = factorText(factor)
+    return workerEdit(
+      `Mesh Tools: smart scale ${by}`,
+      `Scaling ${by}…`,
+      () => ({ type: 'smart-scale', settings: { factor, minWall, minTopBottom, grow } }),
+      (r) => {
+        const x = r.kind === 'scale' ? r.report : null
+        const thickened = x?.thickened ?? 0
+        const limits = `${typedLen(minWall, len.units)} (tops and bottoms ${typedLen(minTopBottom, len.units)})`
+        const what =
+          factor >= 1
+            ? ' Scaled up, no wall gets thinner — none was thickened.'
+            : thickened === 0
+              ? ` No wall came out under ${limits} — none was thickened.`
+              : ` The walls of ${count(thickened)} triangles thickened back to at least ${limits}` +
+                `${grow === 'hidden' ? ', grown on their hidden side where they have one' : ', half on each side'}.`
+        const kept = x && x.keptThin > 0 ? ` ${count(x.keptThin)} were under it before the scale too, and keep the thickness they had.` : ''
+        const short =
+          x && x.short > 0 && x.thinnest !== null
+            ? ` ${count(x.short)} sit too close to the next wall to reach it — the thinnest ends ${len.fmt(x.thinnest, 3)}.`
+            : ''
+        return {
+          edit: { kind: 'scale', factor, minWall, minTopBottom, grow, thickened, short: x?.short ?? 0 },
+          status: `Scaled the part ${by}.${what}${kept}${short} Ctrl+Z puts it back.`,
+        }
+      },
+      run,
+    )
+  }
+
   // ---- Boolean ------------------------------------------------------------------------
 
   // Each solid on offer, meshed once for each shape it has: what is drawn on
@@ -1177,6 +1214,7 @@ export function createMeshToolsSession({
     densifyScan,
     offsetScan,
     shellScan,
+    smartScaleScan,
     meshOfSolid,
     booleanScan,
     trimBodyOf,

@@ -292,7 +292,7 @@ function Workbench() {
     commitImage(image)
     useShell.getState().setWorkspace('flat')
     void runEdgeDetect()
-    useStore.getState().setStatus(`Image loaded — ${file.name}.`)
+    useStore.getState().setStatus(image.pages > 1 ? `Image loaded — page 1 of ${image.pages} of ${file.name}.` : `Image loaded — ${file.name}.`)
   }, shouldStart)
 
   /** An image the person opens: asked about first when the image sheet holds
@@ -1866,7 +1866,7 @@ function Workbench() {
           {onFlat && !flatImageName && flatSubject.kind === 'image' && (
             <StartPane
               title="Measuring a flatbed scan"
-              blurb="Scan the part face-down on a flatbed scanner and open the image — then fit points, lines and circles to its edges and measure between them, the way a measuring microscope does. PNG or JPEG, at the highest optical resolution you have. Everything stays in this browser."
+              blurb="Scan the part face-down on a flatbed scanner and open the image — then fit points, lines and circles to its edges and measure between them, the way a measuring microscope does. PNG, JPEG or a PDF straight from the scanner, at the highest optical resolution you have. Everything stays in this browser."
               slots={[
                 {
                   role: 'Image',
@@ -1977,7 +1977,7 @@ function Workbench() {
           {dragging && (
             <div className="drop-overlay">
               {onFlat
-                ? 'Drop your PNG / JPEG scan here'
+                ? 'Drop your PNG / JPEG / PDF scan here'
                 : `Drop your STL / PLY / OBJ / 3MF / GLB${onDeviation ? ' / STEP' : ''} here`}
             </div>
           )}

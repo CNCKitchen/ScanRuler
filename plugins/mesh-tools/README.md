@@ -13,15 +13,16 @@ tool's key again, puts it away — and they are of the two kinds the
 workspace has:
 
 - **Remove islands**, **Delete marked**, **Flip normals**, **Cut**,
-  **Mirror**, **Stretch**, **Magic extend**, **Fill holes**, **Smooth**, **Densify**, **Shrink/expand**, **Boolean** and
-  **Shell/hollow** edit a copy of the scan — the specks floating off it,
+  **Mirror**, **Stretch**, **Magic extend**, **Fill holes**, **Smooth**, **Densify**, **Shrink/expand**, **Boolean**,
+  **Shell/hollow** and **Smart scale** edit a copy of the scan — the specks floating off it,
   what is not the part, a surface facing the wrong way, the
   base it stood on, the other hand of the part or the side it lost, a
   length that has to change, units of a repeating part to put in or take
   out, the holes the scanner left, the scatter on it, the
   long triangles of an STL exported from CAD, the
   spray it was scanned under, a bore it could not see to the bottom of, the
-  inside a print does not need — which every workspace measures once it is
+  inside a print does not need, a model to print at a smaller scale with
+  walls that still print — which every workspace measures once it is
   taken into use.
 - **Reduce mesh**, **Wrap** and **Trim to scan** make something beside the
   scan: a light mesh to model over in CAD, held within a tolerance of it; one
@@ -32,7 +33,7 @@ workspace has:
 
 A good order is the one the keys suggest: islands and marked surface off
 first, the normals turned the right way out, then the cut, a mirror, a stretch and a magic extend, then the holes,
-smoothing, a shrink or an expansion, a boolean, the shell or a wrap, and the
+smoothing, a shrink or an expansion, a boolean, the shell, a smart scale or a wrap, and the
 reduction last.
 
 ### The parts list
@@ -747,6 +748,87 @@ hand, shows the part cut open without cutting it. The inner wall has no scan
 under it and is grey in the **Deviation** view. The edit is one step of the
 undo history.
 
+### Smart scale
+
+A model drawn at one scale and printed at another: a 1:10 model printed at
+1:40 is a quarter the size, and so is every wall of it — a sheet that
+printed well at 1.2 mm comes out 0.3 mm, which no nozzle lays down. Smart
+scale scales the part and thickens what the scale took under a limit back
+to the limit, and nothing else.
+
+1. Pick **Smart scale** and set the **Scale** — a factor of the part's size
+   now: 0.25 takes a 1:10 model to 1:40 — or, in the **Size** row under
+   it, the size it is to have along X, Y or Z; the other two follow, as the
+   factor does.
+2. Set the **Thinnest wall**, across a wall that stands, and the
+   **Thinnest top/bottom**, across one that lies — a slicer prints the one
+   as perimeters and the other as layers. They start at 0.8 mm (two lines
+   of a 0.4 mm nozzle) and 0.6 mm (three layers of 0.2 mm); across a slope
+   the limit is between the two.
+3. Choose which face of a wall grows, and **Scale ×…**.
+
+What each wall ends as:
+
+- as the scale left it, if that is thick enough;
+- the limit, if the scale took it under;
+- as thick as it was before the scale, if it was under the limit already —
+  a detail drawn thinner than the limit is not made thicker than it was,
+  and a wall just over the limit and one just under end alike.
+
+| Control | Unit | What it does |
+| --- | --- | --- |
+| **Scale** | × | The factor the part is scaled by, the same in every direction. Scaled up (1 or more), no wall gets thinner and the part is only scaled. |
+| **Size** (X, Y, Z) | mm | The part's size along each axis once scaled, the three side by side. Typing one sets the factor, and the other two follow — the part is scaled in proportion. |
+| **Thinnest wall** | mm | The thinnest a standing wall ends. 0 thickens none. |
+| **Thinnest top/bottom** | mm | The thinnest a lying wall — a top, a bottom, a floor — ends. |
+| **Keep the outside** / **Both sides** | | Which face of a wall grows: the more hidden one — the inside of a hollow body, the back of a panel — so the part looks from outside as a plain scale of it would; or half each way, the middle of the wall where it was. |
+
+The part is scaled about the middle of the bottom of its box, so it stays
+standing where it stood. Walls that need thickening need the mesh closed —
+**Fill holes** or **Wrap** first; one with nothing to thicken is scaled
+whether closed or not. The edit is one step of the undo history.
+
+#### How it thickens
+
+Each wall is measured on the part as scaled, across each triangle: a ray
+from its middle and from halfway to each corner straight into the
+material, to where it comes out through a face that faces back within 60°
+— the thinnest of the four. A patch of one smooth surface whose walls read
+within a quarter of each other grows alike, by the most of them: a sheet's
+thickness reads a few hundredths apart from triangle to triangle, and would
+otherwise come out stepped.
+
+**Keep the outside** reads how much of the sky each face of a wall sees —
+32 rays out of the middle of each face, over its whole patch — against the
+patch where the wall comes out. The one that sees less takes the growth:
+all of it when it sees a fifth less of the sky or more, half when the two
+are as much in view. **Both sides** halves it always. Whichever face takes
+it, no face grows into more than half the gap in front of it, less a tenth
+of the gap or two grid cells, whichever is more, kept open — the wall
+across may be growing too. What one face cannot take, the far one does.
+A wall that still cannot reach its limit is counted in the status line,
+with how thin the thinnest ends.
+
+The growth is a solid of its own, joined to the scaled part with one
+Manifold boolean, so every triangle it does not cover stays as the scale
+left it. It is each growing face pushed out along its normal as a prism,
+sunk a quarter of the wall into the part; a wedge filling the notch two
+prisms leave across a convex edge, round as an offset rounds it; and a ball
+where every face round a corner grows. A prism stops half a grid cell short
+of an edge to a face that does not grow — the rim of a sheet comes out
+thicker, not longer — and of any such face round its corners. The pieces
+are made one on a sparse grid a tenth of the thinner limit across, built
+only where they reach: the least of their distances at each point, the
+surface where that crosses zero marched with tetrahedra and reduced with
+meshoptimizer to a sixteenth of a cell. A growing face's surface is as
+flat as the face; its edges lie within a fraction of a cell of where they
+belong.
+
+A 1:10 jack stand of 5,400 triangles, its sheet 1.2 mm, takes about a
+second at 1:40 in the browser: every sheet 0.8 mm, grown inside, its sides
+and top where a plain quarter-scale has them — only the feet, a flange open
+below, stand 0.1 mm lower.
+
 ### Wrap
 
 One closed skin round a part that is a mess inside: an assembly exported as
@@ -1003,7 +1085,7 @@ tools `mesh_cut` and so on, registered from the plugin's `install()`
 | `mesh.stretch` | the mesh cut across an axis or an element's direction and the cut's section put in — or a slab taken out — the whole part past the cut, or one piece; with `preview`, what it would do without the edit; both name the measured features it would put out of round |
 | `mesh.find_patterns`, `mesh.magic_extend` | the unit the mesh repeats in a straight line — along each direction found, the pitch, the repeating stretch, about how many units, the cut and where it may go — and whole units of it put in or taken out at the cut, the ends as they were; with `preview`, what it would do without the edit |
 | `mesh.mark` | a region marked on the part as the window, brush and lasso mark it, for Delete marked, Flip normals, Smooth or Shrink / expand — to look at before the edit, or for the person to put right |
-| `mesh.remove_islands`, `mesh.delete_marked`, `mesh.flip_normals`, `mesh.cut`, `mesh.fill_holes`, `mesh.smooth`, `mesh.densify`, `mesh.offset`, `mesh.boolean`, `mesh.shell` | the edits, each one step of the undo history — Flip normals turns the whole mesh over, or a region; Densify cuts the triangles down to `maxEdge`; Shell hollows a closed part or thickens an open one, as the panel's does |
+| `mesh.remove_islands`, `mesh.delete_marked`, `mesh.flip_normals`, `mesh.cut`, `mesh.fill_holes`, `mesh.smooth`, `mesh.densify`, `mesh.offset`, `mesh.boolean`, `mesh.shell`, `mesh.smart_scale` | the edits, each one step of the undo history — Flip normals turns the whole mesh over, or a region; Densify cuts the triangles down to `maxEdge`; Shell hollows a closed part or thickens an open one, as the panel's does; Smart scale takes `factor`, or `axis` and `length` (the size along it once scaled), with `minWall`, `minTopBottom` and `grow` |
 | `mesh.reduce`, `mesh.trim` | the reduced mesh and Trim to scan's piece, made beside the scan |
 | `mesh.apply_reduced` | the reduced mesh made the edited copy, one step of the undo history |
 | `mesh.wrap` | the wrap, made beside the scan — `gap`, and `grow`, `edges`, `tolerance` (how far its reduction may stray) — answering with its shells, triangles, what went inside it, the area bridged, the volume before and after and the time each step took; `preview: false` applies it at once |
@@ -1053,6 +1135,7 @@ node plugins/mesh-tools/scripts/e2e-mesh.mjs       # Mesh Tools: reduce, remove 
 node plugins/mesh-tools/scripts/e2e-mesh-edits.mjs # Mesh Tools: fill holes, smooth, cut, delete marked, deviation, use, undo them all
 node plugins/mesh-tools/scripts/e2e-mesh-boolean.mjs # Mesh Tools: a cylinder modelled in Reverse engineer taken out of a closed scan, exported
 node plugins/mesh-tools/scripts/e2e-mesh-shell.mjs # Mesh Tools: shrink, expand a marked face, hollow, thicken a cut-open copy, undo
+node plugins/mesh-tools/scripts/e2e-mesh-scale.mjs # Mesh Tools: a hollow cube taken from 1:10 to 1:40, its walls kept to 0.8 mm inside, undo
 node plugins/mesh-tools/scripts/e2e-mesh-flip.mjs  # Mesh Tools: flip a closed box inside-out and back, then a window-marked patch alone
 node plugins/mesh-tools/scripts/e2e-mesh-stretch.mjs # Mesh Tools: a block cut and 10 put in — an arrow and a click moving the cut, the preview, undo, a slab taken out, one piece waiting for its click
 node plugins/mesh-tools/scripts/e2e-mesh-pattern.mjs # Mesh Tools: a block of bores searched with the bar, two units put in, the cut dragged and snapped, undone, one taken out
@@ -1082,6 +1165,13 @@ middle would close flat on a ring; steps the hollow back, deletes a small
 patch and checks Shell asks for the hole to be filled first; cuts the part
 open with the cap off, thickens it 1 mm inward into a closed solid; and steps
 back through all of it to the scan as it was opened.
+
+`e2e-mesh-scale.mjs` builds a hollow 40 mm cube with 1.2 mm walls. It
+types a size of 10 mm along X into Smart scale and checks the factor reads
+0.25 and Y and Z follow, and that a factor typed sizes it again; scales the cube with the walls kept to 0.8 mm on their hidden side, reads
+the status line and the list of edits, checks the copy is 10 mm across
+outside — a plain quarter of the cube, the walls grown inside — and closed,
+and steps back to the cube as it was opened.
 
 `e2e-mesh-trim.mjs` builds a closed block 30 × 30 × 20 whose top is a rough
 fracture, and models a box in Reverse engineer standing 2 mm into it and

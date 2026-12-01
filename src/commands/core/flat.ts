@@ -156,7 +156,7 @@ const openImage: Command<{ bytes: Uint8Array; name: string }> = {
   name: 'open_image',
   title: 'Open a flatbed image',
   description:
-    'Open a flatbed scan of a part — PNG or JPEG, at the highest optical resolution — on the 2D sheet, in place of the image there was. The scale it declares about itself is taken until it is calibrated. Needs the browser. Returns the 2D state. Not undoable: a new image starts a new history.',
+    'Open a flatbed scan of a part — PNG, JPEG or a PDF a scanner wrote (the scan on its first page), at the highest optical resolution — on the 2D sheet, in place of the image there was. The scale it declares about itself (a PDF: the size the scan is drawn at on its page) is taken until it is calibrated. Needs the browser. Returns the 2D state. Not undoable: a new image starts a new history.',
   input: obj({ bytes: bytes('The file’s contents.'), name: fileNameSchema('"part.png"') }, ['bytes', 'name']),
   history: false,
   run: async ({ bytes: data, name }) => {

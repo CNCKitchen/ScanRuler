@@ -7,7 +7,9 @@
 // crashed the kernel is kept by the page, so a fresh worker does not play
 // it again. A wasm call that never returns is stood in for by a transport
 // that never answers a build with a step named "Stuck" in it, telling the
-// step and its call first, as the worker does.
+// step and its call first, as the worker does. Round 27's lug rounds: a
+// change's own limit on its round, and the earlier rounds its edges run
+// into said when it is stopped.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runCommand } from '../../../src/commands/registry'
 import { sessionBusy } from '../../../src/commands/host'
@@ -54,6 +56,17 @@ function hanging(): ReTransport {
       if (stuck) {
         transport.onEvent?.({ event: 'step', requestId: m.requestId, id: stuck.id })
         transport.onEvent?.({ event: 'call', requestId: m.requestId, what: 'Splitting' })
+        return new Promise<T>(() => {})
+      }
+      // A round whose edges run into an earlier round's faces, told as the
+      // builder tells them before it asks the kernel.
+      const round = named('Stuck round')
+      const lug = named('Lug round')
+      if (round) {
+        transport.onEvent?.({ event: 'step', requestId: m.requestId, id: round.id })
+        const edges = { verb: 'round' as const, count: 4, mids: [[15, 0, 5] as [number, number, number]], sides: [{ madeBy: [2, 2], count: 4 }], size: 1, ...(lug ? { rounds: { edges: 4, by: [{ madeBy: lug.id, edges: 4, least: 0.5 }] } } : {}) }
+        transport.onEvent?.({ event: 'edges', requestId: m.requestId, edges })
+        transport.onEvent?.({ event: 'call', requestId: m.requestId, what: 'Filleting' })
         return new Promise<T>(() => {})
       }
       return inner.request<T>(msg, transfer, limitMs)
@@ -221,6 +234,84 @@ describe('V3: a build stopped', () => {
   })
 })
 
+const uprights = [
+  { between: [[1, 0, 0], [0, 1, 0]] },
+  { between: [[1, 0, 0], [0, -1, 0]] },
+  { between: [[-1, 0, 0], [0, 1, 0]] },
+  { between: [[-1, 0, 0], [0, -1, 0]] },
+]
+const tops = [{ between: [[0, 0, 1], [0, 1, 0]] }, { between: [[0, 0, 1], [0, -1, 0]] }]
+const lugRound = { kind: 'fillet', name: 'Lug round', body: 'Plate', edges: uprights, radius: 0.5 }
+const stuckRound = { kind: 'fillet', name: 'Stuck round', body: 'Plate', edges: tops, radius: 1 }
+
+describe('round 27: a change’s own limit on its steps', () => {
+  it('a step of the feature added past its limit is stopped, the feature suppressed, saying the limit', async () => {
+    const session = await sessionWith(600_000)
+    await run('reverse.feature.add', { feature: rectangle('Outline') })
+    await run('reverse.feature.add', { feature: slab('Plate', 0, 5) })
+    const t = Date.now()
+    const e = await refused('reverse.feature.add', { feature: slab('Stuck', 10, 12), limit: 1 })
+    expect(Date.now() - t).toBeLessThan(5000)
+    expect(e.code).toBe('failed')
+    expect(e.message).toMatch(/^Stuck \(step 3, Splitting\) did not build within the 1 s it was given \(limit\): the CAD kernel was stopped and started again, and the part built without it — Stuck is suppressed\./)
+    expect(stuck()?.suppressed).toBe(true)
+    expect(kernels).toBe(2)
+    expect(session.busy()).toBeNull()
+    expect(volume()).toBeCloseTo(30 * 20 * 5, 6)
+    // An edit holds the feature it edits to its limit as well.
+    const again = await refused('reverse.feature.update', { feature: 'Stuck', set: { suppressed: false }, limit: 1 })
+    expect(again.message).toMatch(/^Stuck \(step 3, Splitting\) did not build within the 1 s it was given/)
+    expect(kernels).toBe(3)
+  })
+
+  it('a step of another feature keeps the session’s limit', async () => {
+    const session = await sessionWith(2000)
+    await run('reverse.feature.add', { feature: rectangle('Outline') })
+    await run('reverse.feature.add', { feature: slab('Plate', 0, 5) })
+    const waiting = runCommand('reverse.feature.add', { feature: slab('Stuck', 10, 12) }).catch(() => null)
+    await vi.waitFor(() => expect(session.playing()?.step).toMatchObject({ name: 'Stuck' }), { timeout: 10_000 })
+    const t = Date.now()
+    const said = await session.settled(undefined, { ms: 100, covers: () => false }).then(
+      () => '',
+      (e: Error) => e.message,
+    )
+    expect(Date.now() - t).toBeGreaterThan(1000)
+    expect(said).toMatch(/^Stuck \(step 3, Splitting\) did not finish in [23] s:/)
+    await waiting
+  })
+
+  it('refused in a batch run deferred, whose build comes at its end', async () => {
+    await sessionWith(600_000)
+    await run('reverse.feature.add', { feature: rectangle('Outline') })
+    const e = await runCommand('reverse.feature.add', { feature: slab('Plate', 0, 5), limit: 10 }, undefined, undefined, true).then(
+      () => null,
+      (x: unknown) => x as { code: string; message: string },
+    )
+    expect(e?.code).toBe('invalid_input')
+    expect(e?.message).toMatch(/batch run deferred/)
+  })
+
+  it('a round stopped says the earlier rounds its edges run into, and what the session is busy with says them while it runs', async () => {
+    const session = await sessionWith(600_000)
+    await run('reverse.feature.add', { feature: rectangle('Outline') })
+    await run('reverse.feature.add', { feature: slab('Plate', 0, 5) })
+    await run('reverse.feature.add', { feature: lugRound })
+    const waiting = runCommand('reverse.feature.add', { feature: stuckRound, limit: 2 }).then(
+      () => null,
+      (e: unknown) => e as { code: string; message: string },
+    )
+    await vi.waitFor(() => expect(session.playing()?.edges).toBeDefined(), { timeout: 10_000 })
+    expect(session.busy()).toMatch(/^the CAD kernel is building the bodies: Stuck round \(step 4, Filleting\), \d+ s so far — 4 of its 4 edges meet earlier rounds: Lug round$/)
+    const e = await waiting
+    expect(e?.code).toBe('failed')
+    expect(e?.message).toMatch(/^Stuck round \(step 4, Filleting\) did not build within the 2 s it was given \(limit\)/)
+    expect(e?.message).toContain('It was to round 4 edges between faces made by Plate and Plate (4)')
+    expect(e?.message).toContain('All 4 of its edges meet the faces of a round made before it: Lug round (4 edges; its faces there as small as 0.5 mm², too small for a round of 1 mm)')
+    expect(e?.message).toContain('or move Lug round below this round (reverse.feature.move), so that this one is made first.')
+    expect(useReverse.getState().features.find((f) => f.name === 'Stuck round')?.suppressed).toBe(true)
+  })
+})
+
 /** A plate and a round on one of its upright corners. */
 async function plate(radius: number): Promise<Feature[]> {
   const outline = sketchOf(1, (s) => addRectangle(s, [0, 0], [30, 20]))
@@ -314,13 +405,17 @@ describe('V3: what the kernel tells while it builds', () => {
     expect(client.playing()).toMatchObject({ step: null, call: null })
     const requestId = 1
     transport.onEvent!({ event: 'step', requestId, id: 2 })
+    transport.onEvent!({ event: 'edges', requestId, edges: { verb: 'round', count: 1, mids: [], sides: [] } })
     transport.onEvent!({ event: 'call', requestId, what: 'Extruding' })
+    expect(client.playing()?.edges).toMatchObject({ verb: 'round', count: 1 })
     // A helper's step started later: the one in play the longest is said.
     await new Promise((resolve) => setTimeout(resolve, 5))
     transport.onEvent!({ event: 'step', requestId, id: 3, helper: 1 })
     expect(client.playing()).toMatchObject({ step: { id: 2 }, call: 'Extruding' })
     transport.onEvent!({ event: 'step', requestId, id: null })
     expect(client.playing()).toMatchObject({ step: { id: 3 }, call: null })
+    // The edges told go with their step.
+    expect(client.playing()?.edges).toBeUndefined()
     answer({ type: 'skipped', requestId })
     expect(await built).toBeNull()
     expect(client.playing()).toBeNull()

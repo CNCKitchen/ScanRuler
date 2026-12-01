@@ -782,14 +782,14 @@ export function useReverseWorkspace({
       const e = extrudeDraft.extent
       if (e.kind === 'toPlane' && !e.plane) return null
       if (e.kind === 'toFace' && !e.face) return null
-      if (e.kind === 'toBody' && e.body < 0) return null
+      if ((e.kind === 'toBody' || e.kind === 'fromBody') && e.body < 0) return null
       if (e.kind === 'betweenPlanes' && (!e.a || !e.b)) return null
       // An end found on the bodies — the next face, the last — is measured
       // against the body the extrude joins or cuts, as it stood before
       // this extrude when the extrude is being edited: the ghost carries
       // the feature's own id, its operation and its target for that. The
       // ghost is still the tool alone; a preview places nothing.
-      const onPart = e.kind === 'toFace' || e.kind === 'toBody' || e.kind === 'toNext' || e.kind === 'toLast'
+      const onPart = e.kind === 'toFace' || e.kind === 'toBody' || e.kind === 'fromBody' || e.kind === 'toNext' || e.kind === 'toLast'
       // A face pulled is previewed under the feature's own id too: the
       // face is found on the body as it stood before the extrude.
       const own = onPart || extrudeDraft.face !== undefined

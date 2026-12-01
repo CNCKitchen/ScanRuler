@@ -18,12 +18,16 @@ const MESH_EXTENSIONS = ['stl', 'ply', 'obj', '3mf', 'glb'] as const
  *  open. */
 const MODEL_EXTENSIONS = [...MESH_EXTENSIONS, 'step', 'stp'] as const
 
-/** Flat-scan formats: what a flatbed scanner writes and a browser decodes. */
-const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg'] as const
+/** Picture formats a browser decodes. */
+const PICTURE_EXTENSIONS = ['png', 'jpg', 'jpeg'] as const
+
+/** Flat-scan formats: what a flatbed scanner writes — a picture, or a PDF
+ *  with the scan on its page (see core/flat/pdf). */
+const IMAGE_EXTENSIONS = [...PICTURE_EXTENSIONS, 'pdf'] as const
 
 /** What comes with a textured OBJ: its material library and the images it
  *  names, as far as a browser decodes them. */
-const TEXTURE_EXTENSIONS = ['mtl', ...IMAGE_EXTENSIONS, 'bmp', 'webp'] as const
+const TEXTURE_EXTENSIONS = ['mtl', ...PICTURE_EXTENSIONS, 'bmp', 'webp'] as const
 
 const accept = (exts: readonly string[]) => exts.map((e) => `.${e}`).join(',')
 
@@ -34,7 +38,7 @@ export const IMAGE_ACCEPT = accept(IMAGE_EXTENSIONS)
 
 export const SCAN_FORMATS = 'STL, PLY, OBJ, 3MF, GLB or STEP · mm' // units-ok: the unit a scan file is read in, not the display's
 export const REFERENCE_FORMATS = 'STL, PLY, OBJ, 3MF, GLB or STEP'
-export const IMAGE_FORMATS = 'PNG or JPEG'
+export const IMAGE_FORMATS = 'PNG, JPEG or PDF'
 
 export function extensionOf(fileName: string): string {
   return fileName.split('.').pop()?.toLowerCase() ?? ''

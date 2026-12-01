@@ -161,6 +161,13 @@ export type ExtrudeExtent =
    *  meets it, or a sheet — the way the body lies from the sketch, against
    *  the normal with `reverse` where it lies both ways. */
   | { kind: 'toBody'; from: number; body: number; reverse?: boolean }
+  /** From a body's skin to an offset: the profile run from `to` towards
+   *  the body until all of it lies in the body — out of it, for a cut — so
+   *  that the solid starts on the skin wherever the body stands, welded to
+   *  it with no gap on a curved one. The body is looked for the way it lies
+   *  from `to`; where it lies both ways, back past the sketch from `to`
+   *  (against the normal for a `to` of 0) — the other way with `reverse`. */
+  | { kind: 'fromBody'; to: number; body: number; reverse?: boolean }
   /** Until the profile first meets the body it joins or cuts (or any body,
    *  for a new one) along the normal — against it with `reverse`. */
   | { kind: 'toNext'; from: number; reverse?: boolean }
@@ -176,12 +183,15 @@ export function extentEndsOnPart(e: ExtrudeExtent): e is Extract<ExtrudeExtent, 
 
 /** Where an extrude ends when its end is found on the bodies rather than
  *  given: a face of one, a body's surface, the next face of those it is
- *  measured against, or their far end. `against` names the bodies — the
+ *  measured against, or their far end — or where it starts, on a body's
+ *  skin. `against` names the bodies — the
  *  one joined or cut, or every body for a new one; `cutting` says whether
  *  the solid is wanted inside them (a cut) or outside (a boss). */
 export type ExtrudeUntil =
   | { kind: 'face'; body: number; face: FaceRef }
   | { kind: 'body'; body: number; reverse: boolean }
+  /** The start found on a body instead: `to` is the typed end. */
+  | { kind: 'fromBody'; body: number; reverse: boolean }
   | { kind: 'next' | 'last'; reverse: boolean; against: number[] | 'all'; cutting: boolean }
 
 /** What every feature carries beside its own fields. */
@@ -1139,7 +1149,7 @@ export function referencesOf(f: Feature): number[] {
     case 'extrude': {
       const refs = f.face ? [f.face.body] : [f.sketchId]
       if (f.target !== undefined && !refs.includes(f.target)) refs.push(f.target)
-      return (f.extent.kind === 'toFace' || f.extent.kind === 'toBody') && !refs.includes(f.extent.body) ? [...refs, f.extent.body] : refs
+      return (f.extent.kind === 'toFace' || f.extent.kind === 'toBody' || f.extent.kind === 'fromBody') && !refs.includes(f.extent.body) ? [...refs, f.extent.body] : refs
     }
     case 'revolve':
       return f.target === undefined ? [f.sketchId] : [f.sketchId, f.target]

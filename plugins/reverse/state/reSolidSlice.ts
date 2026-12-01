@@ -112,8 +112,9 @@ export const solidSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'extrude
   flipExtrude: () =>
     set((s) => {
       const d = s.extrudeDraft
-      // To next, to last and to a body look the other way along the normal.
-      if (d && (d.extent.kind === 'toNext' || d.extent.kind === 'toLast' || d.extent.kind === 'toBody')) return { extrudeDraft: { ...d, extent: { ...d.extent, reverse: !d.extent.reverse } } }
+      // To next, to last and to or from a body look the other way along
+      // the normal.
+      if (d && (d.extent.kind === 'toNext' || d.extent.kind === 'toLast' || d.extent.kind === 'toBody' || d.extent.kind === 'fromBody')) return { extrudeDraft: { ...d, extent: { ...d.extent, reverse: !d.extent.reverse } } }
       if (!d || d.extent.kind !== 'distance') return {}
       const neg = (v: number) => (v === 0 ? 0 : -v)
       return { extrudeDraft: faceExtrudeOp({ ...d, extent: { ...d.extent, from: neg(d.extent.from), to: neg(d.extent.to) } }) }

@@ -33,7 +33,7 @@ import { type EdgeFingerprint, type FaceFingerprint, matchEdge, matchFace, match
 import { isWhere, SHARP_DEG, type StoredPick, storedWhere, unwrapped, type Where, type WhereAsk, whereIndices as coreWhereIndices } from '../core/where'
 import { type BodyInfo, useReverse } from '../state/reStore'
 import { regionsOut } from './reReadout'
-import { meshDiagonal, type ReverseSession, reverseSession } from './reSession'
+import { meshDiagonal, type ReverseSession, reverseSession, type StepBudget } from './reSession'
 
 /** A face pick listed shallow — an index, or an object: a fingerprint or
  *  a query, checked when the command runs — where the whole shape would
@@ -60,10 +60,30 @@ export function session(): ReverseSession {
   return s
 }
 
+/** The limit a change puts on its own features' steps while it runs —
+ *  see withLimit. */
+let budget: StepBudget | null = null
+
+/** `job` — a change — with the steps of the features it adds or edits
+ *  (`covers`, by feature id) held to `seconds` in every wait for the build
+ *  it makes: one in play past that is stopped as reverse.build.stop stops
+ *  it, its feature suppressed and the part built without it, and the change
+ *  answers what the stop said. No seconds, no limit but the session's. */
+export async function withLimit<T>(seconds: number | undefined, covers: (featureId: number) => boolean, job: () => Promise<T>): Promise<T> {
+  if (seconds === undefined) return job()
+  const was = budget
+  budget = { ms: seconds * 1000, covers }
+  try {
+    return await job()
+  } finally {
+    budget = was
+  }
+}
+
 /** The bodies built for the features as they stand. */
 async function built(s: ReverseSession): Promise<void> {
   try {
-    await s.settled()
+    await s.settled(undefined, budget ?? undefined)
   } catch (e) {
     throw new CommandError('failed', errorMessage(e))
   }

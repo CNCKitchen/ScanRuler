@@ -25,6 +25,7 @@ import type { CopyDeviationStats } from '../core/edit'
 import type { BooleanOp } from '../core/boolean'
 import { defaultWallThickness } from '../core/hollow'
 import type { ThickenSide } from '../core/offset'
+import type { GrowSide } from '../core/smartScale'
 import { DEFAULT_BREAK_DEPTH, type BreakReport } from '../core/breakSurface'
 import type { TrimReport } from '../core/trimToScan'
 import type { MirrorMode } from '../core/mirror'
@@ -40,7 +41,7 @@ import { fmtLen, fmtVol, type DisplayUnits } from '../../../src/core/units'
 import { typedLen } from '../ui/meshFormat'
 
 /** The tool in hand. */
-export type MeshTool = 'reduce' | 'islands' | 'delete' | 'flip' | 'cut' | 'mirror' | 'stretch' | 'pattern' | 'holes' | 'smooth' | 'densify' | 'offset' | 'boolean' | 'trim' | 'shell' | 'wrap'
+export type MeshTool = 'reduce' | 'islands' | 'delete' | 'flip' | 'cut' | 'mirror' | 'stretch' | 'pattern' | 'holes' | 'smooth' | 'densify' | 'offset' | 'boolean' | 'trim' | 'shell' | 'scale' | 'wrap'
 
 /** What the viewport shows of a reduction: the reduced mesh with its
  *  triangles drawn, the scan painted with how far the reduced mesh strays
@@ -57,8 +58,8 @@ export type CutKeep = 'plus' | 'minus'
  *  the names a saved project knows them by: `pieces` is Remove islands,
  *  `delete` Delete marked, `flip` Flip normals, `cut`, `mirror`, `stretch`, `pattern` Magic
  *  extend, `fill` Fill holes,
- *  `smooth`, `offset` Shrink / expand, `boolean`, `shell`, `reduce` a
- *  reduction applied, `wrap` a wrap applied. */
+ *  `smooth`, `offset` Shrink / expand, `boolean`, `shell`, `scale` Smart
+ *  scale, `reduce` a reduction applied, `wrap` a wrap applied. */
 export type ScanEdit =
   | {
       kind: 'pieces'
@@ -171,6 +172,19 @@ export type ScanEdit =
       volume?: number
     }
   | {
+      kind: 'scale'
+      /** The scale, a factor, and the thinnest a standing wall and a top or
+       *  bottom were to end, mm; which faces of a wall grew. */
+      factor: number
+      minWall: number
+      minTopBottom: number
+      grow: GrowSide
+      /** Triangles whose wall was thickened, and those a narrow gap kept
+       *  short of the limit. */
+      thickened: number
+      short: number
+    }
+  | {
       kind: 'reduce'
       /** The tolerance asked for, and whether it held; how far 99.9 % of the
        *  mesh then lay from the result either way, mm. */
@@ -203,8 +217,14 @@ export const MESH_SETTINGS = [
   'cutCap', 'mirrorRef', 'mirrorOffset', 'mirrorOffsetAuto', 'mirrorKeep', 'mirrorMode', 'stretchRef', 'stretchAt', 'stretchAtAuto',
   'stretchAmount', 'stretchScope', 'stretchPiece', 'patternAlong', 'patternAt', 'patternAtAuto', 'patternCount', 'holeSize', 'holeSizeAuto', 'fillMode', 'smoothScope', 'smoothSize', 'smoothSizeAuto', 'smoothLimit', 'smoothLimitAuto',
   'smoothEdges', 'densifyEdge', 'densifyEdgeAuto', 'offsetScope', 'offsetDirection', 'offsetDistance', 'boolOp', 'boolSolids', 'trimSolid', 'trimOffset', 'trimDepth',
-  'trimFlip', 'shellThickness', 'shellThicknessAuto', 'shellSide', 'wrapGap', 'wrapGapAuto', 'wrapGrow', 'wrapEdges',
+  'trimFlip', 'shellThickness', 'shellThicknessAuto', 'shellSide', 'scaleFactor', 'scaleMinWall', 'scaleMinTopBottom', 'scaleGrow',
+  'wrapGap', 'wrapGapAuto', 'wrapGrow', 'wrapEdges',
 ] as const
+
+/** The smallest and largest scale Smart scale takes: past these it is a
+ *  typing slip. */
+export const SCALE_LEAST = 1e-3
+export const SCALE_MOST = 1e3
 
 /** The triangle limit a reduction starts with: a mesh CAD takes in without
  *  a fuss, and fine enough to model a hand-sized part over. */
@@ -515,6 +535,19 @@ interface MeshState {
    *  at. */
   shellSurvey: ShellSurvey | null
 
+  // ---- Smart scale ------------------------------------------------------------------
+  /** The scale, a factor — 0.25 from 1:10 to 1:40. */
+  scaleFactor: number
+  /** The thinnest a standing wall, and a top or a bottom, is to end, mm. */
+  scaleMinWall: number
+  scaleMinTopBottom: number
+  /** Which face of a wall grows: the more hidden one, the outside kept — or
+   *  both, half each. */
+  scaleGrow: GrowSide
+  /** The size of the mesh Smart scale works on, along X, Y and Z, mm —
+   *  what the sizes it offers are a scale of; null while being looked at. */
+  scaleSize: Vec3 | null
+
   // ---- Wrap ------------------------------------------------------------------------
   /** Openings narrower than this are bridged, mm. */
   wrapGap: number
@@ -651,6 +684,11 @@ interface MeshState {
   setShellThickness: (v: number) => void
   setShellSide: (side: ThickenSide) => void
   setShellSurvey: (survey: ShellSurvey | null) => void
+  setScaleFactor: (v: number) => void
+  setScaleMinWall: (v: number) => void
+  setScaleMinTopBottom: (v: number) => void
+  setScaleGrow: (grow: GrowSide) => void
+  setScaleSize: (size: Vec3 | null) => void
   setWrapGap: (v: number) => void
   setWrapGrow: (v: number) => void
   setWrapEdges: (edges: WrapEdges) => void
@@ -682,6 +720,7 @@ const CLEARED = {
   cutPreview: null,
   boolClosed: null,
   shellSurvey: null,
+  scaleSize: null,
   wrapStatus: 'idle' as MeshStatus,
   wrapStage: null,
   wrapMessage: null,
@@ -777,6 +816,12 @@ export const useMeshTools = create<MeshState>()((set) => ({
   shellThickness: 2,
   shellThicknessAuto: true,
   shellSide: 'in',
+
+  // Two perimeters of a 0.4 mm nozzle, three layers of 0.2 mm.
+  scaleFactor: 0.5,
+  scaleMinWall: 0.8,
+  scaleMinTopBottom: 0.6,
+  scaleGrow: 'hidden',
 
   wrapGap: 1,
   wrapGapAuto: true,
@@ -975,6 +1020,16 @@ export const useMeshTools = create<MeshState>()((set) => ({
 
   setShellSurvey: (shellSurvey) => set({ shellSurvey }),
 
+  setScaleFactor: (v) => set({ scaleFactor: Number.isFinite(v) ? Math.min(SCALE_MOST, Math.max(SCALE_LEAST, v)) : 1 }),
+
+  setScaleMinWall: (v) => set({ scaleMinWall: Number.isFinite(v) ? Math.max(0, v) : 0 }),
+
+  setScaleMinTopBottom: (v) => set({ scaleMinTopBottom: Number.isFinite(v) ? Math.max(0, v) : 0 }),
+
+  setScaleGrow: (scaleGrow) => set({ scaleGrow }),
+
+  setScaleSize: (scaleSize) => set({ scaleSize }),
+
   setWrapGap: (v) => set({ wrapGap: Math.max(1e-3, v), wrapGapAuto: false }),
 
   setWrapGrow: (v) => set({ wrapGrow: Number.isFinite(v) ? Math.max(0, v) : 0 }),
@@ -1066,6 +1121,9 @@ export function trimStale(s: Pick<MeshState, 'trimMade' | 'trimSolid' | 'trimOff
 
 const count = (n: number) => n.toLocaleString('en-US')
 
+/** A scale factor as written, to four figures: ×0.25, ×0.3333. */
+export const factorText = (factor: number) => `×${Number(factor.toPrecision(4))}`
+
 /** Where a cut was made, in `units`. The plane is kept as it was named, in
  *  mm, its figure last ("XY plane, Z 0.5 mm"), so for inches that figure is
  *  named again. */
@@ -1109,6 +1167,8 @@ export function scanEditText(e: ScanEdit, units: DisplayUnits = 'mm'): string {
       return e.mode === 'hollow'
         ? `Hollowed with a ${len(e.thickness)} wall`
         : `Thickened ${len(e.thickness)} ${e.side === 'out' ? 'outward' : e.side === 'both' ? 'to both sides' : 'inward'}`
+    case 'scale':
+      return `Scaled ${factorText(e.factor)}, walls kept to ${len(e.minWall)}, tops and bottoms to ${len(e.minTopBottom)}`
     case 'reduce':
       return `Reduced to within ${e.held ? len(e.tolerance) : fmtLen(e.p999, units, 3)}`
     case 'wrap':
@@ -1145,6 +1205,8 @@ export function scanEditFigure(e: ScanEdit, units: DisplayUnits = 'mm'): string 
       return `${e.distance > 0 ? '+' : '−'}${fmtLen(Math.abs(e.distance), units, 3)}`
     case 'shell':
       return e.mode === 'hollow' && e.volume !== undefined ? `−${fmtVol(e.volume, units, 1)}` : `+${count(e.triangles)} △`
+    case 'scale':
+      return factorText(e.factor)
     case 'reduce':
       return `−${count(e.triangles)} △`
     case 'wrap':

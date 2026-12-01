@@ -630,7 +630,12 @@ const extentIn = byKind(
     obj({ kind: kind('toPlane'), from: num(), plane: planeIn }, ['kind', 'from', 'plane'], 'From an offset up to a plane.'),
     obj({ kind: kind('betweenPlanes'), a: planeIn, b: planeIn }, ['kind', 'a', 'b']),
     obj({ kind: kind('toFace'), from: num(), body: bodyRef, face: facePick }, ['kind', 'from', 'body', 'face'], 'Up to a face of a body: a flat one as its whole plane; a curved one — cylinder, cone, fitted surface — as the face it is, so a cut ends on it: sketch the region, cut up to the face, in place of a helper block cut by it and combined. Refused where the face does not lie under the whole profile, saying where.'),
-    obj({ kind: kind('toBody'), from: num(), body: bodyRef, reverse: bool('Against the normal, where the body lies both ways.') }, ['kind', 'from', 'body'], 'Up to a body’s surface — a solid’s skin where the profile first meets it, or a sheet — the way the body lies from the sketch. Refused where the body does not lie under the whole profile.'),
+    obj({ kind: kind('toBody'), from: num(), body: bodyRef, reverse: bool('Against the normal, where the body lies both ways.') }, ['kind', 'from', 'body'], 'Up to a body’s surface — a solid’s skin where the profile first meets it, or a sheet — the way the body lies from the sketch, found at every build; on any sketch plane, an oriented one too. Refused where the body does not lie under the whole profile.'),
+    obj(
+      { kind: kind('fromBody'), to: num('mm where it ends, along the normal; negative is behind the plane.'), body: bodyRef, reverse: bool('Look for the body the other way, where it lies both ways from to.') },
+      ['kind', 'to', 'body'],
+      'From a solid body’s skin to an offset: the profile run from to towards the body until all of it lies in it (out of it, for a cut) — the start found on the body at every build, a hair deep so a join welds to a curved skin with no gap. A fitting, a boss or a tube on a curved body stays on it when the body under it changes. The body is looked for the way it lies from to; where it lies both ways, back past the sketch from to. No taper. Refused where the body does not cover the whole profile, or where the profile already lies in it at to.',
+    ),
     obj({ kind: kind('toNext'), from: num(), reverse: bool('Against the normal.') }, ['kind', 'from'], 'Until the profile first meets the body it joins or cuts.'),
     obj({ kind: kind('toLast'), from: num(), reverse: bool('Against the normal.') }, ['kind', 'from'], 'To the far end of that body — a cut through all.'),
     obj(

@@ -20,6 +20,7 @@ import type { ScanSide, SparseField } from './liveMap'
 import { isKernelEvent, type ReWorkerEvent } from './reEvents'
 import type { ReWorkerRequest, ReWorkerResponse } from './reService'
 import type { Sketch } from './sketch'
+import type { TrapEdges } from './trapEdges'
 
 export interface BuildAnswer {
   results: FeatureResult[]
@@ -77,6 +78,9 @@ export interface BuildInPlay {
    *  play, it is past the last of them — meshing the bodies, say — rather
    *  than before the first. */
   played: boolean
+  /** For a round or a chamfer in play, the edges it handed the kernel and
+   *  the earlier rounds they meet, as the worker told them. */
+  edges?: TrapEdges
 }
 
 /** How many steps' times the client keeps. */
@@ -125,7 +129,7 @@ export class ReClient {
    *  kernel — 0 the worker's own, n the n-th helper — the request, the
    *  step in play (null between steps) and since when, the kernel call
    *  last heard, and whether a step of the request has been told. */
-  private atWork = new Map<number, { requestId: number; step: number | null; since: number; call: string | null; told: boolean }>()
+  private atWork = new Map<number, { requestId: number; step: number | null; since: number; call: string | null; told: boolean; edges?: TrapEdges }>()
   /** When the worker was last heard from, ms since the epoch. */
   private lastHeard = Date.now()
 
@@ -144,7 +148,8 @@ export class ReClient {
     const kernel = e.helper ?? 0
     const was = this.atWork.get(kernel)
     const at = was?.requestId === e.requestId ? was : { requestId: e.requestId, step: null, since: this.lastHeard, call: null, told: false }
-    if (e.event === 'step') this.atWork.set(kernel, { ...at, step: e.id, since: this.lastHeard, call: null, told: true })
+    if (e.event === 'step') this.atWork.set(kernel, { requestId: at.requestId, step: e.id, since: this.lastHeard, call: null, told: true })
+    else if (e.event === 'edges') this.atWork.set(kernel, { ...at, edges: e.edges })
     else this.atWork.set(kernel, { ...at, call: e.what })
     return true
   }
@@ -171,7 +176,7 @@ export class ReClient {
     if (this.asked.size === 0) return null
     const now = Date.now()
     const quietMs = now - this.lastHeard
-    let on: { requestId: number; step: number; since: number; call: string | null; told: boolean } | null = null
+    let on: { requestId: number; step: number; since: number; call: string | null; told: boolean; edges?: TrapEdges } | null = null
     for (const at of this.atWork.values()) {
       if (at.step === null || !this.asked.has(at.requestId)) continue
       if (!on || at.since < on.since) on = { ...at, step: at.step }
@@ -179,7 +184,7 @@ export class ReClient {
     if (on) {
       const asked = this.asked.get(on.requestId)!
       const id = on.step
-      return { step: asked.steps.find((s) => s.id === id) ?? null, ms: now - on.since, call: on.call, buildMs: now - asked.at, quietMs, played: true }
+      return { step: asked.steps.find((s) => s.id === id) ?? null, ms: now - on.since, call: on.call, buildMs: now - asked.at, quietMs, played: true, ...(on.edges ? { edges: on.edges } : {}) }
     }
     const first = Math.min(...[...this.asked.values()].map((a) => a.at))
     const own = this.atWork.get(0)

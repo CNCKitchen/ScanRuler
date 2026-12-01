@@ -5,6 +5,106 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.12.1 — 2026-12-01
+
+- **Smart scale: a model printed smaller keeps walls that print**
+  (2026-12-01, Mesh Tools). A 1:10 model printed at 1:40 is a quarter the
+  size, and so is every wall of it — a 1.2 mm sheet comes out 0.3 mm. The new
+  tool scales the part — by a factor, or to the size it is to have along X, Y
+  or Z, the other two in proportion — and thickens every wall the scale took
+  under a limit back to the limit: the **Thinnest wall** across a wall that
+  stands, the **Thinnest top/bottom** across one that lies, 0.8 and 0.6 mm to
+  start. A wall that
+  was under the limit before the scale keeps the thickness it had; one left
+  thick enough is not touched. **Keep the outside** grows each wall on its
+  more hidden face — the inside of a hollow body — so the part looks from
+  outside as a plain scale of it would; **Both sides** grows half each way.
+  Walls do not grow into each other: a slot or a gap stays open. The growth
+  is joined to the part with one boolean, so everything it does not cover
+  keeps its triangles exactly as scaled. One step of the undo history, kept
+  in a saved project; agents run it as `mesh.smart_scale`.
+- **A flatbed scan saved as PDF opens in 2D Measure** (2026-11-30, issue
+  152). Many scanners save to PDF, and the page a PDF lays its scan on says
+  how large each pixel is on paper. The scan on the first page opens like a
+  PNG or JPEG — its own pixels, as the scanner stored them, not a rendering
+  of the page — at the scale its page gives it, taken as the file's nominal
+  dpi until it is calibrated, and stood the way the page shows it. A JPEG
+  inside is decoded by the browser, Flate-compressed grey, colour or palette
+  samples here; a PDF of lines and text alone, an encrypted one, and a scan
+  stored as black-and-white fax or JBIG2 or as JPEG 2000 are refused with a
+  word on what to do instead. Thanks to Björn Andersson for the idea.
+- **A detail can be judged at a tolerance of its own** (2026-11-30, Reverse
+  engineer). One tolerance for a whole part was the wrong model for a welded
+  sheet-metal engine: read at ±1 mm for the dents of its form, it hid the
+  lugs, fittings and nuts that wanted ±0.3, and the share of the whole within
+  T barely moved as they were fixed. A region of the plan given as a box can
+  now carry a `tolerance` of its own (`reverse.plan.set` and
+  `reverse.plan.update`; kept when the plan is set again, `0` gives it back
+  to the plan's, saved with the project). `reverse.body.review` reads each
+  such region in its box at its tolerance under `regions` — the share
+  within, rms, p95, the change since the last review, the features off there
+  and a first step where it falls short — and the places in it, with the
+  section and comparison it suggests, at that tolerance. The plan's verdict,
+  in the review and in Compare in Deviation, holds each region to the
+  target's share at its own tolerance — or at a share of its own, given as
+  the region's `withinT`: a nut at ±0.3 mm may be done at 70 % where the
+  form is held to 90 — and names those that fall short.
+- **An extrusion can start on a body** (2026-11-30, Reverse engineer). The
+  new extent *From a body* (`fromBody { to, body }`) runs the profile from
+  the end typed towards a body until all of it lies in the body, and finds
+  that start again at every build: a fitting, a boss or a tube sketched next
+  to a curved part stays joined to it when the part under it grows, shrinks
+  or moves, buried just deep enough that the join welds with no gap; on a
+  cut it runs from the skin down to the end. Before, a typed distance
+  stopped meeting the part and the join failed with "meets nothing", and
+  each fitting was sized again by hand. *To a body* was already found again
+  at every build, and works on a sketch on a plane through a point square to
+  a direction too. The model guide says how to end a bent tube in a body
+  this way.
+- **A round that runs into earlier rounds says so, and can be given a time
+  limit** (2026-11-30, Reverse engineer). On a welded engine, one round over
+  every sharp edge of the joined body ran 239 s before it was stopped by
+  hand, and the R1 rounds on its lugs, made before the join, held the root
+  blend to 4.55 mm where 8 was asked. `reverse.feature.add` and `update` take
+  `limit` (seconds): a step of the features they add or change that runs
+  longer is stopped as `reverse.build.stop` stops it, the feature
+  suppressed; other steps keep the 300 s limit. While a round builds, what
+  the workspace is busy with names the earlier rounds its edges run into; a
+  round stopped or crashed says the same, where their faces are too small
+  for the size asked, and the ways round it. A round that fails beside an
+  earlier round's small faces names that round and the size it holds it to,
+  and says to suppress it, or move it below, to reach the size asked;
+  `reverse.body.fillet_try` answers `roundsMet` and says the same.
+- **A cylinder too scattered to fit says what it is, or fits from slices**
+  (2026-11-30). A cylinder fitted from a click and turned down for points
+  scattered too far — not two cylinders one after the other — is read again
+  in seven slices square to its axis, each cut again square to the line
+  through their centres. A hexagon taken for a round is refused as one:
+  *not round: 6 flats round the axis…*, with its size across flats, its
+  corners, its axis, the way one flat faces and the slices that read round.
+  A welded engine's dome fitting had been refused as "two surfaces?" and
+  modelled as a Ø16.6 cylinder off a stack of sections, where the scan held a
+  hexagon 15.75 across flats with a round neck partway up. A radius that
+  changes along the axis is called a cone, a surface as rough in every slice
+  as fitted whole is called rough; where most slices agree on one circle and
+  some at an end cut a weld or the surface it stands on, the cylinder is
+  fitted on the part they agree on, and `element.fit` answers
+  `from: "slices"` with the slices.
+- **A sketch moved to another plane says which way it lies** (2026-11-30,
+  Reverse engineer). `reverse.feature.update { set: { plane } }` keeps a
+  sketch's pieces where they lie on it, so its u is turned from the one the
+  plane gives a new sketch, and nothing said so: on a welded engine, circles
+  typed in the new plane's [u, v] as `reverse.plane.describe` read them
+  landed elsewhere, and every join met nothing. Pieces handed in with the
+  plane now take the plane's own frame, as a new sketch does; a plane alone
+  answers the sketch's `frame` and how far it is turned from the plane's
+  own. The plane and the sketch hold one frame, where
+  `reverse.feature.list` showed two.
+- **A stack of sections sums up its pieces** (2026-11-30, Reverse engineer).
+  `reverse.section.stack { pieces: "summary" }` gives each chain's count of
+  lines and arcs, the lines' lengths and the arcs' radii, in place of every
+  piece whole: ten levels of whole pieces came to about 25 k tokens.
+
 ## 0.12.0 — 2026-11-30
 
 - **Magic extend: units of a repeating part put in or taken out**
