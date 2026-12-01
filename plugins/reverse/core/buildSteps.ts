@@ -48,7 +48,9 @@ export type BuildStep =
       origin: Vec3
       from: number | PlaneGeometry
       to: number | PlaneGeometry
-      /** Set when the end is found on the bodies; `to` is then unused. */
+      /** Set when the end is found on the bodies; `to` is then unused —
+       *  and when the start is (fromBody), `from` and `to` are both the
+       *  end typed. */
       until?: ExtrudeUntil
       draftDeg: number
       /** The way the profile is swept when it is not `dir` — see

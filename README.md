@@ -90,7 +90,7 @@ point, and the thin walls light up red.
 
 ### 2D Measure
 
-Drop in a **flatbed scan** of a flat part (PNG or JPEG) or pick a
+Drop in a **flatbed scan** of a flat part (PNG, JPEG or PDF) or pick a
 **section** cut through the 3D scan. Edges are detected to subpixel
 accuracy. Fit **points, lines, circles, arcs and splines** to them with a
 click, a box or picked points, dimension between them, and export the sheet
@@ -153,7 +153,7 @@ files, projects and agent answers stay in millimetres.
 | --- | --- |
 | **Scan** | STL, PLY, OBJ (with its `.mtl` and texture, in colour), 3MF, GLB (in colour), STEP |
 | **Reference part** | STL, PLY, OBJ, 3MF, GLB, STEP (tessellated in the browser by [meshStep](https://github.com/CNCKitchen/meshStep)) |
-| **Flatbed image** | PNG, JPEG (the file's dpi is read as a working scale) |
+| **Flatbed image** | PNG, JPEG, PDF (the file's dpi — a PDF's, from the size the scan is drawn at on its page — is read as a working scale) |
 | **Project** | `.scanruler`: a plain zip of the input files and `project.json` |
 | **Elements** | STEP (AP214) as analytic geometry: solids and faces, or construction surfaces |
 | **Scan** | STL or 3MF mesh; PLY or XYZ point cloud with normals, in the pose it is aligned to |

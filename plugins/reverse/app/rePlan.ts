@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The session's plan for the part: its archetype, the regions an agent
 // inventoried before building — each with its function, the route meant for
-// it and a place on it — and the share of the scan within T the model is to
+// it, a place on it and, where the part's T would hide its details, a T of
+// its own — and the share of the scan within T the model is to
 // reach, by the archetype's class unless the person set another. Ticked
 // region by region as they are built (reverse.plan.*), read back in the
 // session's readout, and held against at the end: the final comparison
@@ -91,6 +92,15 @@ export interface PlanRegion {
    *  a wrap closed. Material missing inside its box is told apart: named with
    *  how much, not ranked as a place, not held against the verdict. */
   inferred?: boolean
+  /** A T of its own, ± mm, where the part's would hide it — a lug, a fitting,
+   *  a nut at ±0.3 on a sheet form read at ±1. Needs at as a box: the review
+   *  reads the scan in it at this T, and the verdict holds it to the plan's
+   *  share there. */
+  tolerance?: number
+  /** The share of the scan in its box within its own T it is held to, %,
+   *  where it is not the plan's: a nut at ±0.3 may be done at 70 % where the
+   *  form is held to 90. Only with a tolerance of its own. */
+  withinT?: number
 }
 
 export interface Plan {
@@ -172,6 +182,20 @@ export function planRegionAt(_s: ReverseSession, p: [number, number, number]): s
     if (!best || d < best.d - 1e-9 || (Math.abs(d - best.d) <= 1e-9 && v < best.v)) best = { name: r.name, d, v }
   }
   return best?.name
+}
+
+/** The regions read at a T of their own: those given one, with a box, not
+ *  skipped — a region left out is not judged. */
+export function ownTRegions(): { name: string; tolerance: number; share: number | undefined; box: Box; inferred: boolean }[] {
+  return (usePlan.getState().plan?.regions ?? []).flatMap((r) => (r.tolerance !== undefined && r.at && isBox(r.at) && r.skip === undefined ? [{ name: r.name, tolerance: r.tolerance, share: r.withinT, box: r.at, inferred: r.inferred === true }] : []))
+}
+
+/** The T a place is judged at: its region's own, where it lies in the box of
+ *  a region read at one, else none. */
+export function ownToleranceAt(s: ReverseSession, p: readonly number[]): number | undefined {
+  const name = planRegionAt(s, [p[0], p[1], p[2]])
+  const r = name === undefined ? undefined : ownTRegions().find((x) => x.name === name)
+  return r && distanceTo(r.box, p) === 0 ? r.tolerance : undefined
 }
 
 /** The region marked inferred a place lies in: the one planRegionAt names,
@@ -289,12 +313,24 @@ export interface FeaturePatch {
   outside?: boolean
 }
 
+/** A region with a T of its own as it was read, within its box at that T:
+ *  the share within it (%, null where the box held no scan) and the feature
+ *  patches over it. */
+export interface RegionGot {
+  name: string
+  tolerance: number
+  withinT: number | null
+  featurePatches: readonly FeaturePatch[]
+}
+
 /** What the model was read at: the share within T (%), the T it was read
- *  at, and the feature patches over T it left on the scan. */
+ *  at, the feature patches over T it left on the scan, and the regions with
+ *  a T of their own, each read at it. */
 export interface Got {
   withinT: number
   tolerance?: number
   featurePatches?: readonly FeaturePatch[]
+  regions?: readonly RegionGot[]
 }
 
 const r1 = (v: number) => Math.round(v * 10) / 10
@@ -302,9 +338,11 @@ const r1 = (v: number) => Math.round(v * 10) / 10
 /** The model held against the plan: the target, the share of the scan
  *  within T read now (got, %; tolerance, ± mm, the T it was read at) and
  *  whether it meets it — the share alone never does: every region ticked or
- *  skipped, nothing removed after failing that was not built again, and no
+ *  skipped, each region with a T of its own at the plan's share within it in
+ *  its box, nothing removed after failing that was not built again, and no
  *  feature patch over T left on a place no skipped region covers, nor of
- *  material missing in a region marked inferred — the regions still open,
+ *  material missing in a region marked inferred — a patch in the box of a
+ *  region read at its own T judged at that T — the regions still open,
  *  those skipped with why and those inferred, the features removed after
  *  failing, and next, what the agent says in the chat when the run is not
  *  done or rests on what was inferred. Undefined with no plan and nothing
@@ -325,18 +363,32 @@ export function planVerdict(s: ReverseSession, got: Got | null): Record<string, 
   // Read at a looser T than the plan's, the share is not the plan's.
   const looser = t.tolerance !== undefined && got?.tolerance !== undefined && got.tolerance > t.tolerance + 1e-9
   const lost = unbuilt(removed)
+  // Each region with a T of its own, as read at it. The scan in its box is
+  // judged there: the part's T hid the lugs and nuts of a sheet form at ±1,
+  // and the share of the whole barely moved when they were fixed.
+  const own = ownTRegions().map((r) => ({ ...r, read: got?.regions?.find((x) => x.name === r.name && Math.abs(x.tolerance - r.tolerance) <= 1e-9) }))
+  const ownRead = own.filter((r) => r.read !== undefined)
+  const inOwnBox = (at: readonly number[]) => ownRead.some((r) => distanceTo(r.box, at) === 0)
+  const ownShort = got
+    ? own.filter((r) => (r.read ? (r.read.withinT === null ? !r.inferred : r.read.withinT < (r.share ?? t.withinT)) : true))
+    : []
   // A feature patch on a region skipped with a reason (a warp, lettering) is
   // the skip's, and one of material missing in an inferred region's box the
   // inference's: the wrap's skin over what the scan did not see. Any other
   // stands against the verdict.
-  const standing = (got?.featurePatches ?? []).map((p) => ({ ...p, region: planRegionAt(s, p.at) })).filter((p) => !(p.region && skippedNames.has(p.region)))
+  const patchesRead = [...(got?.featurePatches ?? []).filter((p) => !inOwnBox(p.at)).map((p) => ({ ...p, region: planRegionAt(s, p.at) })), ...ownRead.flatMap((r) => r.read!.featurePatches.map((p) => ({ ...p, region: r.name })))]
+  const standing = patchesRead.filter((p) => !(p.region && skippedNames.has(p.region)))
   const patches = standing.filter((p) => !(p.outside && inferredAt(s, p.at))).sort((a, b) => b.depth - a.depth)
   const patchesInferred = standing.length - patches.length
-  const met = at !== null && at >= t.withinT && !looser && open.length === 0 && lost.length === 0 && patches.length === 0
+  const met = at !== null && at >= t.withinT && !looser && ownShort.length === 0 && open.length === 0 && lost.length === 0 && patches.length === 0
   const short: string[] = []
   if (at === null) short.push(`the ${t.side} side's share within T was not read${t.side === 'model' ? ' (compare_in_deviation with ways "both")' : ''}`)
   else if (at < t.withinT) short.push(`${at} % of ${t.withinT}`)
   if (looser) short.push(`read at ±${got!.tolerance}, the plan's T is ±${t.tolerance} — compare at tolerance ${t.tolerance}`)
+  if (ownShort.length > 0) {
+    const each = ownShort.map((r) => (r.read ? (r.read.withinT === null ? `${r.name}: no scan in its box at ±${r.tolerance} — check its at` : `${r.name} ${pct(r.read.withinT)} % of ${r.share ?? t.withinT} at ±${r.tolerance}`) : `${r.name} not read at its ±${r.tolerance}`))
+    short.push(`${ownShort.length} region${ownShort.length === 1 ? '' : 's'} short of ${ownShort.length === 1 ? 'its' : 'their'} share at ${ownShort.length === 1 ? 'its' : 'their'} own T (${each.join('; ')}) — reverse.body.review reads each in its box`)
+  }
   if (open.length > 0) short.push(`${open.length} region${open.length === 1 ? '' : 's'} open (${open.join(', ')})`)
   if (lost.length > 0) short.push(`${lost.map((r) => r.name).join(', ')} removed after failing and not built again — build ${lost.length === 1 ? 'it' : 'them'} another way, never the part around ${lost.length === 1 ? 'it' : 'them'}`)
   if (patches.length > 0) {
@@ -362,9 +414,14 @@ export function planVerdict(s: ReverseSession, got: Got | null): Record<string, 
     got: at,
     ...(got?.tolerance !== undefined ? { readAt: got.tolerance } : {}),
     met,
-    regions: { open, skipped, ...(inferred.length > 0 ? { inferred } : {}) },
+    regions: {
+      open,
+      skipped,
+      ...(inferred.length > 0 ? { inferred } : {}),
+      ...(own.length > 0 && got ? { ownT: own.map((r) => ({ name: r.name, tolerance: r.tolerance, target: r.share ?? t.withinT, got: r.read ? (r.read.withinT === null ? null : pct(r.read.withinT)) : null, met: !ownShort.includes(r) && !patches.some((p) => p.region === r.name), ...(r.read ? {} : { why: 'not read' }) })) } : {}),
+    },
     ...(lost.length > 0 ? { unbuilt: lost.map((r) => r.name) } : {}),
-    ...(got?.featurePatches ? { featurePatches: { overT: patches.length, ...(patchesInferred > 0 ? { inInferred: patchesInferred } : {}), ...(patches.length > 0 ? { worst: patches.slice(0, 3).map((p) => ({ at: p.at.map(r1), depth: Math.round(p.depth * 100) / 100, ...(p.madeBy ? { madeBy: p.madeBy } : {}), ...(p.region ? { region: p.region } : {}) })) } : {}) } } : {}),
+    ...(got?.featurePatches || ownRead.length > 0 ? { featurePatches: { overT: patches.length, ...(patchesInferred > 0 ? { inInferred: patchesInferred } : {}), ...(patches.length > 0 ? { worst: patches.slice(0, 3).map((p) => ({ at: p.at.map(r1), depth: Math.round(p.depth * 100) / 100, ...(p.madeBy ? { madeBy: p.madeBy } : {}), ...(p.region ? { region: p.region } : {}) })) } : {}) } } : {}),
     ...gone,
     ...(next ? { next } : {}),
   }
@@ -468,6 +525,8 @@ const regionOut = (r: PlanRegion) => ({
   ...(r.function ? { function: r.function } : {}),
   ...(r.route ? { route: r.route } : {}),
   ...(r.at ? { at: r.at } : {}),
+  ...(r.tolerance !== undefined ? { tolerance: r.tolerance } : {}),
+  ...(r.withinT !== undefined ? { withinT: r.withinT } : {}),
   ...(r.inferred ? { inferred: true } : {}),
   ...(r.skip !== undefined ? { skipped: r.skip } : r.done ? { done: r.feature ? r.feature.name : true } : {}),
 })
@@ -498,15 +557,19 @@ const regionFields = {
   // units-ok: the command's schema, for the agent — in millimetres always.
   at: oneOf([vec3('A point on it, mm.'), boxIn], 'Where it is, in the frame the features are built in: a point on it, or a box round it — what reverse.body.review names a place by.'),
   inferred: bool('Modelled from what the part must be where the scan saw nothing — a bore a wrap closed; needs at as a box. Material missing inside the box is reported apart by reverse.body.review, not ranked as a place and not held against the verdict; the verdict names the region.'),
+  // units-ok: the command's schema, for the agent — in millimetres always.
+  tolerance: num('A T of its own, ± mm, where the part’s would hide it — the lugs, fittings and nuts at ±0.3 on a sheet form read at ±1; needs at as a box. reverse.body.review reads the scan in the box at it (regions), judges the places there at it, and the verdict holds the region to the target’s share at it.', { exclusiveMinimum: 0 }),
+  withinT: num('The share of the scan in its box within its own tolerance it is held to, %, where not the target’s — a nut at ±0.3 done at 70 % where the form is held to 90; needs tolerance.', { exclusiveMinimum: 0, maximum: 100 }),
 }
 
 const regionIn = obj(regionFields, ['name'])
 
-type RegionIn = { name: string; function?: string; route?: string; at?: Vec3 | Box; inferred?: boolean }
+type RegionIn = { name: string; function?: string; route?: string; at?: Vec3 | Box; inferred?: boolean; tolerance?: number; withinT?: number }
 
 /** The regions refused where a plan cannot hold them, by plan.set and
  *  plan.update alike: each with a name of its own, a box the right way out,
- *  and an inferred one a box. Returns the names, as keys. */
+ *  and an inferred one, or one with a T of its own, a box. Returns the
+ *  names, as keys. */
 function checkRegions(regions: readonly RegionIn[]): Set<string> {
   const names = new Set<string>()
   for (const r of regions) {
@@ -517,6 +580,8 @@ function checkRegions(regions: readonly RegionIn[]): Set<string> {
     const box = r.at && isBox(r.at) ? r.at : null
     if (box && box.min.some((v, k) => v > box.max[k])) invalid(`${r.name}: the box’s min lies past its max.`)
     if (r.inferred && !box) invalid(`${r.name}: inferred needs at as a box — the box says which missing material was inferred.`)
+    if (r.tolerance !== undefined && !box) invalid(`${r.name}: tolerance needs at as a box — the box says which of the scan is read at it.`)
+    if (r.withinT !== undefined && r.tolerance === undefined) invalid(`${r.name}: withinT is the share held at a tolerance of its own — give tolerance too (the plan’s share holds at the plan’s T).`)
   }
   return names
 }
@@ -544,7 +609,7 @@ export const planSet: Command<{
 }> = {
   name: 'set',
   title: 'Set the plan for the part',
-  description: `Set the plan before the first feature — what you post in the chat for the person, held by the session so the final comparison is judged against it: the archetype (the scan-to-cad guide’s §4a; "other" when none fits), the region inventory — every region with its function, the route you mean to build it by and at, a point on it or a box round it, so a place the review finds is named by its region — and the target, the share of the scan within ±T the model is to reach. Without target, by the archetype’s class: ${CLASSES.analytic.withinT} % on analytic parts (plate, turned, machined, sheetMetal, shelledHousing, facetedHousing, rotationallyPatterned), ${CLASSES.cast.withinT} % on castings and mouldings (castWithMachinedFeatures, smoothSolidCasting, mouldedHousingWithKeys, volute), ${CLASSES.freeform.withinT} % on freeformThinShell and freeformSurface, ${CLASSES.other.withinT} % for other; the person’s own target, where they gave one, goes in target. Set again to change it — a region found later, a route changed: regions of the same name keep their ticks; reverse.plan.update changes one region alone. Tick each region off with reverse.plan.tick as it is built, or skip it with a reason. reverse.body.compare_in_deviation answers the verdict against it (plan: target, got, met, the regions open and skipped, removed) and, short of it, next: "not done: …" — say so in the chat; the person signs off on less. Saved with the project; session.state carries it under reverse.plan. No step of the undo history. Returns the plan.`,
+  description: `Set the plan before the first feature — what you post in the chat for the person, held by the session so the final comparison is judged against it: the archetype (the scan-to-cad guide’s §4a; "other" when none fits), the region inventory — every region with its function, the route you mean to build it by and at, a point on it or a box round it, so a place the review finds is named by its region; a region whose details the part’s T would hide (lugs, fittings, nuts on a sheet form) takes a tolerance of its own with a box, and is read and held to the target’s share at it — or to a share of its own, withinT — and the target, the share of the scan within ±T the model is to reach. Without target, by the archetype’s class: ${CLASSES.analytic.withinT} % on analytic parts (plate, turned, machined, sheetMetal, shelledHousing, facetedHousing, rotationallyPatterned), ${CLASSES.cast.withinT} % on castings and mouldings (castWithMachinedFeatures, smoothSolidCasting, mouldedHousingWithKeys, volute), ${CLASSES.freeform.withinT} % on freeformThinShell and freeformSurface, ${CLASSES.other.withinT} % for other; the person’s own target, where they gave one, goes in target. Set again to change it — a region found later, a route changed: regions of the same name keep their ticks and their own tolerance and share unless given others (kept names them); reverse.plan.update changes one region alone. Tick each region off with reverse.plan.tick as it is built, or skip it with a reason. reverse.body.compare_in_deviation answers the verdict against it (plan: target, got, met, the regions open, skipped and read at their own T, removed) and, short of it, next: "not done: …" — say so in the chat; the person signs off on less. Saved with the project; session.state carries it under reverse.plan. No step of the undo history. Returns the plan.`,
   input: obj(
     {
       archetype: enumOf(ARCHETYPES, 'The part’s archetype — the guide’s §4a; other when none fits.'),
@@ -573,8 +638,15 @@ export const planSet: Command<{
       regions: regions.map((r) => {
         const old = before.get(r.name.trim().toLowerCase())
         const ticks = old ? { ...(old.done ? { done: old.done } : {}), ...(old.feature ? { feature: old.feature } : {}), ...(old.skip !== undefined ? { skip: old.skip } : {}) } : {}
-        if (Object.keys(ticks).length > 0) kept.push(r.name.trim())
-        return { name: r.name.trim(), ...(r.function ? { function: r.function } : {}), ...(r.route ? { route: r.route } : {}), ...(r.at ? { at: r.at } : {}), ...(r.inferred ? { inferred: true } : {}), ...ticks }
+        // A region's own T stays as its ticks do, unless given again — a
+        // region found later is set with the rest, their Ts not repeated —
+        // while it keeps a box to be read in.
+        const keptT = r.tolerance === undefined && r.at && isBox(r.at) ? old?.tolerance : undefined
+        const tolerance = r.tolerance ?? keptT
+        // Its share with it, while it keeps its T.
+        const withinT = tolerance === undefined ? undefined : (r.withinT ?? old?.withinT)
+        if (Object.keys(ticks).length > 0 || keptT !== undefined) kept.push(r.name.trim())
+        return { name: r.name.trim(), ...(r.function ? { function: r.function } : {}), ...(r.route ? { route: r.route } : {}), ...(r.at ? { at: r.at } : {}), ...(r.inferred ? { inferred: true } : {}), ...(tolerance !== undefined ? { tolerance } : {}), ...(withinT !== undefined ? { withinT } : {}), ...ticks }
       }),
       target: target
         ? { withinT: target.withinT, side: target.side ?? 'scan', ...(target.tolerance !== undefined ? { tolerance: target.tolerance } : {}), by: 'given' }
@@ -630,23 +702,26 @@ export const planUpdate: Command<{ region: string; set: Partial<RegionIn> }> = {
   name: 'update',
   title: 'Change one region of the plan',
   description:
-    'Change the fields of one region of the plan (reverse.plan.set) and nothing else — its box widened, its route changed, marked inferred: the ticks and every other region stay. set holds the fields to change: name, function, route, at, inferred; what it leaves out stays as it is. The same checks as reverse.plan.set. No step of the undo history. Returns the region, and the regions still open.',
+    'Change the fields of one region of the plan (reverse.plan.set) and nothing else — its box widened, its route changed, marked inferred, a T of its own: the ticks and every other region stay. set holds the fields to change: name, function, route, at, inferred, tolerance (0 takes the region back to the plan’s T); what it leaves out stays as it is. The same checks as reverse.plan.set. No step of the undo history. Returns the region, and the regions still open.',
   input: obj(
     {
       region: str('The region, by its name in the plan.', { minLength: 1 }),
-      set: obj(regionFields, [], 'The fields to change.'),
+      // units-ok: the command's schema, for the agent — in millimetres always.
+      set: obj({ ...regionFields, tolerance: num('A T of its own, ± mm, as reverse.plan.set takes it; 0 takes the region back to the plan’s T, and its share with it.', { minimum: 0 }), withinT: num('Its own share at its tolerance, %, as reverse.plan.set takes it; 0 takes it back to the target’s.', { minimum: 0, maximum: 100 }) }, [], 'The fields to change.'),
     },
     ['region', 'set'],
   ),
   history: false,
   run: async ({ region, set }) => {
     const plan = planInHand()
-    if (Object.keys(set).length === 0) invalid('set: give a field to change — name, function, route, at or inferred.')
+    if (Object.keys(set).length === 0) invalid('set: give a field to change — name, function, route, at, inferred, tolerance or withinT.')
     const at = regionIndex(plan, region)
     const changed: PlanRegion = { ...plan.regions[at], ...set, name: (set.name ?? plan.regions[at].name).trim() }
     if (!changed.function) delete changed.function
     if (!changed.route) delete changed.route
     if (!changed.inferred) delete changed.inferred
+    if (!changed.tolerance) delete changed.tolerance
+    if (!changed.withinT || changed.tolerance === undefined) delete changed.withinT
     const regions = plan.regions.map((x, i) => (i === at ? changed : x))
     checkRegions(regions)
     const next: Plan = { ...plan, regions }
@@ -718,6 +793,8 @@ function validatePlan(value: unknown): Plan {
     for (const k of ['function', 'route', 'done', 'skip']) if (r[k] !== undefined && typeof r[k] !== 'string') malformed(`plan.regions.${k}`)
     if (r.at !== undefined) validateAt(r.at, 'plan.regions.at')
     if (r.inferred !== undefined && typeof r.inferred !== 'boolean') malformed('plan.regions.inferred')
+    if (r.tolerance !== undefined && !(typeof r.tolerance === 'number' && r.tolerance > 0)) malformed('plan.regions.tolerance')
+    if (r.withinT !== undefined && !(typeof r.withinT === 'number' && r.withinT > 0 && r.withinT <= 100)) malformed('plan.regions.withinT')
     if (r.feature !== undefined) {
       fields(object(r.feature, 'plan.regions.feature'), 'id', 'number', 'plan.regions.feature')
       fields(object(r.feature, 'plan.regions.feature'), 'name', 'string', 'plan.regions.feature')

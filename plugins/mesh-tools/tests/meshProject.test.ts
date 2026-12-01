@@ -63,6 +63,7 @@ describe('the Mesh Tools part of a project', () => {
       boolean: { op: 'subtract' },
       offset: { distance: 0.1, direction: 'expand', scope: 'all' },
       shell: { thickness: 2, thicknessAuto: true, side: 'in' },
+      scale: { factor: 0.5, minWall: 0.8, minTopBottom: 0.6, grow: 'hidden' },
       trim: { offset: 0, depth: 0.3, flip: false },
       wrap: { gap: 1, gapAuto: true, grow: 0, edges: 'sharp' },
     })
@@ -80,7 +81,7 @@ describe('the Mesh Tools part of a project', () => {
     })
   })
 
-  it('keeps the cut, fill, smoothing, offset, trim and shell settings and every kind of edit, and reads a project from before them', () => {
+  it('keeps the cut, fill, smoothing, offset, trim, shell and smart scale settings and every kind of edit, and reads a project from before them', () => {
     useMeshTools.setState({
       cutRef: 4,
       cutOffset: -2,
@@ -114,6 +115,10 @@ describe('the Mesh Tools part of a project', () => {
       shellThickness: 1.5,
       shellThicknessAuto: false,
       shellSide: 'both',
+      scaleFactor: 0.25,
+      scaleMinWall: 1.2,
+      scaleMinTopBottom: 0.8,
+      scaleGrow: 'both',
       trimOffset: 0.15,
       trimDepth: 0.5,
       trimFlip: true,
@@ -125,6 +130,7 @@ describe('the Mesh Tools part of a project', () => {
         { kind: 'offset', distance: 0.1, maxMove: 0.17 },
         { kind: 'shell', mode: 'hollow', thickness: 2, triangles: 1800, cavities: 1, volume: 2118.4 },
         { kind: 'shell', mode: 'thicken', thickness: 1.5, side: 'both', triangles: 4000 },
+        { kind: 'scale', factor: 0.25, minWall: 0.8, minTopBottom: 0.6, grow: 'hidden', thickened: 3881, short: 2 },
         { kind: 'boolean', op: 'subtract', solid: 'Solid 2', removed: 40, added: 260, volume: -42.4 },
         { kind: 'cut', plane: 'XY plane, Z 0.5 mm', removed: 3400, capped: 1, open: 0 },
         { kind: 'mirror', mode: 'whole', plane: 'YZ plane, X 0 mm', triangles: 5000 },
@@ -144,6 +150,7 @@ describe('the Mesh Tools part of a project', () => {
       cutRef: 'z', cutKeep: 'plus', cutCap: true, mirrorRef: 'x', mirrorOffset: 0, mirrorOffsetAuto: true, mirrorKeep: 'plus', mirrorMode: 'whole',
       stretchRef: 'x', stretchAt: 0, stretchAtAuto: true, stretchAmount: 0, stretchScope: 'all', holeSize: 5, fillMode: 'curved', smoothScope: 'all', smoothSize: 1, smoothEdges: true, boolOp: 'subtract',
       offsetDistance: 0.1, offsetDirection: 'expand', offsetScope: 'all', shellThickness: 2, shellThicknessAuto: true, shellSide: 'in', edits: [],
+      scaleFactor: 0.5, scaleMinWall: 0.8, scaleMinTopBottom: 0.6, scaleGrow: 'hidden',
       trimOffset: 0, trimDepth: 0.3, trimFlip: false,
     })
     prepareProjectState(validateManifest(json))()
@@ -177,6 +184,10 @@ describe('the Mesh Tools part of a project', () => {
       shellThickness: 1.5,
       shellThicknessAuto: false,
       shellSide: 'both',
+      scaleFactor: 0.25,
+      scaleMinWall: 1.2,
+      scaleMinTopBottom: 0.8,
+      scaleGrow: 'both',
       trimOffset: 0.15,
       trimDepth: 0.5,
       trimFlip: true,
@@ -196,6 +207,9 @@ describe('the Mesh Tools part of a project', () => {
     expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, smooth: { ...json.mesh.smooth, scope: 'some' } } }))).toThrow(/Malformed/)
     expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, edits: [{ kind: 'cut', plane: 3, removed: 1, capped: 0, open: 0 }] } }))).toThrow(/Malformed/)
     expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, boolean: { op: 'xor' } } }))).toThrow(/Malformed/)
+    expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, scale: { ...json.mesh.scale, factor: 0 } } }))).toThrow(/Malformed/)
+    expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, scale: { ...json.mesh.scale, grow: 'out' } } }))).toThrow(/Malformed/)
+    expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, edits: [{ kind: 'scale', factor: 0.5, minWall: 0.8, minTopBottom: 0.6, grow: 'hidden', thickened: '1', short: 0 }] } }))).toThrow(/Malformed/)
     expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, densify: { edge: 0, edgeAuto: false } } }))).toThrow(/Malformed/)
     expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, edits: [{ kind: 'boolean', op: 'subtract', solid: 2, removed: 1, added: 1, volume: 0 }] } }))).toThrow(/Malformed/)
     expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, offset: { ...json.mesh.offset, direction: 'up' } } }))).toThrow(/Malformed/)

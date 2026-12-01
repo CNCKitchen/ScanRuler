@@ -108,6 +108,15 @@ export function extrudeGrips(frame: SectionFrame, regions: readonly Region[], ex
   return extrudeGripsAt(liftPoint(frame, regionsCentroid(regions)), along, extent)
 }
 
+/** Which way along the normal an extrude from a body grows from the body,
+ *  as the build looks for the body where it lies both ways: away from the
+ *  sketch with To, along the normal for a To of 0 — the other way with
+ *  reverse. */
+export function fromBodyOutward(extent: Extract<ExtrudeExtent, { kind: 'fromBody' }>): 1 | -1 {
+  const out = extent.to < 0 ? -1 : 1
+  return extent.reverse ? (-out as 1 | -1) : out
+}
+
 /** The grips of an extrude through a given centre along a given normal —
  *  a face pulled straight has no regions, only its centroid and normal. */
 export function extrudeGripsAt(centre: Vec3, normal: Vec3, extent: ExtrudeExtent): FeatureGrip[] {
@@ -131,6 +140,10 @@ export function extrudeGripsAt(centre: Vec3, normal: Vec3, extent: ExtrudeExtent
     case 'toNext':
     case 'toLast':
       return [arrow('extrudeFrom', extent.from, extent.reverse ? n : back)]
+    // From a body: To's arrow points away from the body, which lies back
+    // past the sketch from it unless reversed.
+    case 'fromBody':
+      return [arrow('extrudeTo', extent.to, fromBodyOutward(extent) > 0 ? n : back)]
     case 'betweenPlanes':
       return []
   }
@@ -221,6 +234,8 @@ export function dragExtrudeExtent(start: ExtrudeExtent, side: FeatureGripSide, d
     case 'toNext':
     case 'toLast':
       return side === 'extrudeFrom' ? { ...start, from: start.from - (start.reverse ? -delta : delta) } : start
+    case 'fromBody':
+      return side === 'extrudeTo' ? { ...start, to: start.to + fromBodyOutward(start) * delta } : start
     case 'betweenPlanes':
       return start
   }
@@ -255,6 +270,8 @@ export function extentThroughPoint(extent: ExtrudeExtent, end: ExtrudeEnd, heigh
     case 'toNext':
     case 'toLast':
       return end === 'from' ? { ...extent, from: h } : null
+    case 'fromBody':
+      return end === 'to' ? { ...extent, to: h } : null
     case 'betweenPlanes':
       return null
   }

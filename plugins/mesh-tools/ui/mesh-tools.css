@@ -48,6 +48,55 @@
   margin-bottom: 8px;
 }
 
+/* Smart scale's two ways a wall grows, side by side. */
+.moderow.scale-sides {
+  grid-template-columns: repeat(2, 1fr);
+  margin-bottom: 8px;
+}
+
+/* Smart scale's size along X, Y and Z side by side, each underlined in its
+   axis's colour, taking the width the label leaves. */
+.field .scale-xyz {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 228px;
+}
+
+.field .scale-axis {
+  position: relative;
+  min-width: 0;
+  border-bottom: 2px solid;
+  border-radius: 0 0 3px 3px;
+}
+
+.field .scale-axis b {
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--cond);
+  font-size: 10.5px;
+  pointer-events: none;
+}
+
+.field .scale-axis input[type='number'] {
+  width: 100%;
+  min-width: 0;
+  flex: none;
+  padding: 5px 3px 5px 17px;
+  font-size: 11.5px;
+  -moz-appearance: textfield;
+}
+
+.field .scale-axis input[type='number']::-webkit-inner-spin-button,
+.field .scale-axis input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 /* A job's progress in a tool panel: the bar, its percent, and the step the
    job is at under it. */
 .progressbar {

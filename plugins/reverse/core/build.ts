@@ -38,7 +38,7 @@ import { describeEdge, describeFace, edgeDistance, faceDistance, matchEdge, matc
 import { livePicks, runStoredWhere, sharpBySurfaces, type StoredPick, whereWords } from './where'
 import { type Body, bodyBrief, type BodyCheck, type BodyStep, boxesMeet, type BuildResult, type BuildSteps, type BuiltBody, type Diagnosis, diagonalOf, type DrawnBody, type DrawnBuild, type EdgeBrief, type EdgeInfo, type FaceInfo, type FeatureResult, type FilletTries, type FilletTry, halton, type KeptBuild, type Look, meshBox, meshDeflection, type Overlap, pickEach, type PlacedSketch, type PrefixNode, type PreviewResult, type PreviewStep, type RoundTrip, type RoundTripFind, type SketchStep, type Snapshot, type SolidStep, SPLIT_SAMPLES, stepKeys, surfaceMeshDeflection, SURFACE_TRIANGLES, type OffScanReport, type SurfaceReport, type TrimReport } from './buildTypes'
 import { cylinderSolid, primitiveSolid } from './primitives'
-import { extrudeUpTo, fuseAll, outlineOf, reachAlong, taperedPrism, taperLimitOf, taperRefusal, trimByPlanes } from './buildExtrude'
+import { buriedReach, extrudeUpTo, fuseAll, outlineOf, reachAlong, taperedPrism, taperLimitOf, taperRefusal, trimByPlanes } from './buildExtrude'
 import { NOTHING, noteRead, ReadMap, readsStand, ReadSet, replay, type StateName, type StepReads } from './buildReads'
 import { objectsOf, readPart, type PartExport, type Tokens, writePart } from './buildTransfer'
 import { diagnoseDraft, diagnoseOffset, diagnoseRound, diagnoseShell, faceMiddle, NO_AREA_MM2, roundDiagnosisBudget, shellDiagnosisBudget, withoutCallName } from './diagnose'
@@ -52,7 +52,7 @@ import { sharedSolid } from './overlapMesh'
 import { volumeRefusal, type GuardAsk } from './booleanGuard'
 import { type PieceSaid, planeWords, sideOfBox, SPLIT_TIE, splitWords, takesAllWords } from './splitWords'
 import { FUZZY_COARSE_MM, FUZZY_MM, isTrap, KernelError, KernelTrap } from './kernelOps'
-import { edgesAsked, type TrapEdges } from './trapEdges'
+import { edgesAsked, type RoundsAround, type TrapEdges } from './trapEdges'
 import { copyMarkOf, copyMotions, markCopy, traceCopies } from './patternCopies'
 import type { ManifoldToplevel } from 'manifold-3d'
 import { HAIR_MM, JOINING, stepsOfJoin, type StepBetween } from './stepsBetween'
@@ -226,6 +226,10 @@ export class Builder {
    *  say which step a build that never finished was on, and stop it
    *  (reService.ts). */
   onStep: ((id: number | null) => void) | null = null
+  /** Told the edges a round or a chamfer is about to hand the kernel, with
+   *  the earlier rounds they meet — what the page says of a round it stops
+   *  (reSession.ts stop), when the worker can say nothing more. */
+  onEdges: ((edges: TrapEdges) => void) | null = null
   /** The edges the step the kernel trapped on was rounding or chamfering,
    *  for the step's failure to say where (trapEdgesText); null for any
    *  other step. */
@@ -243,6 +247,15 @@ export class Builder {
    *  diagnosis names a feature by. */
   nameOf(id: number): string | undefined {
     return this.names.get(id)
+  }
+  /** A round or a chamfer of the last build, by its id: its kind and the
+   *  size it asks — what a diagnosis says of the faces it made beside
+   *  another round. Null for a step of any other kind. */
+  roundOf(id: number): { kind: 'fillet' | 'chamfer'; size: number } | null {
+    const s = this.stepsInPlay.find((x) => x.id === id)
+    if (s?.kind === 'fillet') return { kind: 'fillet', size: s.radius }
+    if (s?.kind === 'chamfer') return { kind: 'chamfer', size: s.distance }
+    return null
   }
   /** The Combine — a cut or an intersect — that took the body a feature
    *  made in as its tool and went into `body`, played before step
@@ -2279,6 +2292,19 @@ export class Builder {
     return out
   }
 
+  /** What a round's or a chamfer's edges are read against for the rounds
+   *  made before it that they meet (trapEdges.ts roundsMet): the other
+   *  rounds and chamfers of the build, the faces' areas, the size asked. */
+  private roundsAround(step: Extract<BodyStep, { kind: 'fillet' | 'chamfer' }>, faces: readonly FaceInfo[]): RoundsAround {
+    const others = this.stepsInPlay.filter((o) => o.id !== step.id && (o.kind === 'fillet' || o.kind === 'chamfer'))
+    return {
+      rounds: new Set(others.map((o) => o.id)),
+      chamfers: new Set(others.flatMap((o) => (o.kind === 'chamfer' ? [o.id] : []))),
+      areas: new Map(faces.map((f) => [f.hash, f.fingerprint.area])),
+      size: step.kind === 'fillet' ? step.radius : step.distance,
+    }
+  }
+
   private applyToBody(step: BodyStep): Tracked & { consumed?: number[]; edges?: EdgeBrief[]; copies?: Map<number, number>; patches?: Map<number, number>; fit?: SurfaceFitResult; offScan?: OffScanReport[] } {
     const k = this.kernel
     const body = this.bodyFor(step)
@@ -2313,7 +2339,8 @@ export class Builder {
           return [{ kind: fp.kind, mid: fp.mid, length: fp.length, ...(fp.radius !== undefined ? { radius: fp.radius } : {}) }]
         }
         const edges = hashes.flatMap(brief)
-        this.edgesInPlay = edgesAsked(step.kind === 'fillet' ? 'round' : 'bevel', [...hashes, ...at], all, body.origins, [...found.hashes, ...at])
+        this.edgesInPlay = edgesAsked(step.kind === 'fillet' ? 'round' : 'bevel', [...hashes, ...at], all, body.origins, [...found.hashes, ...at], this.roundsAround(step, topology.faces))
+        this.onEdges?.(this.edgesInPlay)
         if (step.skipFailing && varying.length === 0) return this.roundWhatHolds(step, body, hashes, all, splitEdges(topology), brief)
         if (step.kind === 'chamfer' && step.mode) return { ...this.chamferSided(step, body, hashes), edges }
         if (varying.length === 0) {
@@ -3458,10 +3485,13 @@ export class Builder {
       }
       slowest = Math.max(slowest, performance.now() - started)
     }
+    // The rounds its edges meet, as the last try read them: the same edges
+    // at every size.
+    const met = this.edgesInPlay?.rounds ? { ...this.edgesInPlay.rounds, count: this.edgesInPlay.count } : undefined
     // What the tries left for a step's row, no step played them.
     this.stepWarnings = []
     this.edgesInPlay = null
-    return { tries, ...(crashed !== undefined ? { crashed } : {}) }
+    return { tries, ...(crashed !== undefined ? { crashed } : {}), ...(met ? { rounds: met } : {}) }
   }
 
   /** The bodies of the last build with these ids, whole, as the build
@@ -4511,6 +4541,11 @@ export class Builder {
       if (!body) throw new Error('The body this extrusion reaches to is gone, or failed to build.')
       return this.extrudeToShape(step, faces, body, null, step.until.reverse)
     }
+    if (step.until?.kind === 'fromBody') {
+      const body = this.bodyBefore(step.id, step.until.body)
+      if (!body) throw new Error('The body this extrusion starts from is gone, or failed to build.')
+      return this.extrudeFromBody(step, faces, body, step.until.reverse)
+    }
     if (step.until && step.until.kind !== 'face') return this.extrudeUntil(step, step.until, faces)
     const planes: PlaneGeometry[] = []
     if (typeof step.from !== 'number') planes.push(step.from)
@@ -4567,6 +4602,44 @@ export class Builder {
     } finally {
       if (face) k.release(limit)
     }
+  }
+
+  /**
+   * An extrude from a body's skin to the end typed (`step.to`): each region
+   * of the profile run from the end towards the body until all of it lies
+   * in it — out of it, for a cut (buildExtrude buriedReach) — so a fitting
+   * stays on the part under it when that part changes, and welds to a
+   * curved skin with no gap. The body is looked for the way it lies from
+   * the end; where it lies both ways, back past the sketch from the end
+   * (against the normal from the sketch itself), the other way with
+   * `reverse`.
+   */
+  private extrudeFromBody(step: Extract<BuildStep, { kind: 'extrude' }>, faces: Shape[], body: Body, reverse: boolean): Shape {
+    const k = this.kernel
+    if (body.surface) throw new Error(`${body.name} is a surface — an extrude starts in a solid's skin; extrude up to a surface (To a body) instead.`)
+    const end = typeof step.to === 'number' ? step.to : 0
+    const reach = reachAlong(k, [body.shape], step.origin, step.dir)
+    const back: 1 | -1 = end < 0 ? 1 : -1
+    const toward: 1 | -1 = reach.max <= end + 1e-6 ? -1 : reach.min >= end - 1e-6 ? 1 : reverse ? (-back as 1 | -1) : back
+    const cutting = step.op === 'cut'
+    const parts: Shape[] = []
+    try {
+      // Each region starts where it meets the skin itself: three bosses on
+      // a dome are buried each as deep as it needs.
+      faces.forEach((f, i) => {
+        const start = buriedReach(k, f, step.origin, step.dir, end, body.shape, toward, cutting, body.name)
+        if (start === null) {
+          const at = faces.length > 1 ? k.faces(f)[0]?.centroid : undefined
+          const which = at ? `The profile's region about (${at.map((x) => x.toFixed(2)).join(', ')})` : faces.length > 1 ? `The profile's region ${i + 1} of ${faces.length}` : 'The profile'
+          throw new Error(cutting ? `${which} lies outside ${body.name} already at To — there is nothing of it to cut. Put To in the body.` : `${which} lies in ${body.name} already at To — nothing of it would stand out. Put To outside the body.`)
+        }
+        parts.push(k.extrude(f, step.dir, start, end))
+      })
+    } catch (e) {
+      k.release(...parts)
+      throw e
+    }
+    return fuseAll(k, parts)
   }
 
   /**

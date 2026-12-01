@@ -235,6 +235,7 @@ export function slotsOf<T extends Slotted>(x: T, kind: string | undefined = x.ki
       })
       if (extent.kind === 'distance') out.push(ext('from', 'From'), ext('to', 'To'))
       else if (extent.kind === 'symmetric') out.push(ext('total', 'Total', positive))
+      else if (extent.kind === 'fromBody') out.push(ext('to', 'To'))
       else if (extent.kind !== 'betweenPlanes') out.push(ext('from', 'From'))
       // Shown as a taper, Fusion's way round: positive leans the sides out.
       out.push({

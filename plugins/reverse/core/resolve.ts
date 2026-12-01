@@ -533,6 +533,16 @@ export function resolveFeatures(
           from = to = f.extent.from
           until = { kind: 'body', body: f.extent.body, reverse: Boolean(f.extent.reverse) }
           break
+        case 'fromBody':
+          // The start is found on the body; a taper would lean from a
+          // section no one drew.
+          if (Math.abs(f.draftDeg ?? 0) > 1e-9) {
+            steps.push({ kind: 'failed', id: f.id, name: f.name, message: 'An extrude from a body takes no taper: it starts on the body’s skin, not on the section drawn. Give it a taper of 0, or extrude a distance.' })
+            continue
+          }
+          from = to = f.extent.to
+          until = { kind: 'fromBody', body: f.extent.body, reverse: Boolean(f.extent.reverse) }
+          break
         case 'toNext':
         case 'toLast':
           from = to = f.extent.from

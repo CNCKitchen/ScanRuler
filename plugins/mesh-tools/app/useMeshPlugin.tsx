@@ -116,7 +116,7 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
   useEffect(() => tools.watch(), [tools])
   const { reduceField, reduceRgb, copyField, copyRgb } = tools
   const {
-    runReduce, applyReduction, discardReduction, removeIslands, deleteMarked, flipScan, cutScan, mirrorScan, stretchScan, patternScan, fillScanHoles, smoothScan, densifyScan, offsetScan, shellScan, booleanScan, trimScan,
+    runReduce, applyReduction, discardReduction, removeIslands, deleteMarked, flipScan, cutScan, mirrorScan, stretchScan, patternScan, fillScanHoles, smoothScan, densifyScan, offsetScan, shellScan, smartScaleScan, booleanScan, trimScan,
     wrap, cancelWrap, applyWrap, discardWrap, adoptEditedCopy, discardEditedCopy,
   } = useMeshWorkspace(tools)
   // The units on screen: the maps' figures and the status lines of the
@@ -428,6 +428,7 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
         onDensify={() => void densifyScan({ units })}
         onOffset={() => void offsetScan(undefined, { units })}
         onShell={(mode) => void shellScan(mode, { units })}
+        onScale={() => void smartScaleScan({ units })}
         onWrap={() => void wrap(units)}
         onCancelWrap={cancelWrap}
         onApplyWrap={() => void applyWrap({ units })}

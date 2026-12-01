@@ -36,7 +36,7 @@ import { compareInDeviation, type ReverseSession } from './reSession'
 import { nearestOnBodies } from '../core/notes'
 import { compareFeature } from './reCompareFeature'
 import { volumeInView } from './reVolumeCompare'
-import { loopsOf, planOpenSaid, planVerdict, usePlan } from './rePlan'
+import { loopsOf, ownTRegions, planOpenSaid, planVerdict, type RegionGot, usePlan } from './rePlan'
 
 export const describe: Command<{ body?: Ref; edges?: boolean; before?: Ref; where?: Where; exclude?: Where; limit?: number; fingerprints?: boolean; sort?: 'largest' | 'smallest' }> = {
   name: 'describe',
@@ -350,6 +350,36 @@ export async function compareBodies(s: ReverseSession, { bodies, range, spots = 
 
 export type BodiesCompared = Awaited<ReturnType<typeof compareBodies>>
 
+/** How many patches a region read at its own T names. */
+const REGION_PATCHES = 6
+
+/** The plan's regions with a T of their own (rePlan ownTRegions), each read
+ *  at it within its box — one comparison a region, of the scan in the box
+ *  alone — those meeting within only, where one is given. */
+export async function regionsCompared(s: ReverseSession, bodies: readonly number[], within?: { min: Vec3; max: Vec3 }): Promise<{ name: string; tolerance: number; share: number | undefined; box: { min: Vec3; max: Vec3 }; compared: BodiesCompared }[]> {
+  const out = []
+  for (const r of ownTRegions()) {
+    if (within && [0, 1, 2].some((k) => r.box.max[k] < within.min[k] || r.box.min[k] > within.max[k])) continue
+    const compared = await compareBodies(s, { bodies: [...bodies], range: r.tolerance, tolerance: r.tolerance, spots: 0, faces: 0, patches: REGION_PATCHES, features: 0, within: r.box })
+    out.push({ name: r.name, tolerance: r.tolerance, share: r.share, box: r.box, compared })
+  }
+  return out
+}
+
+/** A region read at its own T as the verdict takes it: the share of the scan
+ *  read or far in its box within that T, and its feature patches over it. */
+export function regionGot(r: { name: string; tolerance: number; compared: BodiesCompared }): RegionGot {
+  const c = r.compared
+  const seen = c.read + (c.far?.count ?? 0)
+  const all = [...c.patches, ...(c.far ? [...c.far.inside.patches, ...c.far.outside.patches] : [])]
+  return {
+    name: r.name,
+    tolerance: r.tolerance,
+    withinT: seen > 0 ? (100 * c.within) / seen : null,
+    featurePatches: all.filter((p) => p.kind === 'feature').map((p) => ({ at: [p.at[0], p.at[1], p.at[2]] as Vec3, depth: Math.abs(p.extreme), madeBy: p.face?.madeBy.name ?? null, outside: p.extreme > 0 })),
+  }
+}
+
 /** A comparison as detail: "score" gives it — the figures to iterate a
  *  model by and where it is off, without what only the last look needs:
  *  the patches without their scan vertex and side (the sign of mean says
@@ -480,21 +510,23 @@ export const compareInDeviationCommand: Command<{ bodies?: Ref[]; ways?: 'both' 
     }
     const onScan = ways === 'scan' ? { onReference: { skipped: 'ways: "scan" — the bodies were not read against the scan; deviation.settings { on: "reference" } reads them now, or compare_in_deviation without ways' } } : await bodiesOnScan(picked.map((b) => b.id))
     const deviation = describeDeviation()
-    return { reference: COMPARE_REFERENCE_NAME, bodies: picked.map((b) => ({ id: b.id, name: b.name, ...(b.surface ? { sheet: true } : {}) })), ...(facingOn ? { facingOn: `the facing limit was off; it is ${DEFAULT_FACING_DEG}° now, for the sheets` } : {}), reading: setReading({}), deviation, referenceSpacing: referenceSpacing(), ...onScan, volume: volumeInView(session(), picked.filter((b) => !b.surface).map((b) => b.id)), ...(await planOn(deviation.stats)) }
+    return { reference: COMPARE_REFERENCE_NAME, bodies: picked.map((b) => ({ id: b.id, name: b.name, ...(b.surface ? { sheet: true } : {}) })), ...(facingOn ? { facingOn: `the facing limit was off; it is ${DEFAULT_FACING_DEG}° now, for the sheets` } : {}), reading: setReading({}), deviation, referenceSpacing: referenceSpacing(), ...onScan, volume: volumeInView(session(), picked.filter((b) => !b.surface).map((b) => b.id)), ...(await planOn(deviation.stats, picked.map((b) => b.id))) }
   },
 }
 
 /** The plan's verdict on a comparison in Deviation (rePlan): the share
  *  within T of the scan measured — or, for a target on the model side, of
  *  the bodies' area — at the tolerance read, with the feature patches the
- *  scan's map holds over T, its next lifted to the top; and the loops the
- *  session's reviews made, or that there were none. */
-async function planOn(stats: ReturnType<typeof describeDeviation>['stats']): Promise<Record<string, unknown>> {
+ *  scan's map holds over T and the regions with a T of their own read at
+ *  it, its next lifted to the top; and the loops the session's reviews
+ *  made, or that there were none. */
+async function planOn(stats: ReturnType<typeof describeDeviation>['stats'], bodies: readonly number[]): Promise<Record<string, unknown>> {
   const side = usePlan.getState().plan?.target.side ?? 'scan'
   const within = side === 'model' ? (referenceFigures()?.withinTolerancePct ?? null) : stats && stats.measured > 0 ? (stats.withinTolerance / stats.measured) * 100 : null
   const tolerance = useDeviation.getState().tolerance
   const featurePatches = within === null ? [] : (await scanFeaturePatches(tolerance)).map((p) => ({ at: p.at, depth: p.depth, outside: p.outside }))
-  const verdict = planVerdict(session(), within === null ? null : { withinT: within, tolerance, featurePatches })
+  const regions = within === null || ownTRegions().length === 0 ? [] : (await regionsCompared(session(), bodies)).map(regionGot)
+  const verdict = planVerdict(session(), within === null ? null : { withinT: within, tolerance, featurePatches, ...(regions.length > 0 ? { regions } : {}) })
   const loops = loopsOf(session()) ?? { reviews: 0, note: 'no reverse.body.review this session — the design loop was not run' }
   if (!verdict) return { loops, ...idleParametersOut() }
   const { next, ...plan } = verdict

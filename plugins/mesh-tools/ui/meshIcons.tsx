@@ -53,6 +53,16 @@ const ICONS = {
       <path className="i-a" d="M3.5 12c0-5.5 3.5-8.5 9-8.5 5 0 8 3 8 7.5 0 5.5-3 9.5-8.5 9.5S3.5 17.5 3.5 12Z" />
     </>
   ),
+  // A channel drawn large in a thin sheet, dashed, and the same channel a
+  // third the size with walls as thick as they were: scaled down, its walls
+  // kept.
+  smartScale: (
+    <>
+      <path className="i-ds" d="M3 3v12h12V3" />
+      <path className="i-g" d="M11 11v10h10V11h-3v7h-4v-7Z" />
+      <path className="i-a" d="m4.5 4.5 4.5 4.5m0 0V6.7m0 2.3H6.7" />
+    </>
+  ),
   // A part's two ends kept as they are, and the band between them made
   // longer: the arrow over it says which way.
   stretch: (

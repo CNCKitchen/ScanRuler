@@ -20,6 +20,7 @@ import { cutOutline, typedPlace } from '../core/stretch'
 import { pickingPiece, STRETCH_GRIP_COLOR, stretchGrips, stretchSetupOf } from './stretchSetup'
 import { PATTERN_GRIP_COLOR, patternAxes, patternCutOf, patternFoundOf, patternGrips, patternSetupOf, patternStepped, unextend } from './patternSetup'
 import { snapCut } from '../core/pattern'
+import type { Vec3 } from '../../../src/core/types'
 import { useStore } from '../../../src/state/store'
 import { useShell } from '../../../src/state/shellStore'
 import { useMark } from '../../../src/state/markStore'
@@ -358,6 +359,31 @@ export function useMeshWorkspace(session: MeshToolsSession) {
       stale = true
     }
   }, [shelling, holeSize, triangleCount, edits, copyVersion, surveyAttempt, clientRef])
+
+  // The size of the mesh Smart scale works on, looked at while it is in hand
+  // and again for each version of the mesh: the sizes it offers are a scale
+  // of it.
+  const scaling = workspace === 'mesh' && tool === 'scale' && fileName !== null && triangleCount > 0
+  useEffect(() => {
+    if (!scaling) return
+    const client = meshToolsOf(clientRef.current!)
+    const scanVersion = client.scanVersion
+    const editedVersion = client.editedVersion
+    let stale = false
+    const current = () => !stale && scanVersion === client.scanVersion && editedVersion === client.editedVersion
+    useMeshTools.getState().setScaleSize(null)
+    void runSurvey(
+      async () => {
+        const { bounds } = await client.describe()
+        return [0, 1, 2].map((k) => bounds.max[k] - bounds.min[k]) as Vec3
+      },
+      current,
+      (size) => useMeshTools.getState().setScaleSize(size),
+    )
+    return () => {
+      stale = true
+    }
+  }, [scaling, triangleCount, edits, copyVersion, appliedAlignment, surveyAttempt, clientRef])
 
   // How many open edges the mesh has, looked at while Wrap is in hand and
   // again for each version of it: a sheet wraps to nothing unless grown.

@@ -16,6 +16,7 @@ import type { OffsetReport, OffsetSettings, ThickenReport, ThickenSide } from '.
 import type { PatternAxis, PatternReport, PatternSettings, PatternSurvey } from './pattern'
 import type { PieceSurvey } from './pieces'
 import type { ReduceReport, ReduceSettings } from './reduce'
+import type { SmartScaleReport, SmartScaleSettings } from './smartScale'
 import type { SmoothReport, SmoothSettings } from './smooth'
 import type { StretchReport, StretchSettings } from './stretch'
 import type { DensifyReport } from './densify'
@@ -43,7 +44,8 @@ export type PieceCount = Omit<PieceSurvey, 'islandMask' | 'islandCentres'>
  *  (core/hollow) or thickens an open one into a solid (core/offset); Stretch
  *  makes a band of it longer or shorter along a direction (core/stretch);
  *  Magic extend puts whole units of a repeating part in, or takes them out
- *  (core/pattern). */
+ *  (core/pattern); Smart scale scales it, its walls kept printable
+ *  (core/smartScale). */
 export type ScanEditRequest =
   | { type: 'delete-marked'; vertices: Uint32Array }
   | { type: 'flip'; vertices?: Uint32Array }
@@ -58,6 +60,7 @@ export type ScanEditRequest =
   | { type: 'thicken'; thickness: number; side: ThickenSide }
   | { type: 'stretch'; settings: StretchSettings }
   | { type: 'pattern'; settings: PatternSettings }
+  | { type: 'smart-scale'; settings: SmartScaleSettings }
 
 /** What an edit did, tool by tool. */
 export type MeshEditReport =
@@ -74,6 +77,7 @@ export type MeshEditReport =
   | { kind: 'thicken'; report: ThickenReport }
   | { kind: 'stretch'; report: StretchReport }
   | { kind: 'pattern'; report: PatternReport }
+  | { kind: 'scale'; report: SmartScaleReport }
 
 /** The mesh as an edit leaves it, in scan coordinates, and every old
  *  vertex's new number — −1 for one that went. The worker's own mesh is left

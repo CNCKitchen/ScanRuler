@@ -1767,7 +1767,11 @@ needs to shout is the thin one.
 ## 2D Measure: flatbed scans
 
 Switch to the **2D Measure** workspace and drop in a flatbed scan of the part —
-a PNG or JPEG, scanned face-down at the highest optical resolution you have.
+a PNG, JPEG or PDF, scanned face-down at the highest optical resolution you have.
+Of a PDF, the scan on its first page is opened — its own pixels, as the scanner
+stored them, not a rendering of the page. A PDF holding only lines and text (a
+drawing) has no scan to open, and nor can a black-and-white one stored as CCITT
+fax or JBIG2: scan those in grey or colour.
 The workspace measures it the way a measuring microscope would: fit points,
 lines, circles, arcs and splines to the part's edges, then measure between them. A
 flatbed scanner is a surprisingly good comparator — the optics are telecentric
@@ -1785,7 +1789,8 @@ Every millimetre this workspace reports is pixels divided by a scale. Three
 states, and the stage says which one you are in:
 
 - **Nothing** — the file declares no resolution: sizes are in raw pixels.
-- **Nominal** — the file's own dpi (PNG `pHYs`, JPEG JFIF) is used, and a loud
+- **Nominal** — the file's own dpi (PNG `pHYs`, JPEG JFIF; for a PDF, the size
+  the scan is drawn at on its page) is used, and a loud
   **UNCALIBRATED** chip stays on the stage: scanner transports are off by real
   fractions of a percent, so the file's claim is a working value, not a
   measurement.

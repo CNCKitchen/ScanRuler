@@ -110,7 +110,8 @@ const plugin: ScanRulerPlugin = {
             'setPatternAlong', 'setPatternAt', 'resetPatternAt', 'setPatternCount',
             'setHoleSize', 'setFillMode', 'setSmoothScope', 'setSmoothSize', 'setSmoothLimit', 'setSmoothEdges', 'setOffsetScope',
             'setOffsetDirection', 'setOffsetDistance', 'setBoolOp', 'toggleBoolSolid', 'setBoolSolids', 'setTrimSolid', 'toggleTrimSolid',
-            'setTrimOffset', 'setTrimDepth', 'setTrimFlip', 'setShellThickness', 'setShellSide', 'setWrapGap', 'setWrapGrow', 'setWrapEdges'],
+            'setTrimOffset', 'setTrimDepth', 'setTrimFlip', 'setShellThickness', 'setShellSide', 'setScaleFactor', 'setScaleMinWall', 'setScaleMinTopBottom',
+            'setScaleGrow', 'setWrapGap', 'setWrapGrow', 'setWrapEdges'],
         },
       ],
       blocked: () => {

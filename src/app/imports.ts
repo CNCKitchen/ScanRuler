@@ -12,6 +12,7 @@ import type { Rigid } from '../core/deviation/rigid'
 import type { SceneManager } from '../viewer/SceneManager'
 import { grayscaleOf } from '../core/flat/edgeClient'
 import { assertImageDecodable, imagePixelsPerMm } from '../core/flat/image'
+import { isPdf, pdfScan, type PdfScan } from '../core/flat/pdf'
 import { isModelFile, isReferenceFile, isTextureFile, saysOwnUnits } from '../core/formats'
 import type { MeshUnits } from '../core/meshUnits'
 import { useStore } from '../state/store'
@@ -37,6 +38,8 @@ export interface PreparedImage {
   bitmap: ImageBitmap
   gray: ReturnType<typeof grayscaleOf>
   meta: ReturnType<typeof imagePixelsPerMm>
+  /** How many pages the file has: a PDF's first is the one opened. */
+  pages: number
 }
 
 /** Busy/error reporting belongs to the whole import, not its individual
@@ -108,15 +111,39 @@ export async function prepareNominal(client: MeshWorkerClient, scene: SceneManag
   }
 }
 
+/** A flatbed scan: a PNG or JPEG, whose header says its dpi, or a PDF, whose
+ *  page says how large the scan on it is drawn (see core/flat/pdf). Either
+ *  way it is decoded upside down, the document frame being y-up (see
+ *  FlatScene.setImage). */
 export async function prepareImage(file: File): Promise<PreparedImage> {
   const bytes = new Uint8Array(await file.arrayBuffer())
-  assertImageDecodable(file.name, bytes)
-  const meta = imagePixelsPerMm(bytes)
-  const bitmap = await createImageBitmap(file, { imageOrientation: 'flipY' })
+  const pdf = isPdf(bytes) ? pdfScan(file.name, bytes) : null
+  if (!pdf) assertImageDecodable(file.name, bytes)
+  else if (pdf.pixels.kind === 'jpeg') assertImageDecodable(file.name, pdf.pixels.bytes)
+  const meta = pdf ? pdf.pxPerMm : imagePixelsPerMm(bytes)
+  const bitmap = pdf ? await pdfBitmap(pdf) : await createImageBitmap(file, { imageOrientation: 'flipY' })
   try {
-    return { source: { name: file.name, bytes }, bitmap, gray: grayscaleOf(bitmap), meta }
+    return { source: { name: file.name, bytes }, bitmap, gray: grayscaleOf(bitmap), meta, pages: pdf?.pages ?? 1 }
   } catch (e) {
     bitmap.close()
     throw e
+  }
+}
+
+/** The scan a PDF holds, standing as it does on its page. */
+async function pdfBitmap(pdf: PdfScan): Promise<ImageBitmap> {
+  const source = pdf.pixels.kind === 'jpeg'
+    ? new Blob([pdf.pixels.bytes as BlobPart], { type: 'image/jpeg' })
+    : new ImageData(pdf.pixels.data as ImageDataArray, pdf.width, pdf.height)
+  if (!pdf.turn) return createImageBitmap(source, { imageOrientation: 'flipY' })
+  const stored = await createImageBitmap(source)
+  try {
+    const canvas = new OffscreenCanvas(pdf.turn.width, pdf.turn.height)
+    const ctx = canvas.getContext('2d')!
+    ctx.setTransform(...pdf.turn.matrix)
+    ctx.drawImage(stored, 0, 0)
+    return await createImageBitmap(canvas, { imageOrientation: 'flipY' })
+  } finally {
+    stored.close()
   }
 }

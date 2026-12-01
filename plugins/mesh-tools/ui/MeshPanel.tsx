@@ -3,7 +3,7 @@
 // none, the parts in the viewport — and the edited copy. The tools are of the two kinds the workspace has — the edits,
 // which change a copy of the scan until it is taken into use for every
 // workspace (Remove islands, Delete marked, Flip normals, Cut, Mirror, Stretch, Magic extend, Fill holes,
-// Smooth, Shrink / expand, Boolean, Shell, and Wrap once applied), and those that leave the instrument as
+// Smooth, Shrink / expand, Boolean, Shell, Smart scale, and Wrap once applied), and those that leave the instrument as
 // geometry for somebody else's: Reduce mesh, the scan reduced to a light mesh
 // to model over in CAD, held within a tolerance and measured to prove it, and
 // Trim to scan, a body cut to fit the scan's break, to print and glue in. Each tool is laid out like the
@@ -41,6 +41,7 @@ import { SmoothTool } from './tools/SmoothTool'
 import { DensifyTool } from './tools/DensifyTool'
 import { OffsetTool } from './tools/OffsetTool'
 import { ShellTool } from './tools/ShellTool'
+import { ScaleTool } from './tools/ScaleTool'
 import { WrapTool } from './tools/WrapTool'
 import type { MeshFormat } from '../../../src/core/exportMesh'
 
@@ -136,6 +137,12 @@ const TOOLS: { id: MeshTool; icon: ReactNode; label: string; title: string }[] =
     title: 'Hollow a closed part, leaving a wall of a thickness you set round a sealed cavity — or thicken an open surface into a solid',
   },
   {
+    id: 'scale',
+    icon: <MeshIcon name="smartScale" />,
+    label: 'Smart scale',
+    title: 'Scale the part — a 1:10 model to 1:40 — and thicken every wall the scale takes under a limit you set back to it, so it still prints',
+  },
+  {
     id: 'wrap',
     icon: <MeshIcon name="wrapSkin" />,
     label: 'Wrap',
@@ -162,6 +169,7 @@ export function MeshPanel({
   onDensify,
   onOffset,
   onShell,
+  onScale,
   onWrap,
   onCancelWrap,
   onApplyWrap,
@@ -193,6 +201,8 @@ export function MeshPanel({
   onDensify: () => void
   onOffset: () => void
   onShell: (mode: 'hollow' | 'thicken') => void
+  /** Scale the part, its walls kept to their limits. */
+  onScale: () => void
   /** Wrap the mesh, stop the wrap running, make it the edited copy, or put
    *  it away. */
   onWrap: () => void
@@ -234,7 +244,7 @@ export function MeshPanel({
             </p>
             <p>
               <b>Remove islands</b>, <b>Delete marked</b>, <b>Flip normals</b>, <b>Cut</b>, <b>Mirror</b>, <b>Stretch</b>, <b>Magic extend</b>, <b>Fill holes</b>,{' '}
-              <b>Smooth</b>, <b>Densify</b>, <b>Shrink/expand</b>, <b>Boolean</b> and <b>Shell/hollow</b> edit a copy of the scan, shown
+              <b>Smooth</b>, <b>Densify</b>, <b>Shrink/expand</b>, <b>Boolean</b>, <b>Shell/hollow</b> and <b>Smart scale</b> edit a copy of the scan, shown
               here in its place; every other workspace
               goes on measuring the scan as it was until <b>Use for analysis</b> takes the copy into
               use. <b>Reduce mesh</b> makes a light mesh beside it — of the copy, when there is one —
@@ -319,6 +329,8 @@ export function MeshPanel({
         <OffsetTool ready={Boolean(scanName)} busy={busy} onOffset={onOffset} onClear={onClearMarking} />
       ) : tool === 'shell' ? (
         <ShellTool ready={Boolean(scanName)} busy={busy} onShell={onShell} />
+      ) : tool === 'scale' ? (
+        <ScaleTool ready={Boolean(scanName)} busy={busy} onScale={onScale} />
       ) : tool === 'wrap' ? (
         <WrapTool ready={Boolean(scanName)} busy={busy} onWrap={onWrap} onCancel={onCancelWrap} onApply={onApplyWrap} onDiscard={onDiscardWrap} />
       ) : (

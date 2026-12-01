@@ -4,7 +4,8 @@
 // part ranked by how much material is wrong there (core/reviewPlaces.ts),
 // the deviation map on the scan pictured from the views that best see them
 // with each place's number pinned on it, how this review stands to the
-// last and to the first, the plan's target, and the place to work on next
+// last and to the first, the plan's regions with a T of their own scored
+// each at it in its box, the plan's target, and the place to work on next
 // with a first step. A run iterates on what it answers — the map is looked
 // at every loop, not only handed over at the end.
 
@@ -22,10 +23,10 @@ import type { SceneManager } from '../../../src/viewer/SceneManager'
 import { chooseViews, mergePlaces, type FaceName, type PatchSpot, type Place, type ReviewMark, trendOf, type VolumeSpot } from '../core/reviewPlaces'
 import { useRePrefs } from '../state/rePrefs'
 import { ReviewPins } from '../viewer/reviewPins'
-import { compareBodies, type BodiesCompared } from './reBodyCommands'
+import { compareBodies, type BodiesCompared, regionGot, regionsCompared } from './reBodyCommands'
 import { bodyNamed, re, ready, type Ref } from './reCommandCore'
 import { mapMark, mapRead } from './reMapRead'
-import { keepReview, planRegionAt, planVerdict, setAsideInferred, usePlan } from './rePlan'
+import { keepReview, ownToleranceAt, ownTRegions, planRegionAt, planVerdict, setAsideInferred, usePlan } from './rePlan'
 import { idleParametersOut } from './reReadout'
 import { bodyRef } from './reSchemas'
 import type { ReverseSession } from './reSession'
@@ -61,6 +62,11 @@ const faceName = (body: { name: string } | null | undefined, face: FaceRef): Fac
  *  takes them. */
 function spotsOf(volume: VolumeMeasured, compared: BodiesCompared): { regions: VolumeSpot[]; patches: PatchSpot[] } {
   const regions: VolumeSpot[] = volume.regions.flatMap((r) => (r.kind === 'unsure' ? [] : [{ kind: r.kind, volume: r.volume, maxDepth: r.maxDepth, centroid: r.centroid, box: r.box, face: faceName(r.body, r.face) }]))
+  return { regions, patches: patchSpots(compared) }
+}
+
+/** A comparison's patches, near and far, as the merge takes them. */
+function patchSpots(compared: BodiesCompared): PatchSpot[] {
   type Read = (typeof compared.patches)[number]
   const spot = (p: Omit<Read, 'body' | 'face'> & { body: { name: string } | null; face: FaceRef }, far: boolean): PatchSpot => ({
     side: p.extreme > 0 ? 'outside' : 'inside',
@@ -76,13 +82,14 @@ function spotsOf(volume: VolumeMeasured, compared: BodiesCompared): { regions: V
     box: p.box as PatchSpot['box'],
     face: faceName(p.body, p.face),
   })
-  const patches = [...compared.patches.map((p) => spot(p, false)), ...(compared.far ? [...compared.far.inside.patches, ...compared.far.outside.patches].map((p) => spot(p, true)) : [])]
-  return { regions, patches }
+  return [...compared.patches.map((p) => spot(p, false)), ...(compared.far ? [...compared.far.inside.patches, ...compared.far.outside.patches].map((p) => spot(p, true)) : [])]
 }
 
-/** A place as the answer names it. */
+/** A place as the answer names it — with the T it is judged at, where it
+ *  lies in the box of a region with a T of its own. */
 function placeOut(s: ReverseSession, p: Place, several: boolean) {
   const region = planRegionAt(s, [p.centroid[0], p.centroid[1], p.centroid[2]])
+  const own = ownToleranceAt(s, p.centroid)
   return {
     n: p.n,
     kind: p.kind,
@@ -95,6 +102,7 @@ function placeOut(s: ReverseSession, p: Place, several: boolean) {
     face: p.face ? { ...(several ? { body: p.face.body } : {}), index: p.face.index, madeBy: p.face.madeBy } : null,
     by: p.by,
     ...(region ? { region } : {}),
+    ...(own !== undefined ? { tolerance: own } : {}),
   }
 }
 
@@ -102,7 +110,7 @@ function placeOut(s: ReverseSession, p: Place, several: boolean) {
  *  square to the longest side of its box — across its length — unless that
  *  runs along the normal of the flat face it lies on, then the next; and
  *  the square to frame, half again the box across the plane. */
-function acrossPlace(s: ReverseSession, p: Place): { origin: Vec3; normal: Vec3; size: number } {
+function acrossPlace(s: ReverseSession, p: Pick<Place, 'box' | 'centroid' | 'face'>): { origin: Vec3; normal: Vec3; size: number } {
   const side = [0, 1, 2].map((k) => p.box.max[k] - p.box.min[k])
   const order = [0, 1, 2].sort((a, b) => side[b] - side[a])
   const body = p.face ? re().bodies.find((b) => b.name === p.face!.body) : undefined
@@ -114,6 +122,9 @@ function acrossPlace(s: ReverseSession, p: Place): { origin: Vec3; normal: Vec3;
   return { origin: r1(p.centroid), normal, size }
 }
 
+const sectionAcross = (cut: { origin: Vec3; normal: Vec3; size: number }, tolerance: number) =>
+  `section.render { plane: { origin: [${cut.origin.join(', ')}], normal: [${cut.normal.join(', ')}] }, frame: { at: [${cut.origin.join(', ')}], size: ${cut.size} }, tolerance: ${tolerance} }`
+
 /** The place to work on next and a first step there, in a sentence. */
 function nextStep(s: ReverseSession, p: Place, tolerance: number): string {
   const at = `(${r1(p.centroid).join(', ')})`
@@ -121,15 +132,24 @@ function nextStep(s: ReverseSession, p: Place, tolerance: number): string {
   // units-ok: the agent's answer — in millimetres always.
   const head = `${p.n}: ${p.kind} ${Math.round(p.mm3).toLocaleString('en-US')} mm³ at ${at}${face}`
   const cut = acrossPlace(s, p)
-  const section = `section.render { plane: { origin: [${cut.origin.join(', ')}], normal: [${cut.normal.join(', ')}] }, frame: { at: [${cut.origin.join(', ')}], size: ${cut.size} }, tolerance: ${tolerance} }`
+  const section = sectionAcross(cut, tolerance)
   if (p.kind === 'off') {
     // units-ok: as above.
     const how = (p.mean ?? 0) > 0 ? `lies ${round2(p.mean ?? 0)} mm inside the scan` : `stands ${round2(-(p.mean ?? 0))} mm proud of it`
     const maker = p.face?.madeBy
-    return `${head} — the face ${how}: ${maker ? `reverse.body.compare { feature: "${maker}" } reads its numbers against the scan — refit the one off, or move the sketch piece behind it` : `read a section across it — ${section}`}`
+    return `${head} — the face ${how}: ${maker ? `reverse.body.compare { feature: "${maker}", range: ${tolerance} } reads its numbers against the scan — refit the one off, or move the sketch piece behind it` : `read a section across it — ${section}`}`
   }
   const what = p.kind === 'missing' ? 'material the part has and the model has not (a boss, a rib, a flange, a swage, a blend too small)' : 'material the model has and the part has not (a hole or a pocket not cut, a wall too thick, a blend too large, a helper body’s face left on)'
   return `${head} — ${what}: read a section across it — ${section} — and model what it shows`
+}
+
+/** A first step in a region short at its own T with no place in it — the
+ *  scan off by a little all over its box, under a feature's depth: a
+ *  section across the box. */
+function regionStep(s: ReverseSession, r: { name: string; tolerance: number; box: { min: Vec3; max: Vec3 } }, withinT: number | null): string {
+  const centroid = r1([0, 1, 2].map((k) => (r.box.min[k] + r.box.max[k]) / 2))
+  const cut = acrossPlace(s, { box: r.box, centroid, face: null })
+  return `${r.name} at ±${r.tolerance}: ${withinT} % within, no place of its own — read a section across its box — ${sectionAcross(cut, r.tolerance)} — and model what it shows`
 }
 
 // ---- the picture ------------------------------------------------------------------
@@ -234,7 +254,7 @@ export const review: Command<ReviewIn> = {
   name: 'review',
   title: 'Review the model against the scan',
   // units-ok: the command's description, for the agent — in millimetres always.
-  description: `The design loop in one call — after every step that changes the part, from the first feature on: the volume compare and the comparison with the scan (detail "score") read at T together and merged into the places most wrong, with the plan's verdict and the place to work on next. Answers tolerance (T, ± mm: tolerance, else the plan's T, else the live map's range); score (withinT, % of the scan read or far within ±T; read, far, rms, p95); volume (excess, missing, cell); byFeature (the ${REVIEW_FEATURES} worst); places (${REVIEW_PLACES} by default, ${MAX_PLACES} at most; placesFound counts them all), each with n, kind (missing, excess, off), mm3, maxDepth, area, at, box, the nearest face and its maker, by (volume, map, both, far) and the plan's region there; inferred (the missing mm³ set aside in regions the plan marks inferred, by region; the totals keep them); trend (loop, vsLast, vsFirst — went better, worse, mixed or same); target (the plan's verdict, with next when not done); next (the place to work on and a first step). And the picture, inline: the map on the scan at ±T from the 2–4 views that best see the places, each place's number pinned (red missing, blue excess, amber off) — look at it every loop; picture: false leaves it out, and headless there is none (pictureWhy). within: a box only. The bodies: the visible solids by default. 15–25 s on a million vertices. Needs a scan. Changes nothing. The scan-to-cad guide's §5 reads each field.`,
+  description: `The design loop in one call — after every step that changes the part, from the first feature on: the volume compare and the comparison with the scan (detail "score") read at T together and merged into the places most wrong, with the plan's verdict and the place to work on next. Answers tolerance (T, ± mm: tolerance, else the plan's T, else the live map's range); score (withinT, % of the scan read or far within ±T; read, far, rms, p95); volume (excess, missing, cell); byFeature (the ${REVIEW_FEATURES} worst); places (${REVIEW_PLACES} by default, ${MAX_PLACES} at most; placesFound counts them all), each with n, kind (missing, excess, off), mm3, maxDepth, area, at, box, the nearest face and its maker, by (volume, map, both, far) and the plan's region there — with its tolerance where that region has a T of its own, its first step read at it; regions (each plan region with a tolerance of its own, read at it in its box — the details the part's T hides: withinT, target (its own share, else the target's), read, far, rms, p95, vsLast, featurePatches over its T, places, and next where it is short of target or has a feature patch; the verdict holds each to target); inferred (the missing mm³ set aside in regions the plan marks inferred, by region; the totals keep them); trend (loop, vsLast, vsFirst — went better, worse, mixed or same); target (the plan's verdict, with next when not done); next (the place to work on and a first step). And the picture, inline: the map on the scan at ±T from the 2–4 views that best see the places, each place's number pinned (red missing, blue excess, amber off) — look at it every loop; picture: false leaves it out, and headless there is none (pictureWhy). within: a box only. The bodies: the visible solids by default. 15–25 s on a million vertices. Needs a scan. Changes nothing. The scan-to-cad guide's §5 reads each field.`,
   input: obj({
     // units-ok: the command's schema, for the agent — in millimetres always.
     tolerance: num('T, ± mm; the plan’s T by default, else the live map’s range.', { exclusiveMinimum: 0 }),
@@ -265,6 +285,11 @@ export const review: Command<ReviewIn> = {
     const volume = await measureVolume(s, picked, { tolerance: T, regions: REVIEW_REGIONS, kinds: ['excess', 'missing'], ...(cell !== undefined ? { cell } : {}), ...(within ? { within } : {}) }, ctx.progress)
     ctx.progress('Comparing with the scan…')
     const compared = await compareBodies(s, { bodies: ids, range: T, tolerance: T, spots: 0, faces: 0, patches: REVIEW_PATCHES, features: REVIEW_FEATURES, ...(within ? { within } : {}) })
+    // The regions the plan gives a T of their own, each read at it in its
+    // box: the details the part's T hides are scored where they are.
+    if (ownTRegions().length > 0) ctx.progress('Reading the regions with a T of their own…')
+    const owned = await regionsCompared(s, ids, within)
+    const regionsGot = owned.map(regionGot)
 
     const { regions, patches } = spotsOf(volume, compared)
     // What the plan says was inferred where the scan saw nothing is told
@@ -281,16 +306,55 @@ export const review: Command<ReviewIn> = {
     // never saw reads as the part getting worse.
     const last = re().features.at(-1)
     const inferredMissing = inferred.reduce((sum, r) => sum + r.mm3, 0)
-    const mark: ReviewMark = { at: Date.now(), features: re().features.length, feature: last?.name ?? null, tolerance: T, withinT, excess: volume.totals.excess.volume, missing: Math.max(0, volume.totals.missing.volume - inferredMissing) }
+    const regionMarks = regionsGot.map((r) => ({ name: r.name, tolerance: r.tolerance, withinT: r.withinT === null ? null : round1(r.withinT) }))
+    const mark: ReviewMark = { at: Date.now(), features: re().features.length, feature: last?.name ?? null, tolerance: T, withinT, excess: volume.totals.excess.volume, missing: Math.max(0, volume.totals.missing.volume - inferredMissing), ...(regionMarks.length > 0 ? { regions: regionMarks } : {}) }
     const marks = keepReview(s, mark)
+    const lastMark = marks.length > 1 ? marks[marks.length - 2] : undefined
 
     // The feature patches over T on the scan, far ones too, held against
     // the plan: a share within T with a blade 0.5 mm off is not met.
     const featurePatches = patches.filter((p) => p.kind === 'feature').map((p) => ({ at: p.at, depth: Math.abs(p.extreme), madeBy: p.face?.madeBy ?? null, outside: p.side === 'outside' }))
-    const verdict = planVerdict(s, withinT === null ? null : { withinT, tolerance: T, featurePatches })
+    const verdict = planVerdict(s, withinT === null ? null : { withinT, tolerance: T, featurePatches, ...(regionsGot.length > 0 ? { regions: regionsGot } : {}) })
     const top = places[0]
     const met = verdict?.met === true && ((verdict.regions as { open?: unknown[] } | undefined)?.open?.length ?? 0) === 0
-    const next = top ? nextStep(s, top, T) : `no place over T${met ? ' — the target is met' : ''}: compare_in_deviation for the model side, then the handover`
+
+    // Each region at its own T: its score, how it went since the last
+    // review read it at that T, and its own places — the patches over its T
+    // merged as the review's are — with a first step on the worst where it
+    // is short of its share (its own, else the target's) or has a feature
+    // patch over its T.
+    const share = usePlan.getState().plan?.target.withinT
+    const regionsOut = owned.map((r, i) => {
+      const got = regionsGot[i]
+      const at = regionMarks[i].withinT
+      const was = lastMark?.regions?.find((x) => x.name === r.name && Math.abs(x.tolerance - r.tolerance) <= 1e-9)?.withinT
+      const own = mergePlaces([], patchSpots(r.compared), r.tolerance)
+      const target = r.share ?? share
+      const short = (at !== null && target !== undefined && at < target) || got.featurePatches.length > 0
+      const c = r.compared
+      return {
+        name: r.name,
+        tolerance: r.tolerance,
+        withinT: at,
+        ...(target !== undefined ? { target } : {}),
+        read: c.read,
+        ...(c.far && c.far.count > 0 ? { far: { inside: c.far.inside.count, outside: c.far.outside.count } } : {}),
+        rms: c.rms === null ? null : round2(c.rms),
+        p95: c.p95 === null ? null : round2(c.p95),
+        ...(at !== null && was !== undefined && was !== null ? { vsLast: round1(at - was) } : {}),
+        featurePatches: got.featurePatches.length,
+        places: own.length,
+        ...(short ? { next: own[0] ? `${r.name} at ±${r.tolerance}, place ${nextStep(s, own[0], r.tolerance)}` : regionStep(s, r, at) } : {}),
+        ...(at === null ? { why: 'no scan in its box — check its at' } : {}),
+      }
+    })
+    const shortRegion = regionsOut.find((r) => r.next !== undefined)
+    // The top place is judged at its region's own T where it lies in one.
+    const next = top
+      ? nextStep(s, top, ownToleranceAt(s, top.centroid) ?? T)
+      : shortRegion
+        ? `no place over T; ${shortRegion.next}`
+        : `no place over T${met ? ' — the target is met' : ''}: compare_in_deviation for the model side, then the handover`
 
     ctx.progress('Picturing the map…')
     const pictured: Pictured = picture ? await pictureOf(places, T) : { picture: null, pictureWhy: 'picture: false' }
@@ -321,6 +385,7 @@ export const review: Command<ReviewIn> = {
       ...(compared.byFeature ? { byFeature: compared.byFeature.map((f) => ({ name: f.name, withinT: f.read ? round1((100 * f.within) / f.read) : null, rms: round2(f.rms) })) } : {}),
       places: places.map((p) => placeOut(s, p, several)),
       placesFound: all.length,
+      ...(regionsOut.length > 0 ? { regions: regionsOut } : {}),
       trend: trendOf(marks),
       target: verdict ?? null,
       ...(verdict ? {} : { targetWhy: 'no plan set — reverse.plan.set gives the archetype, the regions and the target the loop runs to' }),

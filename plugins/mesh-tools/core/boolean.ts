@@ -154,13 +154,16 @@ function describeOpen(c: Closedness, what: string, fix: string): string | null {
  * face. Throws with what is wrong, in words and naming the solid, when one
  * is not closed or the boolean does with one nothing anyone would want: a
  * solid taken away that never reaches the mesh, or lies wholly inside it
- * and would seal a hollow there; one added wholly inside it.
+ * and would seal a hollow there; one added wholly inside it. With `inside`
+ * 'drop', pieces added wholly inside are let be rather than said — Smart
+ * scale's growth, a speck of which may lie in the part already.
  */
 export function booleanMesh(
   wasm: ManifoldToplevel,
   subject: Triangles & { vertexCount: number },
   tools: readonly BooleanTool[],
   op: BooleanOp,
+  inside: 'say' | 'drop' = 'say',
 ): EditedMesh & { report: BooleanReport } {
   if (tools.length === 0) throw new Error('No solid to make one with the mesh.')
   const { vertexCount } = subject
@@ -273,7 +276,7 @@ export function booleanMesh(
     // in the part rather than open a hole in it. Read off how much of its
     // surface is in the result: none of a piece taken away that missed or
     // of one added inside, all of one taken away from inside.
-    if (op !== 'intersect') {
+    if (op === 'subtract' || (op === 'add' && inside === 'say')) {
       const areas = areaByOriginal(out)
       for (const piece of pieces) {
         const share = (areas.get(piece.originalID()) ?? 0) / piece.surfaceArea()

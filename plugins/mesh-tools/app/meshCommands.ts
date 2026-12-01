@@ -28,6 +28,7 @@ import { summarizeCopyDeviation } from '../core/edit'
 import type { BooleanOp } from '../core/boolean'
 import type { FillMode } from '../core/fillHoles'
 import type { ThickenSide } from '../core/offset'
+import type { GrowSide } from '../core/smartScale'
 import type { WrapEdges } from '../core/wrap'
 import { DEFAULT_FACING_DEG } from '../core/select'
 import {
@@ -35,7 +36,10 @@ import {
   FLIP_MARK_COLOR,
   MESH_SETTINGS,
   OFFSET_MARK_COLOR,
+  SCALE_LEAST,
+  SCALE_MOST,
   SMOOTH_MARK_COLOR,
+  factorText,
   shellModeOf,
   useMeshTools,
   type CutKeep,
@@ -859,6 +863,46 @@ const shell: Command<{ thickness?: number; side?: ThickenSide; mode?: 'hollow' |
   },
 }
 
+const smartScale: Command<{ factor?: number; axis?: 'x' | 'y' | 'z'; length?: number; minWall?: number; minTopBottom?: number; grow?: GrowSide }> = {
+  name: 'smart_scale',
+  title: 'Scale, walls kept printable',
+  description:
+    'Scales the part the same in every direction — by factor (0.25 for a 1:10 model printed at 1:40), or so that its size along axis comes out length mm, the other two in proportion — about the middle of the bottom of its box, then thickens every wall the scale took under a limit back to the limit: minWall (mm) across a wall that stands, minTopBottom (mm) across one that lies, between the two across a slope; 0.8 and 0.6 to start. A wall already under its limit before the scale keeps the thickness it had rather than being brought to the limit; one the scale left thick enough is left as it is. Walls are measured across each triangle. grow: hidden (to start) thickens each wall on its more hidden face — the inside of a hollow body — so the outside keeps its look, half each where both faces are as much in view; both always grows half each way. A wall grows into no more than about half the gap in front of it, so walls do not run together. Scaled up (factor ≥ 1) only scales. Walls to thicken need the mesh closed (mesh.fill_holes or mesh.wrap first). Edits the copy. One undo step. Returns the edit — thickened (triangles whose wall grew) and short (those a narrow gap kept under the limit) — and the mesh after it.',
+  input: obj({
+    factor: sizeIn('The scale, a factor: 0.25 makes the part a quarter the size. Or give axis and length.'),
+    axis: enumOf(['x', 'y', 'z'], 'With length, in place of factor: the axis the size is given along.'),
+    length: sizeIn('With axis: the part’s size along it after the scale, mm.'),
+    minWall: num('The thinnest a standing wall ends, mm; 0 thickens none.', { minimum: 0 }),
+    minTopBottom: num('The thinnest a top or a bottom ends, mm; 0 thickens none.', { minimum: 0 }),
+    grow: enumOf(['hidden', 'both'] as GrowSide[], 'Which face of a wall grows — the more hidden one (to start), or both, half each.'),
+  }),
+  history: false,
+  run: async ({ factor, axis, length, minWall, minTopBottom, grow }) => {
+    requireScan()
+    if (factor !== undefined && (axis !== undefined || length !== undefined)) invalid('Give factor, or axis and length — not both.')
+    if ((axis === undefined) !== (length === undefined)) invalid('Give axis and length together — the size along the axis after the scale.')
+    let f = factor
+    if (axis !== undefined && length !== undefined) {
+      const { bounds } = await client().describe()
+      const k = axis === 'x' ? 0 : axis === 'y' ? 1 : 2
+      const now = bounds.max[k] - bounds.min[k]
+      if (!(now > 0)) invalid(`The part has no size along ${axis.toUpperCase()} to scale.`)
+      f = length / now
+    }
+    if (f !== undefined && (f < SCALE_LEAST || f > SCALE_MOST)) invalid(`The scale must be between ${SCALE_LEAST} and ${SCALE_MOST}.`)
+    return editAnswer(
+      await step(`smart scale${f !== undefined ? ` ${factorText(f)}` : ''}`, 'Smart scale', async () => {
+        inHand('scale')
+        if (f !== undefined) m().setScaleFactor(f)
+        if (minWall !== undefined) m().setScaleMinWall(minWall)
+        if (minTopBottom !== undefined) m().setScaleMinTopBottom(minTopBottom)
+        if (grow !== undefined) m().setScaleGrow(grow)
+        return session().smartScaleScan({ inStep: true })
+      }, true),
+    )
+  },
+}
+
 const wrapCommand: Command<{ gap: number; grow?: number; edges?: WrapEdges; tolerance?: number; preview?: boolean }> = {
   name: 'wrap',
   title: 'Wrap the mesh',
@@ -1057,7 +1101,7 @@ const exportPart: Command<{ part: 'edited' | 'reduced' | 'piece'; format?: MeshF
 /** The workspace's commands, in the order a cleanup goes: what is there,
  *  islands and marked surface off, the normals the right way, the cut, a
  *  mirror, a stretch, units of a repeating part, the holes, smoothing, densifying, a shrink
- *  or an expansion, a boolean, the shell, a wrap, and the reduction last. */
+ *  or an expansion, a boolean, the shell, a smart scale, a wrap, and the reduction last. */
 export const meshCommands = [
   parts,
   show,
@@ -1078,6 +1122,7 @@ export const meshCommands = [
   offset,
   boolean,
   shell,
+  smartScale,
   wrapCommand,
   applyWrap,
   reduce,

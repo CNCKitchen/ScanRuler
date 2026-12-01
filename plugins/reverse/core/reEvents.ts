@@ -8,12 +8,14 @@
 // helpers' (reWorker.ts, reHelper.ts).
 
 import type { Builder } from './build'
+import type { TrapEdges } from './trapEdges'
 import { hearCalls } from './kernelOps'
 
 /** The step of a build about to be played — null once the steps given are
- *  played — or the kernel call about to be made, by the name its errors go
- *  by ("Splitting"). */
-export type KernelEvent = { event: 'step'; id: number | null } | { event: 'call'; what: string }
+ *  played — the kernel call about to be made, by the name its errors go
+ *  by ("Splitting"), or the edges the step in play — a round or a chamfer —
+ *  is about to hand the kernel, with the earlier rounds they meet. */
+export type KernelEvent = { event: 'step'; id: number | null } | { event: 'call'; what: string } | { event: 'edges'; edges: TrapEdges }
 
 /** The same as the kernel's worker posts it to the page: with the request
  *  it is working on, and `helper`, the helper kernel it came from
@@ -22,7 +24,7 @@ export type ReWorkerEvent = KernelEvent & { requestId: number; helper?: number }
 
 /** Whether a message from a worker is one of these, not an answer. */
 export const isKernelEvent = (data: unknown): data is KernelEvent =>
-  typeof data === 'object' && data !== null && ((data as { event?: unknown }).event === 'step' || (data as { event?: unknown }).event === 'call')
+  typeof data === 'object' && data !== null && ['step', 'call', 'edges'].includes((data as { event?: unknown }).event as string)
 
 /** How long a kernel call's name is not told again while the calls after it
  *  bear the same, ms: once a second is enough to say the kernel is at it. */
@@ -49,6 +51,7 @@ export function kernelTeller(tell: (e: KernelEvent) => void) {
         last = null
         tell({ event: 'step', id })
       }
+      builder.onEdges = (edges) => tell({ event: 'edges', edges })
       hearCalls(call)
     },
   }

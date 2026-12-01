@@ -313,6 +313,12 @@ export interface FitTold {
    *  radius, where it lies along the fit's axis from the fit's centre (mm)
    *  and its share of that region. */
   second?: { radius: number; band: [number, number]; share: number }
+  /** Set when the surface fitted whole was too scattered and the fit stands
+   *  on the part that slices square to the axis agreed on. */
+  from?: 'slices'
+  /** Those slices: where each lies along the fit's axis from its centre
+   *  (mm), its circle's radius and σ, and whether it was kept. */
+  levels?: { t: number; radius: number; rms: number; kept: boolean }[]
 }
 
 /** Fit result plus the mesh region it was measured on. Picked points carry an

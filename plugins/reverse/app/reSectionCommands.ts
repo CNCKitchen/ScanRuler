@@ -137,6 +137,23 @@ function briefPiece(p: Json): Json {
   return { id: p.id, kind: p.kind, ...(p.kind === 'arc' ? { radius: p.radius } : {}), world: p.world, ...(rms !== undefined ? { rms } : {}) }
 }
 
+/** A chain's pieces summed up for a stack over many levels: how many lines
+ *  and arcs, the lines' lengths and the arcs' radii in chain order, to the
+ *  hundredth. Ten levels of whole pieces came to about 25 k tokens on the
+ *  rocket's dome (round 27); this is what a stack is read for. */
+export function piecesSummary(pieces: readonly Json[]): Json {
+  const r2 = (x: unknown) => Math.round((x as number) * 100) / 100
+  const lines = pieces.filter((p) => p.kind === 'line')
+  const arcs = pieces.filter((p) => p.kind === 'arc')
+  const failed = pieces.find((p) => p.error !== undefined)
+  if (failed) return { error: failed.error }
+  return {
+    count: pieces.length,
+    lines: { count: lines.length, lengths: lines.map((p) => r2(p.length)) },
+    arcs: { count: arcs.length, radii: arcs.map((p) => r2(p.radius)) },
+  }
+}
+
 /** How many chains section.fit fits when none are named and maxChains is
  *  not given — the longest. */
 const FIT_MAX_CHAINS = 12
@@ -398,7 +415,7 @@ interface StackChain {
   size: Vec2
   circle?: { center: Vec2; radius: number; rms: number }
   fromAxis?: { mm: number; towardDeg: number }
-  pieces?: Json[]
+  pieces?: Json[] | Json
 }
 
 /** How far a chain's centre — its circle's, else its centroid — lies from
@@ -582,11 +599,11 @@ const stackAxisIn = oneOf(
   'An axis each chain’s centre is measured from, at every offset: fromAxis.',
 )
 
-export const sectionStack: Command<{ plane: Json | string; offsets: number[]; within?: { min?: Vec3; max?: Vec3; world?: { min: Vec3; max: Vec3 }; clip?: boolean }; detail?: number; tolerance?: number; pieces?: boolean; axis?: Json } & SideIn & ChainFilter> = {
+export const sectionStack: Command<{ plane: Json | string; offsets: number[]; within?: { min?: Vec3; max?: Vec3; world?: { min: Vec3; max: Vec3 }; clip?: boolean }; detail?: number; tolerance?: number; pieces?: boolean | 'summary'; axis?: Json } & SideIn & ChainFilter> = {
   name: 'stack',
   title: 'Slice the scan at several heights',
   description:
-    'The scan cut at several offsets of one plane in one call, each cut summed up and the cuts set side by side — how a pocket, a boss, a slot or a round is read: the same outline at every height, shifting (a tilted axis), growing (a draft) or rounding off. plane is a coordinate plane, a section’s, a measured plane or a flat face of a body (as a sketch takes it); offsets are the coordinate on a coordinate plane, else mm along its normal. Per offset: each chain’s closed, centre ([u, v] and world), area, box and size, circle (centre, radius, rms) and, with pieces: true, its lines and arcs as reverse.section.fit gives them; tracks follows each chain across the offsets by its centre and gives the trend — tiltDeg with the axis’s direction, draftDeg per side, taperDeg and, from four offsets, round (its rms against linearRms). within (with clip), skin, facing, closeGaps, minLength, maxLength, closedOnly and maxChains choose the chains (bridged and leftOut per offset); axis gives each chain and each track level fromAxis { mm, towardDeg }. [u, v] are the plane’s sheet, as section.get and a sketch on the plane use them. No section is kept and nothing changes.',
+    'The scan cut at several offsets of one plane in one call, each cut summed up and the cuts set side by side — how a pocket, a boss, a slot or a round is read: the same outline at every height, shifting (a tilted axis), growing (a draft) or rounding off. plane is a coordinate plane, a section’s, a measured plane or a flat face of a body (as a sketch takes it); offsets are the coordinate on a coordinate plane, else mm along its normal. Per offset: each chain’s closed, centre ([u, v] and world), area, box and size, circle (centre, radius, rms) and, with pieces: true, its lines and arcs as reverse.section.fit gives them (pieces: "summary": their count, lengths and radii alone); tracks follows each chain across the offsets by its centre and gives the trend — tiltDeg with the axis’s direction, draftDeg per side, taperDeg and, from four offsets, round (its rms against linearRms). within (with clip), skin, facing, closeGaps, minLength, maxLength, closedOnly and maxChains choose the chains (bridged and leftOut per offset); axis gives each chain and each track level fromAxis { mm, towardDeg }. [u, v] are the plane’s sheet, as section.get and a sketch on the plane use them. No section is kept and nothing changes.',
   input: obj(
     {
       plane: planeField('The plane as a sketch takes it ({ kind: "world" | "section" | "plane" | "bodyFace", … }); on a coordinate plane the offsets are the coordinate, else mm along its normal.'),
@@ -597,7 +614,7 @@ export const sectionStack: Command<{ plane: Json | string; offsets: number[]; wi
       ...filterIn,
       detail: num('0 to 1 for the pieces; 0.5 by default.', { minimum: 0, maximum: 1 }),
       tolerance: num('mm for the pieces, in place of the one read off each chain.', { exclusiveMinimum: 0 }),
-      pieces: bool('Fit each chain’s lines and arcs too (off by default: the summaries alone).'),
+      pieces: oneOf([bool(''), enumOf(['summary'])], 'Fit each chain’s lines and arcs too: true gives every piece as reverse.section.fit does; "summary" only how many lines and arcs, the lines’ lengths and the arcs’ radii, in chain order — a tenth of the size over many levels. Off by default: the chains’ summaries alone.'),
       axis: stackAxisIn,
     },
     ['plane', 'offsets'],
@@ -645,9 +662,10 @@ export const sectionStack: Command<{ plane: Json | string; offsets: number[]; wi
         if (line) summary.fromAxis = offAxis(summary, frame, line)
         if (pieces) {
           try {
-            summary.pieces = piecesOut(segmentChain(chain, { ...(detail !== undefined ? { detail } : {}), ...(tolerance !== undefined ? { tolerance } : {}) }), frame).pieces
+            const fitted = piecesOut(segmentChain(chain, { ...(detail !== undefined ? { detail } : {}), ...(tolerance !== undefined ? { tolerance } : {}) }), frame).pieces
+            summary.pieces = pieces === 'summary' ? piecesSummary(fitted) : fitted
           } catch (e) {
-            summary.pieces = [{ error: errorMessage(e) }]
+            summary.pieces = pieces === 'summary' ? { error: errorMessage(e) } : [{ error: errorMessage(e) }]
           }
         }
         chains.push(summary)

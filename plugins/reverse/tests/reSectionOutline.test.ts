@@ -135,6 +135,19 @@ describe('a section’s outline across the scan’s holes', () => {
     const long = await run<{ levels: Level[] }>('reverse.section.stack', { plane: z, offsets: [0], minLength: 500 })
     expect(long.levels[0].leftOut).toEqual({ minLength: 1 })
 
+    // Round 27: pieces summed up — the counts, lengths and radii the whole
+    // pieces give, and nothing else.
+    type Piece = { kind: string; length?: number; radius?: number }
+    type Summary = { count: number; lines: { count: number; lengths: number[] }; arcs: { count: number; radii: number[] } }
+    const whole = await run<{ levels: { chains: { pieces: Piece[] }[] }[] }>('reverse.section.stack', { plane: z, offsets: [0], pieces: true })
+    const summed = await run<{ levels: { chains: { pieces: Summary }[] }[] }>('reverse.section.stack', { plane: z, offsets: [0], pieces: 'summary' })
+    const all = whole.levels[0].chains[0].pieces
+    const sum = summed.levels[0].chains[0].pieces
+    expect(sum.count).toBe(all.length)
+    expect(sum.lines.lengths).toEqual(all.filter((p) => p.kind === 'line').map((p) => Math.round(p.length! * 100) / 100))
+    expect(sum.arcs.radii).toEqual(all.filter((p) => p.kind === 'arc').map((p) => Math.round(p.radius! * 100) / 100))
+    expect(JSON.stringify(summed).length).toBeLessThan(JSON.stringify(whole).length / 3)
+
     type Fit = { chains: { index: number; closed: boolean; pieces: { kind: string }[] }[]; bridged?: { gaps: number }; leftOut?: Record<string, number> }
     const fit = await run<Fit>('reverse.section.fit', { section: 'Mid', closeGaps: 2.5, candidates: false })
     expect(fit.bridged?.gaps).toBe(1)

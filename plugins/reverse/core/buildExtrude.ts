@@ -258,6 +258,53 @@ export function extrudeUpTo(kernel: ReKernel, faces: readonly Shape[], origin: V
   return fuseAll(kernel, kept)
 }
 
+/**
+ * How far a profile (`face`) has to run from `end`, `toward` the way a solid
+ * (`limit`, named `what`) lies along `dir`, for all of it to lie in the
+ * solid — out of it, `cutting`: where an extrude from a body starts, found
+ * on the body's skin as it stands. On a curved skin each line of the profile
+ * meets it at its own depth; the deepest is taken, and a hair more, so the
+ * solid welds to the skin everywhere and leaves no gap a join would read as
+ * a body of its own. Null where the profile already lies in the solid (out
+ * of it, cutting) at `end`. Refused where it never meets the solid that way,
+ * and where the solid does not cover all of it.
+ */
+export function buriedReach(kernel: ReKernel, face: Shape, origin: Vec3, dir: Vec3, end: number, limit: Shape, toward: 1 | -1, cutting: boolean, what: string): number | null {
+  const k = kernel
+  const reach = reachAlong(kernel, [limit], origin, dir)
+  if (!Number.isFinite(reach.min)) throw new Error(`${upper(what)} has nothing to reach to.`)
+  if (toward > 0 ? !(reach.max > end + 1e-6) : !(reach.min < end - 1e-6)) throw new Error(`${upper(what)} lies ${toward > 0 ? 'behind' : 'ahead of'} the end — nothing meets it that way.`)
+  const margin = Math.max(1, 0.01 * (reach.max - reach.min))
+  const far = toward > 0 ? Math.max(reach.max, end) + margin : Math.min(reach.min, end) - margin
+  const hair = 1e-3 * Math.abs(far - end) + 1e-4
+  const prism = k.extrude(face, dir, end, far)
+  const pieces: Shape[] = []
+  try {
+    const left = cutting ? k.common(prism, limit) : k.cut(prism, limit)
+    pieces.push(...k.solids(left))
+    k.release(left)
+    if (cutting && pieces.length === 0) throw new Error(`The profile never meets ${what} that way — it passes beside it.`)
+    let deepest: number | null = null
+    for (const p of pieces) {
+      const r = reachAlong(kernel, [p], origin, dir)
+      if (toward > 0 ? r.min - end > hair : end - r.max > hair) continue
+      const runs = toward > 0 ? r.max : r.min
+      if (toward > 0 ? runs >= far - hair : runs <= far + hair) {
+        if (k.distanceBetween(prism, limit) > 1e-6) throw new Error(`The profile never meets ${what} that way — it passes beside it.`)
+        const at = k.centroid(p)
+        throw new Error(`${upper(what)} does not cover the whole profile: about (${at.map((x) => x.toFixed(2)).join(', ')}) the profile runs past its edge and never ${cutting ? 'leaves' : 'meets'} it.`)
+      }
+      // The reach is read off the piece's mesh, whose chords stand inside
+      // a curved skin by up to its deflection: buried by that much more.
+      const past = runs + toward * (4 * meshDeflection(diagonalOf(kernel, p)) + hair)
+      deepest = deepest === null ? past : toward > 0 ? Math.max(deepest, past) : Math.min(deepest, past)
+    }
+    return deepest
+  } finally {
+    k.release(prism, ...pieces)
+  }
+}
+
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** The parts fused into one shape, which is handed back; the parts are

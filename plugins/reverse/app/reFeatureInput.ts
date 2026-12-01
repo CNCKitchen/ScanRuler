@@ -445,6 +445,7 @@ function extentOf(s: ReverseSession, e: Json): ExtrudeExtent {
     return { kind: 'toFace', from: e.from as number, body: body.id, face: face.fingerprint }
   }
   if (e.kind === 'toBody') return { kind: 'toBody', from: e.from as number, body: bodyNamed(e.body as Ref).id, ...(e.reverse ? { reverse: true } : {}) }
+  if (e.kind === 'fromBody') return { kind: 'fromBody', to: e.to as number, body: bodyNamed(e.body as Ref).id, ...(e.reverse ? { reverse: true } : {}) }
   return e as unknown as ExtrudeExtent
 }
 
@@ -852,25 +853,51 @@ function flatU(u: Vec3, normal: Vec3): Vec3 | null {
  *  as given, its u started from the one the sketch had (resolvePlaneFrame
  *  seedU) where the plane leaves the choice — so a profile goes over as
  *  drawn — and `up` or a plane through an axis lay it out as they lay any
- *  sketch. A body's face is one made before the sketch. */
-function planeMovedTo(s: ReverseSession, f: SketchFeature, given: Json | string): { plane: PlaneRef; frame: SectionFrame } {
+ *  sketch. With `fresh` — pieces handed in with the plane, typed on it —
+ *  the plane's own frame, the one reverse.plane.describe and a new sketch
+ *  take: the rocket's drain sketches, moved and handed circles read off
+ *  describe, kept the old u and put every circle elsewhere (round 27).
+ *  `own` is the plane's own frame either way, for the answer to say how
+ *  far the sketch's is turned from it. A body's face is one made before
+ *  the sketch. */
+function planeMovedTo(s: ReverseSession, f: SketchFeature, given: Json | string, fresh: boolean): { plane: PlaneRef; frame: SectionFrame; own: SectionFrame } {
   const plane = planeOf(s, given)
   const up = typeof given === 'object' && given !== null && given.up !== undefined
-  if (plane.kind === 'bodyFace') {
-    const all = allFeatures()
-    const maker = all.findIndex((x) => x.id === bodyMaker(plane.body))
-    if (maker >= all.indexOf(f)) invalid(`plane: ${bodyAt(plane.body).name} is made by ${all[maker].name}, below ${f.name} — a sketch lies on a face made before it; move ${f.name} below ${all[maker].name} first (reverse.feature.move).`)
-    const u = up ? null : flatU(f.frame.basisU, plane.frame.normal)
+  if (plane.kind === 'bodyFace' || plane.kind === 'fitted') {
+    if (plane.kind === 'bodyFace') {
+      const all = allFeatures()
+      const maker = all.findIndex((x) => x.id === bodyMaker(plane.body))
+      if (maker >= all.indexOf(f)) invalid(`plane: ${bodyAt(plane.body).name} is made by ${all[maker].name}, below ${f.name} — a sketch lies on a face made before it; move ${f.name} below ${all[maker].name} first (reverse.feature.move).`)
+    }
+    // The plane's frame turned with the sketch: the plane and the sketch
+    // hold one frame, as feature.list shows both.
+    const u = up || fresh ? null : flatU(f.frame.basisU, plane.frame.normal)
     const frame = u ? { ...plane.frame, basisU: u, basisV: cross(plane.frame.normal, u) } : plane.frame
-    return { plane: { ...plane, frame }, frame }
+    return { plane: { ...plane, frame }, frame, own: plane.frame }
   }
   const store = useStore.getState()
   const ctx = { sections: store.sections, elements: store.elements, modelCenter: store.modelCenter }
   const laid = resolvePlaneFrame(plane, ctx)
   if (!laid) throw new CommandError('not_found', 'That plane is not there any more.')
-  const u = flatU(f.frame.basisU, laid.normal)
-  return { plane, frame: (u && resolvePlaneFrame(plane, ctx, u)) || laid }
+  const u = fresh ? null : flatU(f.frame.basisU, laid.normal)
+  return { plane, frame: (u && resolvePlaneFrame(plane, ctx, u)) || laid, own: laid }
 }
+
+/** Under this the sketch's frame and the plane's own are one, degrees. */
+const TURN_SAID_DEG = 0.05
+
+/** How far one frame's u is turned from another's about the normal, degrees. */
+function turnDeg(a: SectionFrame, b: SectionFrame): number {
+  const c = Math.max(-1, Math.min(1, dot(a.basisU, b.basisU)))
+  return (Math.acos(c) * 180) / Math.PI
+}
+
+type FrameOut = { origin: Vec3; normal: Vec3; basisU: Vec3; basisV: Vec3 }
+
+const r4 = (v: Vec3): Vec3 => v.map((c) => Math.round(c * 1e4) / 1e4 + 0) as Vec3
+
+/** A frame as the answer gives it, as reverse.plane.describe does. */
+const frameOut = (f: SectionFrame): FrameOut => ({ origin: r4(f.origin), normal: r4(f.normal), basisU: r4(f.basisU), basisV: r4(f.basisV) })
 
 /** The sketch in hand put on another plane: its pieces keep their [u, v],
  *  so its regions and a revolve's axis line — named by piece — stay picked.
@@ -878,7 +905,7 @@ function planeMovedTo(s: ReverseSession, f: SketchFeature, given: Json | string)
  *  go; a projected piece is taken again on the new plane by the build; the
  *  old plane's offset expression goes with the old plane. What the answer
  *  says of it. */
-function putOnPlane(to: { plane: PlaneRef; frame: SectionFrame }): { plane: string; note?: string } {
+function putOnPlane(to: { plane: PlaneRef; frame: SectionFrame; own: SectionFrame }): { plane: string; frame: FrameOut; note?: string } {
   const d = re().sketchDraft!
   const before = cloneSketch(d.sketch)
   const sketch = cloneSketch(d.sketch)
@@ -895,12 +922,16 @@ function putOnPlane(to: { plane: PlaneRef; frame: SectionFrame }): { plane: stri
   useReverse.setState({ sketchDraft: settle({ ...d, plane: to.plane, frame: to.frame, sketch, fitted: {}, exprs: Object.keys(exprs).length > 0 ? exprs : undefined }, before) })
   const projected = sketch.entities.filter((e) => e.projected && e.source).length
   const store = useStore.getState()
+  const turned = turnDeg(to.frame, to.own)
   const said = [
+    turned >= TURN_SAID_DEG
+      ? `The sketch keeps its pieces’ [u, v]: its u is turned ${Math.round(turned * 10) / 10}° from the plane’s own (frame here; reverse.plane.describe gives the plane’s own), so a point read off describe lies elsewhere in it. To draw in the plane’s own frame, hand the pieces with the plane (set: { plane, sketch }) or give the plane’s up; or give points as world [x, y, z] (world: true).`
+      : '',
     dropped.length > 0 ? `${dropped.length === 1 ? 'Piece' : 'Pieces'} ${dropped.join(', ')} let ${dropped.length === 1 ? 'its' : 'their'} slice points go — the old plane’s cut of the scan; fit them again on this one (reverse.sketch.edit { remove: { pieces }, add: { fit } }) where the scan should hold them.` : '',
     projected > 0 ? `${projected} projected ${projected === 1 ? 'piece is' : 'pieces are'} taken again on this plane.` : '',
     lostExpr ? `The old plane’s offset expression (${lostExpr}) went with it.` : '',
   ].filter(Boolean)
-  return { plane: describePlaneRef(to.plane, { sections: store.sections, elements: store.elements }), ...(said.length > 0 ? { note: said.join(' ') } : {}) }
+  return { plane: describePlaneRef(to.plane, { sections: store.sections, elements: store.elements }), frame: frameOut(to.frame), ...(said.length > 0 ? { note: said.join(' ') } : {}) }
 }
 
 /** An extrude's or a revolve's regions given again as "largest" on an
@@ -936,7 +967,7 @@ function editFields(s: ReverseSession, f: Feature, fields: Json): { solve?: unkn
       // sketch has nothing for it to go over.
       if (given?.fit !== undefined) invalid('sketch.fit is not taken by an update — refit a sketch with reverse.sketch.edit { sketch, remove: { pieces: the fitted ones }, add: { fit } }; reverse.feature.list gives its pieces.')
       // On another plane, its pieces where they lie on the sheet.
-      const onPlane = fields.plane !== undefined ? planeMovedTo(s, f, fields.plane as Json | string) : undefined
+      const onPlane = fields.plane !== undefined ? planeMovedTo(s, f, fields.plane as Json | string, given !== undefined) : undefined
       const plane = onPlane?.plane ?? f.plane
       if (fields.angleDeg !== undefined && plane.kind !== 'radial') invalid(ANGLE_ON_FLAT)
       r.editSketch(f.id)

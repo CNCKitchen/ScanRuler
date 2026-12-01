@@ -180,3 +180,97 @@ export function steppedBore(o: { r1: number; l1: number; r2: number; l2: number;
   gridSoup(tris, wall(edge, 0, 0, z3, false), true, true)
   return Float32Array.from(tris)
 }
+
+/** A boss standing on a dome, as a fitting is welded onto a tank's end: a
+ *  sphere of radius `domeR` round (0, 0, −domeR), and on it, where its
+ *  normal leans `footDeg` off z toward +x, a boss `height` tall along an
+ *  axis tilted `tiltDeg` off z (toward +x and a little +y), capped flat. Its
+ *  section is a circle of radius `r`, or with `flats` a polygon of that many
+ *  sides `r` from the axis to each flat's middle, its corners rounded to
+ *  `cornerR`. A `flare` widens the boss toward its foot, by `rise` at the
+ *  dome and nothing `over` up it — a weld's toe. Noise on every vertex, `noise` along each coordinate, the
+ *  same for a position wherever it repeats so the seams weld. Returns the
+ *  soup with the boss's axis and the point where it meets the dome. */
+export function domeBoss(o: { r: number; tiltDeg: number; footDeg: number; domeR: number; height: number; noise: number; flats?: number; cornerR?: number; flare?: { rise: number; over: number } }): { soup: Float32Array; axis: P3; foot: P3 } {
+  const rad = Math.PI / 180
+  const S: P3 = [0, 0, -o.domeR]
+  const foot: P3 = [o.domeR * Math.sin(o.footDeg * rad), 0, -o.domeR + o.domeR * Math.cos(o.footDeg * rad)]
+  const tilt = o.tiltDeg * rad
+  const toward = 30 * rad
+  const a: P3 = [Math.sin(tilt) * Math.cos(toward), Math.sin(tilt) * Math.sin(toward), Math.cos(tilt)]
+  const ul = Math.hypot(a[2], a[0])
+  const u: P3 = [a[2] / ul, 0, -a[0] / ul]
+  const v: P3 = [a[1] * u[2] - a[2] * u[1], a[2] * u[0] - a[0] * u[2], a[0] * u[1] - a[1] * u[0]]
+  const PHI = 240
+  const ang = (j: number) => (j / PHI) * 2 * Math.PI
+  /** The section's distance from the axis at an angle: the circle, or the
+   *  rounded polygon found along the ray by bisection. */
+  const section = (th: number): number => {
+    const k = o.flats
+    if (!k) return o.r
+    const rc = o.cornerR ?? 0
+    const inner = o.r - rc
+    const corner = inner / Math.cos(Math.PI / k)
+    // Distance from the inner polygon, outside it: to the nearest of its sides.
+    const off = (x: number, y: number) => {
+      let best = Infinity
+      for (let i = 0; i < k; i++) {
+        const p0 = [corner * Math.cos(((2 * i - 1) * Math.PI) / k), corner * Math.sin(((2 * i - 1) * Math.PI) / k)]
+        const p1 = [corner * Math.cos(((2 * i + 1) * Math.PI) / k), corner * Math.sin(((2 * i + 1) * Math.PI) / k)]
+        const ex = p1[0] - p0[0], ey = p1[1] - p0[1]
+        const s = Math.max(0, Math.min(1, ((x - p0[0]) * ex + (y - p0[1]) * ey) / (ex * ex + ey * ey)))
+        best = Math.min(best, Math.hypot(x - p0[0] - s * ex, y - p0[1] - s * ey))
+      }
+      return best
+    }
+    let lo = inner, hi = corner + rc + 1
+    for (let i = 0; i < 60; i++) {
+      const m = (lo + hi) / 2
+      if (off(m * Math.cos(th), m * Math.sin(th)) < rc) lo = m
+      else hi = m
+    }
+    return (lo + hi) / 2
+  }
+  const at = (rho: number, th: number, t: number): P3 =>
+    [0, 1, 2].map((k) => foot[k] + rho * (Math.cos(th) * u[k] + Math.sin(th) * v[k]) + t * a[k]) as P3
+  /** Along the axis from the foot to the dome, at a distance from the axis. */
+  const onDome = (rho: number, th: number) => {
+    const q = at(rho, th, 0)
+    const w = [q[0] - S[0], q[1] - S[1], q[2] - S[2]]
+    const b = w[0] * a[0] + w[1] * a[1] + w[2] * a[2]
+    const c = w[0] ** 2 + w[1] ** 2 + w[2] ** 2 - o.domeR ** 2
+    return -b + Math.sqrt(b * b - c)
+  }
+  const rows = Math.round(o.height / 0.25)
+  const rise = o.flare?.rise ?? 0
+  const over = o.flare?.over ?? 1
+  const wall: P3[][] = Array.from({ length: rows + 1 }, (_, i) =>
+    Array.from({ length: PHI }, (_, j) => {
+      const foot = section(ang(j)) + rise
+      const t0 = onDome(foot, ang(j))
+      const t = i === rows ? o.height : t0 + ((o.height - t0) * i) / rows
+      const rho = i === 0 ? foot : section(ang(j)) + rise * Math.max(0, 1 - (t - t0) / over) ** 2
+      return at(rho, ang(j), t)
+    }),
+  )
+  const RINGS = 32
+  const cap: P3[][] = Array.from({ length: RINGS + 1 }, (_, k) => Array.from({ length: PHI }, (_, j) => at(section(ang(j)) * (1 - k / RINGS), ang(j), o.height)))
+  const DOME = 50
+  const dome: P3[][] = Array.from({ length: DOME + 1 }, (_, k) =>
+    Array.from({ length: PHI }, (_, j) => {
+      const rho = section(ang(j)) + rise + k * 0.3
+      return at(rho, ang(j), onDome(rho, ang(j)))
+    }),
+  )
+  const tris: number[] = []
+  gridSoup(tris, wall, true, false)
+  gridSoup(tris, cap, true, false)
+  gridSoup(tris, dome, true, true)
+  const soup = Float32Array.from(tris)
+  for (let i = 0; i < soup.length; i += 3) {
+    const h = Math.abs(Math.sin(soup[i] * 12.9898 + soup[i + 1] * 78.233 + soup[i + 2] * 37.719) * 43758.5453)
+    const rand = mulberry32(Math.floor((h - Math.floor(h)) * 2 ** 31))
+    for (let k = 0; k < 3; k++) soup[i + k] += gaussian(rand) * o.noise
+  }
+  return { soup, axis: a, foot }
+}

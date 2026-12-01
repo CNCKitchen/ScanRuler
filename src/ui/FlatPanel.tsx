@@ -151,8 +151,9 @@ export function FlatPanel({
           {sections.length > 0 ? 'Source' : 'Image'}
           <InfoDot title="What is measured">
             <p>
-              A flatbed scan of the part — a <b>PNG</b> or <b>JPEG</b> straight from the scanner.
-              Scan at the highest optical resolution you have; the pixels are the measurement.
+              A flatbed scan of the part — a <b>PNG</b>, <b>JPEG</b> or <b>PDF</b> straight from the
+              scanner (of a PDF, the scan on its first page). Scan at the highest optical resolution
+              you have; the pixels are the measurement.
             </p>
             <p>Drop it anywhere in the window. Nothing is uploaded.</p>
             <p>
