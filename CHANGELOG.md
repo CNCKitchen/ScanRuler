@@ -5,6 +5,12 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## Unreleased
+
+- **Pin several notes for the agent** (2026-12-01, Reverse engineer).
+  Select *keep open* to leave the note box ready for another location after
+  each pin. Its close button offers to save or delete an unfinished note.
+
 ## 0.12.0 — 2026-11-30
 
 - **Magic extend: units of a repeating part put in or taken out**
