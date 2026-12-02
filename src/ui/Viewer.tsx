@@ -5,12 +5,12 @@
 // browser that refuses WebGL gets an explanation and what to try, instead
 // of a bare grey page indistinguishable from a hung app.
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WorldAxis } from '../core/section/frame'
 import { SceneManager, type GripSide, type PickHit } from '../viewer/SceneManager'
 import { FitButton } from './FitButton'
-import { useContextMenu } from './ContextMenu'
 import { ProjectionButton } from './ProjectionButton'
+import { ViewCube } from './ViewCube'
 
 export function Viewer({
   onReady,
@@ -52,21 +52,12 @@ export function Viewer({
   extendRef.current = onExtendDrag
   const readyRef = useRef(onReady)
   readyRef.current = onReady
+  const getScene = useCallback(() => sceneRef.current, [])
 
   // WebGL could not be started — three's renderer constructor threw. Without
   // this catch that exception would take down the whole React tree and leave
   // a bare grey page, which is indistinguishable from a hung app.
   const [webglError, setWebglError] = useState<string | null>(null)
-
-  // Right-click on the corner gizmo: what is drawn of the coordinate frame.
-  const gizmoMenu = useContextMenu('XYZ datum', () => {
-    const scene = sceneRef.current
-    if (!scene) return []
-    return [
-      { label: 'Axes at zero', checked: scene.axesShown(), onSelect: () => scene.setAxesShown(!scene.axesShown()) },
-      { label: 'XYZ planes at zero', checked: scene.planesShown(), onSelect: () => scene.setPlanesShown(!scene.planesShown()) },
-    ]
-  })
 
   useEffect(() => {
     let scene: SceneManager
@@ -92,16 +83,10 @@ export function Viewer({
   }, [])
 
   return (
-    <div
-      className="viewport"
-      ref={containerRef}
-      onContextMenu={(e) => {
-        if (sceneRef.current?.overGizmo(e.clientX, e.clientY)) gizmoMenu.onContextMenu(e)
-      }}
-    >
-      {gizmoMenu.menu}
+    <div className="viewport" ref={containerRef}>
       {webglError === null && <FitButton onFit={() => sceneRef.current?.fitToView()} />}
       {webglError === null && <ProjectionButton />}
+      {webglError === null && <ViewCube scene={getScene} />}
       {webglError !== null && (
         <div className="webgl-missing" role="alert">
           <b>The 3D view could not be started.</b>

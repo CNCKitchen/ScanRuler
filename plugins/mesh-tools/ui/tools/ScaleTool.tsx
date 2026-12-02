@@ -8,7 +8,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useLength } from '../../../../src/app/useUnits'
 import { InfoDot } from '../../../../src/ui/InfoDot'
 import { NumberField, NumberInput, useFieldUnits } from '../../../../src/ui/NumberField'
-import { AXIS_COLORS } from '../../../../src/viewer/axisGizmo'
+import { AXIS_COLORS } from '../../../../src/viewer/viewCube'
 import type { GrowSide } from '../../core/smartScale'
 import { factorText, useMeshTools } from '../../state/meshStore'
 
