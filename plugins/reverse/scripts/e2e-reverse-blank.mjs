@@ -34,11 +34,15 @@ check((await page.$('[data-test=start-pane]')) === null, 'no front door: with no
 check(await page.$eval('[data-test=feature-extrude]', (b) => b.disabled), 'Extrude waits for a sketch, not for a scan')
 
 // ---- the coordinate planes ------------------------------------------------------------
-// The blank stage shows the XY, XZ and YZ planes at the origin, listed at the
-// head of the body list with eyes of their own; a click on one in the
-// viewport offers a sketch on it.
+// The blank stage shows the XY, XZ and YZ planes at the origin, listed under
+// Origin at the head of the body list — folded, opened on rows with eyes of
+// their own; a click on one in the viewport offers a sketch on it.
 const planesDrawn = () => re(() => window.__re.reScene().planes.planes.map((p) => p.axis).join(''))
-check((await page.$$('[data-test=plane-row]')).length === 3, 'the coordinate planes head the body list')
+check((await page.$('[data-test=origin-head]')) !== null, 'the origin heads the body list')
+check((await page.$$('[data-test=plane-row]')).length === 0, 'folded, to start with')
+await click(page, '[data-test=origin-fold]')
+await sleep(150)
+check((await page.$$('[data-test=plane-row]')).length === 3, 'opened, it lists the three coordinate planes')
 check(await planesDrawn() === 'xyz', 'all three are drawn on the blank stage')
 await sleep(300)
 await page.screenshot({ path: shotPath('reverse-blank-planes.png') })
@@ -125,7 +129,7 @@ const datum = await re(() => {
 check(datum.plane === 'yz' && Math.abs(datum.value - 10) < 1e-6, `an end is dimensioned to the YZ plane at 10 mm (${JSON.stringify(datum)})`)
 check(datum.ok && Math.abs(datum.left - 12) < 1e-4, 'typing 12 moves the rectangle 12 mm off the plane')
 const labels = await page.$$eval('.viewport-label', (els) => els.map((e) => e.textContent.trim()))
-check(labels.some((t) => /YZ plane/.test(t)) && labels.some((t) => /ZX plane/.test(t)), 'the coordinate planes are named on the sheet')
+check(labels.some((t) => /YZ plane/.test(t)) && labels.some((t) => /XZ plane/.test(t)), `the coordinate planes are named on the sheet (${labels.filter((t) => /plane/.test(t)).join(', ')})`)
 await page.screenshot({ path: shotPath('reverse-blank-sketch.png') })
 
 // ---- to a body ---------------------------------------------------------------------------

@@ -23,6 +23,45 @@ function signedVolume6(positions: Float32Array, indices: Uint32Array): number {
   return vol6
 }
 
+/** A UV sphere of radius 10 about the origin, wound outward: one vertex at
+ *  each pole, `rings` bands from the north pole down. With `dome` the bands
+ *  stop at the equator and the mesh is open there — a bowl turned over. */
+function sphere(rings: number, segments: number, dome = false): { positions: Float32Array; indices: number[] } {
+  const r = 10
+  const pos: number[] = [0, 0, r]
+  const ring = (i: number) => 1 + (i - 1) * segments
+  const last = dome ? rings : rings - 1
+  for (let i = 1; i <= last; i++) {
+    const lat = Math.PI / 2 - (Math.PI * i) / (2 * (dome ? rings : rings / 2))
+    for (let j = 0; j < segments; j++) {
+      const lon = (2 * Math.PI * j) / segments
+      pos.push(r * Math.cos(lat) * Math.cos(lon), r * Math.cos(lat) * Math.sin(lon), r * Math.sin(lat))
+    }
+  }
+  const idx: number[] = []
+  for (let j = 0; j < segments; j++) idx.push(0, ring(1) + j, ring(1) + ((j + 1) % segments))
+  for (let i = 1; i < last; i++) {
+    for (let j = 0; j < segments; j++) {
+      const k = (j + 1) % segments
+      const a = ring(i) + j, d = ring(i) + k, b = ring(i + 1) + j, c = ring(i + 1) + k
+      idx.push(a, b, c, a, c, d)
+    }
+  }
+  if (!dome) {
+    const south = pos.length / 3
+    pos.push(0, 0, -r)
+    for (let j = 0; j < segments; j++) idx.push(south, ring(last) + ((j + 1) % segments), ring(last) + j)
+  }
+  return { positions: Float32Array.from(pos), indices: idx }
+}
+
+/** The triangles of `indices` each turned over. */
+function reversed(indices: number[]): Uint32Array {
+  const out = Uint32Array.from(indices)
+  for (let t = 0; t < out.length; t += 3) [out[t + 1], out[t + 2]] = [out[t + 2], out[t + 1]]
+  return out
+}
+
 function apexNormalZ(indices: Uint32Array): number {
   const mesh: ParsedMesh = { kind: 'indexed', positions: TETRA_POSITIONS, indices }
   const graph = buildMeshGraph(mesh)
@@ -65,5 +104,29 @@ describe('scan normal orientation', () => {
     }
     const graph = buildMeshGraph(mesh)
     for (let v = 0; v < 4; v++) expect(graph.normals[v * 3 + 2]).toBeLessThan(0)
+  })
+
+  it('keeps the winding of an open scan, whichever way it faces', () => {
+    // The inside of a bowl, scanned: its normals face the bowl's middle, which
+    // about its own centroid encloses a volume inside-out — and the guess
+    // that went by that once turned a correctly wound scan over. Open, it is
+    // left as its file winds it, and so is the same dome wound outward.
+    const { positions, indices } = sphere(24, 48, true)
+    const inward = reversed(indices)
+    const graph = buildMeshGraph({ kind: 'indexed', positions, indices: inward.slice() })
+    expect(Array.from(graph.indices)).toEqual(Array.from(inward))
+    expect(graph.normals[2]).toBeLessThan(0)
+    const outward = buildMeshGraph({ kind: 'indexed', positions, indices: Uint32Array.from(indices) })
+    expect(Array.from(outward.indices)).toEqual(indices)
+    expect(outward.normals[2]).toBeGreaterThan(0)
+  })
+
+  it('turns a closed mesh wound inside-out though a pinhole is missing', () => {
+    const { positions, indices } = sphere(32, 64)
+    expect(signedVolume6(positions, Uint32Array.from(indices))).toBeGreaterThan(0)
+    const holed = reversed(indices).filter((_, i) => i < 600 || i >= 603)
+    const graph = buildMeshGraph({ kind: 'indexed', positions, indices: Uint32Array.from(holed) })
+    expect(signedVolume6(graph.positions, graph.indices)).toBeGreaterThan(0)
+    expect(graph.normals[2]).toBeGreaterThan(0)
   })
 })

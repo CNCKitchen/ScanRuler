@@ -13,6 +13,7 @@ import { canCutAlong, isWorldAxis, tiltOf, worldPlaneName, type SectionRef } fro
 import type { Vec3 } from '../../core/types'
 import { useComb } from '../../state/combStore'
 import { useDeviation } from '../../state/deviationStore'
+import { anyPlaneShown, type PlanesShown, useOrigin } from '../../state/originStore'
 import { usePrefs } from '../../state/prefsStore'
 import { sectionViewFrames, useSectionView } from '../../state/sectionViewStore'
 import { useShell, type Workspace } from '../../state/shellStore'
@@ -71,8 +72,9 @@ export function baseToggles(scene: SceneManager): ViewToggle[] {
     { key: 'sections', description: 'the sections cut through the scan', shown: () => scene.sectionsShown(), show: (on) => scene.setSectionsShown(on) },
     { key: 'elements', description: 'the measured elements and dimensions drawn on the part', shown: () => scene.elementsShown(), show: (on) => scene.setElementsShown(on) },
     { key: 'labels', description: 'the name tags and readouts over the part', shown: () => scene.labelsShown(), show: (on) => scene.setLabelsVisible(on) },
-    { key: 'axes', description: 'the X Y Z axis arrows out of the zero point', shown: () => scene.axesShown(), show: (on) => scene.setAxesShown(on) },
-    { key: 'planes', description: 'the coordinate planes X = 0, Y = 0 and Z = 0', shown: () => scene.planesShown(), show: (on) => scene.setPlanesShown(on) },
+    // The coordinate frame as the Origin rows and the gizmo's menu switch it.
+    { key: 'axes', description: 'the X Y Z axis arrows out of the zero point', shown: () => useOrigin.getState().axes, show: (on) => useOrigin.getState().setAxes(on) },
+    { key: 'planes', description: 'the coordinate planes X = 0, Y = 0 and Z = 0', shown: () => anyPlaneShown(useOrigin.getState().planes), show: (on) => useOrigin.getState().setPlanes(on), save: () => useOrigin.getState().planes, restore: (saved) => useOrigin.getState().setPlanes(saved as PlanesShown) },
     // One comb for both views, as its switch in either panel is.
     { key: 'comb', description: 'the curvature comb along the sections and the 2D sheet’s edges and curves (flat.curvature reads it in numbers)', shown: () => useComb.getState().on, show: (on) => useComb.getState().setOn(on) },
     // The Deviation workspace's map, under the key Reverse engineer's map

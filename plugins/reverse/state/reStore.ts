@@ -31,7 +31,7 @@ import {
   type SketchPatternSpec,
 } from '../core/sketch'
 import { evaluateParameters, featureReads, nameProblem, renameInParameters, unlinkSlot, usersOf, type ExprMap, type Parameter, type ParameterKind, type ParameterTable } from '../core/parameters'
-import { frameKey, type SectionFrame, type WorldAxis } from '../../../src/core/section/frame'
+import { frameKey, type SectionFrame } from '../../../src/core/section/frame'
 import { type BodyHover, type BodyInfo, type BodyPick, type BodyStyle, type BodyStyles, type ExtrudeDraft, type FeatureDraft, type FeatureDraftKind, type FeatureSnapshot, type ImagePickMode, type KernelStatus, type MapReport, type Playback, type PreviewInfo, type ReSelection, type RevolveDraft, selectionItems, selectionOf, type SketchDraft, type SketchTool, type ViewHint } from './reTypes'
 import { reEditorOpen, withKeyParameter } from './reDrafts'
 import { CLOSE_OTHERS, followParameters, keyParameterPaths, nameBodies, remember, restored, snapshotOf, unlinkSlots } from './reFeatureHelpers'
@@ -41,7 +41,7 @@ import { solidSlice } from './reSolidSlice'
 import { sketchSlice } from './reSketchSlice'
 export { nameBodies, sketchesUsedBy } from './reFeatureHelpers'
 export { chainArcStart, dragHandleAt, type SketchHover, sketchHoverAt, splineClosesAt } from './reSketchDraft'
-export { bodyColor, coordinatePlaneShown, DEFAULT_FILLET_MM, DEFAULT_WALL_MM, editingFeatureId, extrudeDraftReady, featureDraftReady, featureOfDraft, featuresToBuild, filletModeSwitch, gripFieldValue, gripSlotPath, historyEditOf, keyParameterOf, reEditorOpen, revolveAngle, revolveDraftReady, roundFaceLength, snapDraftOf, snapFaceOf, snapPlanOf, trimToleranceFor, withKeyParameter } from './reDrafts'
+export { bodyColor, DEFAULT_FILLET_MM, DEFAULT_WALL_MM, editingFeatureId, extrudeDraftReady, featureDraftReady, featureOfDraft, featuresToBuild, filletModeSwitch, gripFieldValue, gripSlotPath, historyEditOf, keyParameterOf, reEditorOpen, revolveAngle, revolveDraftReady, roundFaceLength, snapDraftOf, snapFaceOf, snapPlanOf, trimToleranceFor, withKeyParameter } from './reDrafts'
 export { BODY_SWATCHES, bodyColorOf, type BodyHover, type BodyInfo, type BodyPick, type BodyStyle, type BodyStyles, type DraftEdge, type DraftFace, type ExtrudeDraft, type FeatureDraft, type FeatureDraftKind, type FilletEstimate, type ImagePickMode, type KernelStatus, type MapReport, type Playback, type PreviewInfo, type ReSelection, type RevolveDraft, selectionItems, type SketchDraft, type SketchTool, type SymmetryFinding, type ViewHint } from './reTypes'
 
 export interface ReState {
@@ -234,11 +234,6 @@ export interface ReState {
   /** The measured elements and sections shown on the part here too. */
   elementsShown: boolean
   setElementsShown: (shown: boolean) => void
-  /** The coordinate planes at the origin as their rows' eyes set them, by
-   *  the axis each stands on; a plane not set is shown — see
-   *  coordinatePlaneShown. Not saved, as the bodies' eyes are not. */
-  planesShown: Partial<Record<WorldAxis, boolean>>
-  setPlaneShown: (axis: WorldAxis, shown: boolean) => void
   /** The scan coloured by its deviation from the committed bodies — the
    *  view bar's Deviation key. The ghost's own map, while an editor is
    *  open, is a preference (rePrefs.liveMap). */
@@ -911,8 +906,6 @@ export const useReverse = create<ReState>()((set, get) => ({
   setOverlapsShown: (overlapsShown) => set({ overlapsShown }),
   elementsShown: true,
   setElementsShown: (elementsShown) => set({ elementsShown }),
-  planesShown: {},
-  setPlaneShown: (axis, shown) => set((s) => ({ planesShown: { ...s.planesShown, [axis]: shown } })),
   elementRefs: [],
   setElementRefs: (elementRefs) => set({ elementRefs }),
   bodyMap: false,
@@ -964,7 +957,6 @@ export const useReverse = create<ReState>()((set, get) => ({
       gripField: null,
       preview: { status: 'idle' },
       mapReport: null,
-      planesShown: {},
       bodiesHidden: false,
       overlapsShown: true,
     })),

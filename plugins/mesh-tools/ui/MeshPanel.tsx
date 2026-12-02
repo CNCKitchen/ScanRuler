@@ -23,6 +23,7 @@ import { Icon } from '../../../src/ui/icons'
 import { MeshIcon } from './meshIcons'
 import { InfoDot } from '../../../src/ui/InfoDot'
 import { ModelSlot } from '../../../src/ui/ModelSlot'
+import { OriginGroup } from '../../../src/ui/OriginGroup'
 import { count } from './meshFormat'
 import { PartsList } from './PartsList'
 import { EditedCopy } from './EditedCopy'
@@ -259,9 +260,12 @@ export function MeshPanel({
           detail={`${count(scanTriangles)} triangles${edits.length > 0 ? ' · edited' : ''}`}
           dotColor="#8b9099"
           busy={busy}
+          emptyLabel="No mesh loaded"
           onOpen={onOpenScan}
         />
-        {!scanName && <p className="hint">Drop it anywhere in the window.</p>}
+        {/* The coordinate frame, off here until switched on: the part being
+            edited is what is looked at. */}
+        {scanName && <OriginGroup />}
       </div>
 
       <div className="group">

@@ -35,7 +35,7 @@ import type { SymmetryPlane } from '../../../src/core/symmetry'
 import { COMPARE_CHORD_MM, COMPARE_REFERENCE_NAME, compareReferenceStl, mergeMeshes as mergeCompared } from '../core/compare'
 import { entityPolyline, type EntityInput, type Sketch } from '../core/sketch'
 import { threadFaceReading } from '../core/thread'
-import { frameKey, transformFrame, WORLD_AXES, type SectionFrame } from '../../../src/core/section/frame'
+import { frameKey, transformFrame, type SectionFrame } from '../../../src/core/section/frame'
 import { normalize } from '../../../src/core/vec'
 import { projectCut } from '../../../src/core/section/slice'
 import type { MeshWorkerClient } from '../../../src/core/workerClient'
@@ -43,10 +43,11 @@ import { colormapById } from '../../../src/core/field/colormap'
 import { usePrefs } from '../../../src/state/prefsStore'
 import { fmtLen, toDisplay, unitWord } from '../../../src/core/units'
 import { useRePrefs } from '../state/rePrefs'
-import { bodyColor, coordinatePlaneShown, featureOfDraft, gripFieldValue, historyEditOf, reEditorOpen, selectionItems, sketchesUsedBy, snapDraftOf, useReverse, type BodyPick } from '../state/reStore'
+import { bodyColor, featureOfDraft, gripFieldValue, historyEditOf, reEditorOpen, selectionItems, sketchesUsedBy, snapDraftOf, useReverse, type BodyPick } from '../state/reStore'
 import type { NetworkData } from '../state/reTypes'
 import { useShell } from '../../../src/state/shellStore'
 import { useStore } from '../../../src/state/store'
+import { shownPlaneAxes, useOrigin } from '../../../src/state/originStore'
 import type { FlatScene } from '../../../src/viewer/FlatScene'
 import type { BodyTopology } from '../viewer/bodyPicks'
 import type { SceneManager } from '../../../src/viewer/SceneManager'
@@ -522,31 +523,26 @@ export function useReverseWorkspace({
   }, [onReverse, sketchImage, sketchFrameKey, sceneRef])
 
   // ---- the coordinate planes ------------------------------------------------------------
-  // The XY, YZ and XZ planes at the origin, as their rows in the body list
-  // set them — up until their eyes say otherwise — at the stage's size,
-  // which follows the bodies with no scan. Not under a sketch: its sheet
-  // draws where they cross it. While the workspace is on they are the
-  // viewport's coordinate planes: its own stand down, and the corner gizmo's
-  // menu and view.set's planes key switch these.
-  const planesShown = useReverse((s) => s.planesShown)
+  // The XY, YZ and XZ planes at the origin, as the app's coordinate frame
+  // has them switched — the Origin rows heading the body list, the corner
+  // gizmo's menu, view.set's planes key — at the stage's size, which follows
+  // the bodies with no scan. Not under a sketch: its sheet draws where they
+  // cross it. While the workspace is on they are the viewport's coordinate
+  // planes: its own stand down.
+  const planesShown = useOrigin((s) => s.planes)
   const modelSize = useStore((s) => s.modelSize)
   const staged = onReverse && (fileName !== null || blankStage)
   useEffect(() => {
     const scene = sceneRef.current
     if (!scene) return
-    reSceneOf(scene).setCoordinatePlanes(staged && !sketchOpen ? WORLD_AXES.filter((a) => coordinatePlaneShown(planesShown, a)) : [])
+    reSceneOf(scene).setCoordinatePlanes(staged && !sketchOpen ? shownPlaneAxes(planesShown) : [])
   }, [staged, sketchOpen, planesShown, fileName, modelSize, sceneRef])
   useEffect(() => {
     const scene = sceneRef.current
     if (!scene || !onReverse) return
     const re = reSceneOf(scene)
-    re.setCoordinatePlanesSwitch({
-      shown: () => WORLD_AXES.some((a) => coordinatePlaneShown(useReverse.getState().planesShown, a)),
-      setShown: (on) => {
-        for (const a of WORLD_AXES) useReverse.getState().setPlaneShown(a, on)
-      },
-    })
-    return () => re.setCoordinatePlanesSwitch(null)
+    re.setDrawsCoordinatePlanes(true)
+    return () => re.setDrawsCoordinatePlanes(false)
   }, [onReverse, sceneRef])
 
   // ---- what a picker points at ------------------------------------------------------

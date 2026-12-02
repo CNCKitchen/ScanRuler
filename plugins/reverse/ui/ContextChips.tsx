@@ -20,6 +20,7 @@ import { selectionInfo } from '../core/selectionInfo'
 import { KeyIcon, type KeyIconName } from './reIcons'
 import { bodyColor, openFeatureEditor, roundFaceLength, selectionItems, useReverse, type ReSelection } from '../state/reStore'
 import { useStore } from '../../../src/state/store'
+import { useOrigin } from '../../../src/state/originStore'
 import { useUnits } from '../../../src/app/useUnits'
 import { ThreadIcon } from './ThreadIcon'
 import { reverseSession } from '../app/reSession'
@@ -104,7 +105,7 @@ function chipsFor(sel: ReSelection): { key: string; label: string; title: string
             else useStore.getState().setStatus(SKETCH_STARTED)
           },
         },
-        { key: 'hide-plane', label: 'Hide', title: `Put the ${name} away — its eye in the body list brings it back`, run: () => re().setPlaneShown(sel.axis, false) },
+        { key: 'hide-plane', label: 'Hide', title: `Put the ${name} away — its eye under Origin in the body list brings it back`, run: () => useOrigin.getState().setPlane(sel.axis, false) },
       ]
     }
     case 'sketchLine':

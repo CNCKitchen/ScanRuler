@@ -18,7 +18,7 @@ import { SurfaceMarking, colorToRgb, type PaintBrush } from './marking'
 import { ExtendGrips, isPluginSide, isSectionSide, type GripSide, type PluginGrip } from './extendGrips'
 import { liftPoint } from '../core/section/lift'
 import { modHeld } from '../ui/platform'
-import { LAYER_ORDER, type CoordinatePlanesSwitch, type SceneLayer, type SceneLayerHost } from './sceneLayers'
+import { LAYER_ORDER, type SceneLayer, type SceneLayerHost } from './sceneLayers'
 import {
   Overlays,
   type OverlayElement,
@@ -269,10 +269,11 @@ export class SceneManager {
   /** The alignment editor is open: the stage stands whole and the camera is
    *  framed around it. */
   private stageAligning = false
-  /** Which parts of the stage the person has switched on by hand, at the
-   *  part's zero, apart from the editor. The planes are up from the start:
-   *  where zero is, is what a part is measured and modelled from. */
-  private stageShown = { planes: true, axes: false }
+  /** Which parts of the stage the person has switched on, at the part's
+   *  zero, apart from the editor — as the origin store has them (see
+   *  setFrameShown): each plane by the axis it zeroes, X first, and the
+   *  arrows. */
+  private stageShown: { planes: [boolean, boolean, boolean]; axes: boolean } = { planes: [true, true, true], axes: false }
   /** A layer has sized the stage with no scan loaded (sizeStage): there is a
    *  part to draw the frame for. A scan is one by itself. */
   private layerStaged = false
@@ -2177,51 +2178,31 @@ export class SceneManager {
    *  size of the part now loaded. Cheap to repeat — safe after a scan or
    *  size change. */
   private syncStage(): void {
-    const claimed = this.claimedPlanes()
-    // What is switched on by hand stands only with a part to stand by.
+    const claimed = this.layers.some((layer) => layer.drawsCoordinatePlanes?.() ?? false)
+    // What is switched on stands only with a part to stand by.
     const part = this.mesh !== null || this.layerStaged
-    const planes = this.stageAligning || (part && this.stageShown.planes && claimed === null)
+    const wanted = this.stageShown.planes
+    const planes = wanted.map((on) => this.stageAligning || (part && on && !claimed)) as [boolean, boolean, boolean]
     const axes = this.stageAligning || (part && this.stageShown.axes)
-    this.stage.set(planes || axes ? this.modelRadius : null)
+    const anyPlane = planes.some(Boolean)
+    this.stage.set(anyPlane || axes ? this.modelRadius : null)
     this.stage.setParts(planes, axes)
     // The clip range takes in whatever stands at zero, the stage or a
     // layer's planes (never larger than the stage's), wherever the part is:
     // framed on a part away from the origin, it would slice them.
-    const atZero = planes || axes || (claimed?.shown() ?? false)
+    const atZero = anyPlane || axes || (claimed && wanted.some(Boolean))
     this.clipSphere.aboutOrigin = atZero ? DatumStage.extentFor(this.modelRadius) * Math.SQRT2 : 0
   }
 
-  /** The layer drawing the coordinate planes in the viewport's place, if one
-   *  does now — see SceneLayer.coordinatePlanes. */
-  private claimedPlanes(): CoordinatePlanesSwitch | null {
-    for (const layer of this.layers) {
-      const claimed = layer.coordinatePlanes?.()
-      if (claimed) return claimed
-    }
-    return null
-  }
-
-  /** The coordinate planes (X = 0, Y = 0, Z = 0): the viewport's own, or the
-   *  ones a layer draws in their place. */
-  planesShown(): boolean {
-    return this.claimedPlanes()?.shown() ?? this.stageShown.planes
-  }
-
-  setPlanesShown(on: boolean): void {
-    const claimed = this.claimedPlanes()
-    if (claimed) claimed.setShown(on)
-    else this.stageShown.planes = on
-    this.syncStage()
-    this.invalidate()
-  }
-
-  /** The axis arrows out of the zero point, switched on by hand. */
-  axesShown(): boolean {
-    return this.stageShown.axes
-  }
-
-  setAxesShown(on: boolean): void {
-    this.stageShown.axes = on
+  /** What of the coordinate frame at zero is switched on — each plane by the
+   *  axis it zeroes, and the arrows — as the origin store has it. A layer
+   *  that draws the planes itself (SceneLayer.drawsCoordinatePlanes) draws
+   *  them from the same store; the viewport's own then stand down. */
+  setFrameShown(planes: Record<WorldAxis, boolean>, axes: boolean): void {
+    const next: [boolean, boolean, boolean] = [planes.x, planes.y, planes.z]
+    const now = this.stageShown
+    if (now.axes === axes && now.planes.every((on, i) => on === next[i])) return
+    this.stageShown = { planes: next, axes }
     this.syncStage()
     this.invalidate()
   }
@@ -3655,14 +3636,14 @@ export class SceneManager {
   addLayer(layer: SceneLayer): () => void {
     this.layers.push(layer)
     this.hoverDirty = true
-    if (layer.coordinatePlanes) this.syncStage()
+    if (layer.drawsCoordinatePlanes) this.syncStage()
     this.invalidate()
     return () => {
       const i = this.layers.indexOf(layer)
       if (i < 0) return
       this.layers.splice(i, 1)
       layer.dispose()
-      if (layer.coordinatePlanes) this.syncStage()
+      if (layer.drawsCoordinatePlanes) this.syncStage()
       this.invalidate()
     }
   }

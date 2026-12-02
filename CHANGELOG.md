@@ -5,6 +5,32 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.12.2 — 2026-12-02
+
+- **The origin is back in the list** (2026-12-02). The coordinate planes were
+  shown and hidden only from the corner gizmo's right-click menu, which
+  nobody finds. An **Origin** row now heads the element list in 3D Measure
+  and the body list in Reverse engineer, as a CAD browser keeps its origin
+  over what is built, and stands under the mesh in Mesh Tools: one eye for the whole coordinate frame, and ▸ opens it
+  on the XY, XZ and YZ planes and the axis arrows, each with its own eye.
+  While a construction asks for a plane or a section is being set up, it
+  opens by itself and a click on a plane's row fills that plane, as a click
+  on a plane element does. The rows, the gizmo's menu and the `axes` and
+  `planes` keys of `view.set` are one set of switches now: hiding one plane
+  in a list leaves the gizmo's *XYZ planes at zero* ticked while the others
+  show, and a picture taken with `planes` puts back each plane as it was.
+- **An open scan opens facing the way its file says** (2026-12-02). A part
+  that came in inside-out was turned over by a guess from the volume its
+  triangles enclose, and an open scan has no such volume: a correctly wound
+  scan of a plate with two balls on it, open at the back, read as inside-out
+  and opened with every normal facing in. Only a closed mesh is turned now,
+  where the volume says for certain; an open one keeps the winding of its
+  file. **Flip normals** in Mesh Tools turns over one that really is wound
+  the wrong way.
+- **Mesh Tools says "No mesh loaded"** (2026-12-01, Mesh Tools). The empty
+  model slot spoke of a scan, though any mesh is worked on there, and no
+  longer repeats that a file can be dropped anywhere in the window.
+
 ## 0.12.1 — 2026-12-01
 
 - **Smart scale: a model printed smaller keeps walls that print**

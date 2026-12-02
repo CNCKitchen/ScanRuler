@@ -13,6 +13,7 @@ import type { Command } from '../src/commands/types'
 import { applyShow, pluginToggleKeys, registerViewToggles, settleShown, viewToggles, whyNotShown, type ViewToggle } from '../src/commands/viewToggles'
 import type { AlignResult } from '../src/core/deviation/align'
 import { useDeviation } from '../src/state/deviationStore'
+import { useOrigin } from '../src/state/originStore'
 import { installHistory, useHistory } from '../src/state/historyStore'
 import { usePrefs } from '../src/state/prefsStore'
 import { useShell } from '../src/state/shellStore'
@@ -99,17 +100,18 @@ describe('the view', () => {
   })
 
   it('has axes and planes keys that put the coordinate frame on screen or away, and put back after a picture', () => {
-    const on = { axes: false, planes: false }
-    const scene = {
-      axesShown: () => on.axes,
-      setAxesShown: (v: boolean) => void (on.axes = v),
-      planesShown: () => on.planes,
-      setPlanesShown: (v: boolean) => void (on.planes = v),
-    } as unknown as Parameters<typeof baseToggles>[0]
+    const origin = useOrigin.getState()
+    origin.setAxes(false)
+    origin.setPlanes({ x: false, y: false, z: true })
+    const scene = {} as unknown as Parameters<typeof baseToggles>[0]
     const applied = applyShow(viewToggles(baseToggles(scene)), { axes: true, planes: true }, (m) => new Error(m))
-    expect(on).toEqual({ axes: true, planes: true })
+    expect(useOrigin.getState().axes).toBe(true)
+    expect(useOrigin.getState().planes).toEqual({ x: true, y: true, z: true })
     applied.putBack()
-    expect(on).toEqual({ axes: false, planes: false })
+    // Put back as it was, the one plane on alone — not all three.
+    expect(useOrigin.getState().axes).toBe(false)
+    expect(useOrigin.getState().planes).toEqual({ x: false, y: false, z: true })
+    origin.setPlanes(true)
   })
 
   it('lists view.render, flat.render, section.render and scan.heightmap as the commands that answer with a picture', () => {

@@ -33,9 +33,9 @@ const TYPE_SIZE: Record<string, number> = {
  * The header comment by which a PLY says its triangles already face the way
  * they are meant to — written by ScanRuler for a mesh it read once and had
  * the winding of settled then. Read back, the winding is kept as written
- * instead of guessed again (see geometry/normals): a piece of a part, open
- * on every side — the top of a round wall with its inner face — can look
- * inside-out to the guess although it is not.
+ * instead of judged again (see geometry/normals). Only a closed mesh is
+ * judged now — an open piece keeps its winding anyway — so the header
+ * settles the rarer case of a closed one its maker wound as it is.
  */
 export const PLY_KEEP_WINDING = 'ScanRuler: keep winding'
 

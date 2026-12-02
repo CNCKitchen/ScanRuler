@@ -4,7 +4,6 @@
 // feature box is ready, what a snap edits, the key number a feature shows,
 // what a grip's field reads. No state here; the store calls these.
 
-import type { WorldAxis } from '../../../src/core/section/frame'
 import type { Vec3 } from '../../../src/core/types'
 import type { DisplayUnits } from '../../../src/core/units'
 import { addScaled, cross, normalize } from '../../../src/core/vec'
@@ -434,13 +433,6 @@ export function withKeyParameter(f: Feature, value: number): Feature {
  *  body a step left, a piece apart, a colour further along. */
 export function bodyColor(id: number): string {
   return PALETTE[(bodyMaker(id) + 5 + 3 * islandOf(id)) % PALETTE.length]
-}
-
-/** Whether a coordinate plane is drawn: as its eye was set, else shown —
- *  over a scan as on a blank stage, since where zero is, is what a part is
- *  modelled from (and the viewport's own planes stand down for these). */
-export function coordinatePlaneShown(planesShown: Partial<Record<WorldAxis, boolean>>, axis: WorldAxis): boolean {
-  return planesShown[axis] ?? true
 }
 
 /** The number the grip field shows, and its unit — or null while no grip

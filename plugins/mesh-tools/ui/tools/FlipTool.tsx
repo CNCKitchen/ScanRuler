@@ -54,9 +54,9 @@ export function FlipTool({
             surface faces.
           </p>
           <p>
-            A part that plainly encloses its volume inside-out is turned the right way out when it
-            is opened; an open scan, a sheet, or one with patches facing both ways is left as it
-            was wound. <b>Backfaces</b>, in the menu over the view bar's Scan key, colours the
+            A closed part that encloses its volume inside-out is turned the right way out when it
+            is opened; an open mesh — most scans, and every sheet — or one with patches facing both
+            ways is left as its file winds it. <b>Backfaces</b>, in the menu over the view bar's Scan key, colours the
             inside of every triangle, so surface facing the wrong way shows.
           </p>
           <p>

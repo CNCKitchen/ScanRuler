@@ -16,6 +16,7 @@ import { formatPrimary } from '../core/summary'
 import { describeConstruction, scanFreeMethods } from '../core/elements/construct'
 import { basePlaneOf } from '../core/basePlanes'
 import { unlinkedSource, type Element } from '../state/elementModel'
+import { originPickOf } from '../state/originPick'
 import type { CloudFormat } from '../core/exportPointCloud'
 import type { ScaleReference } from '../core/scanScale'
 import type { Rigid } from '../core/deviation/rigid'
@@ -28,6 +29,7 @@ import { ToleranceSection } from './ToleranceSection'
 import { DraftEditor } from './DraftEditor'
 import { ShowAllButton } from './ShowAllButton'
 import { ElementRow } from './ElementRow'
+import { OriginGroup } from './OriginGroup'
 import { Icon, type IconName } from './icons'
 import { InfoDot } from './InfoDot'
 import { ModelSlot } from './ModelSlot'
@@ -203,6 +205,12 @@ export function Panel({
     ].filter((r): r is number => typeof r === 'number'),
   )
 
+  // A click on a coordinate plane's row fills the plane a construction or a
+  // section being set up asks for.
+  const setDraftRef = useStore((s) => s.setDraftRef)
+  const setSectionDraftRef = useStore((s) => s.setSectionDraftRef)
+  const originPick = originPickOf({ draft, sectionDraft }, { setDraftRef, setSectionDraftRef })
+
   return (
     <aside className="panel">
       <div className="group">
@@ -348,18 +356,25 @@ export function Panel({
 
       <SectionEditor onCancel={onCancelSection} onConfirm={onConfirmSection} />
 
-      {elements.length > 0 && (
-        <div className="group">
-          <div className="g-label">
-            <span>Elements</span>
-            <ShowAllButton
-              anyVisible={elements.some((e) => e.visible)}
-              what="elements"
-              testId="elements-show-all"
-              onSet={setAllElementsVisible}
-            />
-            <b>{elements.length}</b>
-          </div>
+      {/* The origin heads the elements, as a CAD browser has its origin
+          planes over what is built: shown and hidden here, and clicked to
+          fill a plane a construction or a section asks for. */}
+      <div className="group">
+        <div className="g-label">
+          <span>Elements</span>
+          {elements.length > 0 && (
+            <>
+              <ShowAllButton
+                anyVisible={elements.some((e) => e.visible)}
+                what="elements"
+                testId="elements-show-all"
+                onSet={setAllElementsVisible}
+              />
+              <b>{elements.length}</b>
+            </>
+          )}
+        </div>
+        <OriginGroup pick={originPick} planeTitle={(name) => `The ${name} through the origin — offered wherever a construction or a section asks for a plane`} />
           {elements.map((el) => (
             <ElementRow
               key={el.id}
@@ -390,8 +405,7 @@ export function Panel({
               onDelete={() => onDelete(el.id)}
             />
           ))}
-        </div>
-      )}
+      </div>
 
       {sections.length > 0 && (
         <div className="group">

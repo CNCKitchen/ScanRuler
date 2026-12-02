@@ -10,6 +10,7 @@ import type { WorldAxis } from '../core/section/frame'
 import { SceneManager, type GripSide, type PickHit } from '../viewer/SceneManager'
 import { FitButton } from './FitButton'
 import { useContextMenu } from './ContextMenu'
+import { anyPlaneShown, useOrigin } from '../state/originStore'
 import { ProjectionButton } from './ProjectionButton'
 
 export function Viewer({
@@ -59,12 +60,13 @@ export function Viewer({
   const [webglError, setWebglError] = useState<string | null>(null)
 
   // Right-click on the corner gizmo: what is drawn of the coordinate frame.
+  // The same switches as the Origin rows heading the element list.
   const gizmoMenu = useContextMenu('XYZ datum', () => {
-    const scene = sceneRef.current
-    if (!scene) return []
+    const origin = useOrigin.getState()
+    const planes = anyPlaneShown(origin.planes)
     return [
-      { label: 'Axes at zero', checked: scene.axesShown(), onSelect: () => scene.setAxesShown(!scene.axesShown()) },
-      { label: 'XYZ planes at zero', checked: scene.planesShown(), onSelect: () => scene.setPlanesShown(!scene.planesShown()) },
+      { label: 'Axes at zero', checked: origin.axes, onSelect: () => origin.setAxes(!origin.axes) },
+      { label: 'XYZ planes at zero', checked: planes, onSelect: () => origin.setPlanes(!planes) },
     ]
   })
 

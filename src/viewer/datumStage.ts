@@ -29,10 +29,11 @@ export class DatumStage {
   private group: THREE.Group | null = null
   private cleanup: (() => void)[] = []
   private radius = 0
-  /** The two parts and their labels. The label renderer draws a CSS2D label
-   *  whatever its parent's visibility, so each is switched itself. */
-  private parts: { planes: THREE.Group; axes: THREE.Group; labels: { planes: CSS2DObject[]; axes: CSS2DObject[] } } | null = null
-  private wanted = { planes: true, axes: true }
+  /** The three planes (X = 0, Y = 0, Z = 0 in that order), the arrows, and
+   *  their labels. The label renderer draws a CSS2D label whatever its
+   *  parent's visibility, so each is switched itself. */
+  private parts: { planes: THREE.Group[]; axes: THREE.Group; labels: { planes: CSS2DObject[]; axes: CSS2DObject[] } } | null = null
+  private wanted: { planes: readonly boolean[]; axes: boolean } = { planes: [true, true, true], axes: true }
 
   constructor(private scene: THREE.Scene) {}
 
@@ -52,9 +53,10 @@ export class DatumStage {
     return radius * 1.3
   }
 
-  /** Which of the planes (with their labels) and the axis arrows are drawn.
-   *  Kept across a rebuild at another size. */
-  setParts(planes: boolean, axes: boolean): void {
+  /** Which of the planes (with their labels) — by the axis each zeroes, X
+   *  first — and the axis arrows are drawn. Kept across a rebuild at another
+   *  size. */
+  setParts(planes: readonly [boolean, boolean, boolean], axes: boolean): void {
     this.wanted = { planes, axes }
     this.applyParts()
   }
@@ -62,8 +64,8 @@ export class DatumStage {
   private applyParts(): void {
     const p = this.parts
     if (!p) return
-    p.planes.visible = this.wanted.planes
-    for (const l of p.labels.planes) l.visible = this.wanted.planes
+    p.planes.forEach((g, i) => (g.visible = this.wanted.planes[i]))
+    p.labels.planes.forEach((l, i) => (l.visible = this.wanted.planes[i]))
     p.axes.visible = this.wanted.axes
     for (const l of p.labels.axes) l.visible = this.wanted.axes
   }
@@ -76,9 +78,9 @@ export class DatumStage {
     this.radius = radius
     const group = new THREE.Group()
     this.group = group
-    const planes = new THREE.Group()
+    const planes = [new THREE.Group(), new THREE.Group(), new THREE.Group()]
     const axes = new THREE.Group()
-    group.add(planes, axes)
+    group.add(...planes, axes)
     const labels = { planes: [] as CSS2DObject[], axes: [] as CSS2DObject[] }
     this.parts = { planes, axes, labels }
 
@@ -120,12 +122,12 @@ export class DatumStage {
       })
       const sheet = new THREE.Mesh(quad, fill)
       sheet.rotation.copy(facings[axis][0])
-      planes.add(sheet)
+      planes[axis].add(sheet)
 
       const stroke = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.45 })
       const border = new THREE.LineSegments(quadEdges, stroke)
       border.rotation.copy(facings[axis][0])
-      planes.add(border)
+      planes[axis].add(border)
       this.cleanup.push(() => {
         fill.dispose()
         stroke.dispose()
@@ -133,7 +135,7 @@ export class DatumStage {
 
       const label = stageLabel(facings[axis][1], color)
       label.position.set(...labelAt[axis])
-      planes.add(label)
+      planes[axis].add(label)
       labels.planes.push(label)
       this.cleanup.push(() => label.element.remove())
     }

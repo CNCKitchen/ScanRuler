@@ -9,9 +9,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { bodyMaker, dependentsOf, type Feature, type PlaneRef, type SketchFeature } from '../core/features'
 import { describePlaneRef } from '../core/resolve'
-import { worldPlaneName, type WorldAxis } from '../../../src/core/section/frame'
-import { AXIS_COLORS } from '../../../src/viewer/axisGizmo'
-import { bodyColor, coordinatePlaneShown, describeSketch, editingFeatureId, openFeatureEditor, reEditorOpen, selectionItems, useReverse, type FeatureDraft } from '../state/reStore'
+import { bodyColor, describeSketch, editingFeatureId, openFeatureEditor, reEditorOpen, selectionItems, useReverse, type FeatureDraft } from '../state/reStore'
 import type { FeatureResult } from '../core/build'
 import { SuppressedRow, SuppressKey, useFeatureMenu } from './FeatureMenu'
 import { SweepIcon } from './SweepFields'
@@ -22,6 +20,7 @@ import type { SketchChains } from '../app/useReverseWorkspace'
 import { ElementRow } from '../../../src/ui/ElementRow'
 import { Icon } from '../../../src/ui/icons'
 import { InfoDot } from '../../../src/ui/InfoDot'
+import { OriginGroup } from '../../../src/ui/OriginGroup'
 import { ModelSlot } from '../../../src/ui/ModelSlot'
 import { SketchEditor } from './SketchEditor'
 import { ParameterList } from './ParameterList'
@@ -44,10 +43,6 @@ import { RevolveEditor } from './RevolveEditor'
 import { FeatureEditor } from './FeatureEditor'
 import { NoteList } from './NoteList'
 import { fittedOf, useFitMarks } from '../app/reFitMarks'
-
-/** The coordinate planes' rows in the body list, in CAD's order: XY, XZ, YZ. */
-const PLANE_ROWS: readonly WorldAxis[] = ['z', 'y', 'x']
-const axisColor = (axis: WorldAxis) => `#${AXIS_COLORS[axis].toString(16).padStart(6, '0')}`
 
 /** The expressions behind a feature's numbers, for its row's tooltip:
  *  " · extent.to = height + 5", or nothing. */
@@ -99,7 +94,6 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
   const results = useReverse((s) => s.results)
   const bodies = useReverse((s) => s.bodies)
   const bodyStyles = useReverse((s) => s.bodyStyles)
-  const planesShown = useReverse((s) => s.planesShown)
   const building = useReverse((s) => s.building)
   const buildError = useReverse((s) => s.buildError)
   const sketchDraft = useReverse((s) => s.sketchDraft)
@@ -577,23 +571,10 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
 
       {featureMenu}
 
-      {/* The coordinate planes head the list the bodies land in, as CAD's
-          browser has its origin planes over its bodies. */}
+      {/* The origin heads the list the bodies land in, as CAD's browser has
+          its origin planes over its bodies. */}
       <BodyList bodies={bodies}>
-        {PLANE_ROWS.map((axis) => {
-          const shown = coordinatePlaneShown(planesShown, axis)
-          const name = worldPlaneName(axis)
-          return (
-            <div key={axis} className={'kv planerow' + (shown ? '' : ' ghost')} data-test="plane-row" title={`The ${name} through the origin — click it in the viewport to sketch on it`}>
-              <span className="dot plane" style={{ background: axisColor(axis) }} />
-              <span className="name">{name}</span>
-              <b>{axis} = 0</b>
-              <button className={'x eye' + (shown ? '' : ' off')} data-test="plane-visible" title={shown ? `Hide the ${name}` : `Show the ${name} at the origin`} onClick={() => re.getState().setPlaneShown(axis, !shown)}>
-                <Icon name={shown ? 'eye' : 'eyeOff'} size={14} />
-              </button>
-            </div>
-          )
-        })}
+        <OriginGroup planeTitle={(name) => `The ${name} through the origin — click it in the viewport to sketch on it`} />
       </BodyList>
 
       {/* What the person wants of the part, pinned on it for the agent — while

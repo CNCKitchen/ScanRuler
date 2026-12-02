@@ -1546,6 +1546,53 @@ button.x:disabled {
   font-weight: 600;
 }
 
+/* The Origin heading a list (OriginGroup): one folded row, and opened, the
+   coordinate planes and the axes, set in under it. A plane's swatch is a
+   square leaning like a plane seen in perspective, where an element's is a
+   dot; the axes' is the three axis colours. */
+.origin .kv.originrow {
+  gap: 6px;
+}
+
+.origin .kv.originrow .name {
+  font-weight: 500;
+}
+
+.origin button.x.fold {
+  width: 14px;
+  padding: 0;
+  font-size: 10px;
+  color: var(--dim);
+}
+
+.origin button.x.fold:hover:not(:disabled) {
+  color: var(--accent-d);
+}
+
+.origin .originrows {
+  padding-left: 20px;
+}
+
+.kv.planerow .dot.plane {
+  border-radius: 1px;
+  transform: skewX(-20deg);
+}
+
+.kv.axesrow .dot.axes {
+  background: conic-gradient(#e5534b 0 120deg, #2e7d46 0 240deg, #1877c0 0);
+}
+
+/* A plane's row while something being made asks for a plane: a click on it
+   fills that. */
+.kv.planerow.takes {
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.kv.planerow.takes:hover {
+  background: var(--accent-soft);
+}
+
 /* Hidden in the viewport — still measured, so the row stays, just quieter. */
 .kv.ghost .name {
   color: var(--faint);

@@ -158,10 +158,10 @@ triangles shown in orange. The hole it leaves stays open; close it with
 
 Which side of a surface is its outside is set by the order of each
 triangle's corners, and the thickness map, the alignment, Shrink / expand,
-Shell and Boolean all go by it. A part that plainly encloses its volume
+Shell and Boolean all go by it. A closed part that encloses its volume
 inside-out is turned the right way out when it is opened (the app's
-`orientNormalsOutward`); an open scan, a sheet, or a mesh with patches
-facing both ways is left as it was wound — and so is the copy, read back
+`orientNormalsOutward`); an open mesh — most scans, and every sheet — or a
+mesh with patches facing both ways is left as its file winds it — and so is the copy, read back
 with its winding as written. **Backfaces**, in the menu over the view bar's
 Scan key, colours the inside of every triangle, so a surface facing the
 wrong way shows.

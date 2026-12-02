@@ -368,8 +368,17 @@ looking at. Every viewport has one, both halves of the point picker included,
 and it fits whatever is actually being shown — with the scan switched off it
 frames the reference rather than the pair of them.
 
-**Right-click the axis gizmo** for a small menu of what is drawn of the
-coordinate frame, each with a check when on: the **axes at zero** (the X, Y
+**The Origin** heads the element list in 3D Measure and the body list in
+Reverse engineer, as a CAD browser keeps its origin over what is built. Its
+eye shows or hides the whole coordinate frame; ▸ opens it on the **XY, XZ
+and YZ planes** and the **axes**, each with an eye of its own. While a
+construction asks for a plane (*Offset from plane* and the others that stand
+on one) or a section is being set up, the Origin opens by itself and a click
+on a plane's row fills it, as a click on a plane element does; a second click
+lets it go.
+
+**Right-click the axis gizmo** for the same switches as a small menu, each
+with a check when on: the **axes at zero** (the X, Y
 and Z arrows out of the origin) and the **XYZ planes at zero** (the X = 0,
 Y = 0 and Z = 0 planes, labelled). The gizmo itself always stays. They stand
 at the origin of the scan's coordinates, which is the part's zero once it has
@@ -379,7 +388,8 @@ off. These switches are kept for the session, not saved in the
 project; the Align part editor shows the whole frame while it is open whatever
 they say, and puts them back as they were when it closes. In Reverse
 engineer the planes are the workspace's own, the ones a click sketches on,
-and *XYZ planes at zero* switches those. In Mesh Tools the planes are off
+and the Origin's rows and *XYZ planes at zero* switch those. *XYZ planes at
+zero* turns all three on or off; it is ticked while any one of them shows. In Mesh Tools the planes are off
 until switched on there; leaving it puts back what the other workspaces
 showed. An agent switches the same two with
 the `axes` and `planes` keys of `view.set` and `view.render`.

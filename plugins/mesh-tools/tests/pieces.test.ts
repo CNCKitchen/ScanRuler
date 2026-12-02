@@ -128,11 +128,12 @@ describe('the edited scan as a PLY', () => {
     expect(header).toContain('comment part.stl, edited in ScanRuler ? ?\n')
   })
 
-  it('keeps the winding of what a delete leaves, where a guess would turn it inside out', () => {
+  it('keeps the winding of what a delete leaves, though it curves round its own inside', () => {
     // A round wall, 80 mm across the inside, 5 mm thick and 4 mm high —
     // closed, wound outward — and of it, kept: its top and its inner face
     // over a sixth of the way round. Open on every side, that strip curves
-    // round its own inside, and reads as inside-out to the guess.
+    // round its own inside, and read as inside-out to the volume guess that
+    // once turned open meshes too.
     const n = 64
     const R = 80, w = 5, h = 4
     const corners = [[R, 0], [R + w, 0], [R + w, -h], [R, -h]]
@@ -157,8 +158,8 @@ describe('the edited scan as a PLY', () => {
     expect(Array.from(wall.indices)).toEqual(indices)
     const drop = Uint8Array.from(side, (k, t) => (Math.floor(t / 8) < n / 6 && (k === 0 || k === 3) ? 0 : 1))
     const kept = withoutTriangles(wall.positions, wall.indices, wall.vertexCount, drop)
-    // Guessed afresh, the strip would be turned.
-    expect(Array.from(buildMeshGraph({ kind: 'indexed', positions: kept.positions.slice(), indices: kept.indices.slice() }).indices)).not.toEqual(
+    // Read afresh, the open strip keeps its winding.
+    expect(Array.from(buildMeshGraph({ kind: 'indexed', positions: kept.positions.slice(), indices: kept.indices.slice() }).indices)).toEqual(
       Array.from(kept.indices),
     )
     // Kept as a PLY and read back, it is wound as the wall was: its top faces up.

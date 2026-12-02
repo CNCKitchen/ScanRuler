@@ -37,6 +37,7 @@ export function ModelSlot({
   busy,
   accept = SCAN_ACCEPT,
   formats = SCAN_FORMATS,
+  emptyLabel,
   onOpen,
 }: {
   role: string
@@ -49,6 +50,8 @@ export function ModelSlot({
   accept?: string
   /** The same list in prose, for the empty slot. */
   formats?: string
+  /** What the empty slot says — "No <role> loaded" unless given. */
+  emptyLabel?: string
   onOpen: (file: File) => void
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -62,7 +65,7 @@ export function ModelSlot({
         style={{ background: name ? dotColor : 'transparent', borderColor: dotColor }}
       />
       <div className="slotname">
-        <b title={name ?? undefined}>{name ?? `No ${role.toLowerCase()} loaded`}</b>
+        <b title={name ?? undefined}>{name ?? emptyLabel ?? `No ${slot} loaded`}</b>
         <span>{name ? detail : formats}</span>
       </div>
       <button

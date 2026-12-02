@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { PluginHost, PluginRuntime } from '../../../src/plugins/api'
 import { useStore } from '../../../src/state/store'
 import { useShell } from '../../../src/state/shellStore'
+import { NO_PLANES, type PlanesShown, useOrigin } from '../../../src/state/originStore'
 import { useMark } from '../../../src/state/markStore'
 import { MapLegend } from '../../../src/ui/MapLegend'
 import { formatSigned } from '../../../src/ui/format'
@@ -130,17 +131,17 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
   // the part being edited is what is looked at. Leaving, what the other
   // workspaces showed is put back, and what was chosen here is kept for the
   // next visit.
-  const meshPlanes = useRef(false)
+  const meshPlanes = useRef<PlanesShown>(NO_PLANES)
   useEffect(() => {
-    const scene = sceneRef.current
-    if (!onMesh || !scene) return
-    const outside = scene.planesShown()
-    scene.setPlanesShown(meshPlanes.current)
+    if (!onMesh) return
+    const origin = useOrigin.getState()
+    const outside = origin.planes
+    origin.setPlanes(meshPlanes.current)
     return () => {
-      meshPlanes.current = scene.planesShown()
-      scene.setPlanesShown(outside)
+      meshPlanes.current = useOrigin.getState().planes
+      useOrigin.getState().setPlanes(outside)
     }
-  }, [onMesh, sceneRef])
+  }, [onMesh])
   const fileName = useStore((s) => s.fileName)
   const report = useMeshTools((s) => s.report)
   const applied = useMeshTools(reductionApplied)

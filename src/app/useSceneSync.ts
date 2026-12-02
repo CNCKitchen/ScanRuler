@@ -34,6 +34,7 @@ import type {
 } from '../viewer/SceneManager'
 import { schemeById } from '../viewer/navSchemes'
 import { usePrefs } from '../state/prefsStore'
+import { useOrigin } from '../state/originStore'
 import { sceneTheme } from '../viewer/viewThemes'
 import { formatSigned } from '../ui/format'
 import { pinValue } from '../viewer/pinLabel'
@@ -709,6 +710,14 @@ export function useSceneSync({
   // alone, in the stage's reading pose if an alignment is in effect (the part
   // was just placed) and in the plain broadside pose otherwise.
   const alignOpen = alignDraft !== null
+  // The coordinate frame at zero as the person has switched it — the Origin
+  // rows, the gizmo's menu, view.set — for the viewport's own planes and
+  // arrows.
+  const framePlanes = useOrigin((s) => s.planes)
+  const frameAxes = useOrigin((s) => s.axes)
+  useEffect(() => {
+    sceneRef.current?.setFrameShown(framePlanes, frameAxes)
+  }, [framePlanes, frameAxes, sceneRef])
   useEffect(() => {
     const scene = sceneRef.current
     if (!scene) return

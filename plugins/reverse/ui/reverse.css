@@ -640,13 +640,6 @@
   font-size: 12px;
 }
 
-/* A coordinate plane's row in the body list: its swatch a square leaning
-   like a plane seen in perspective, where a body's is a dot. */
-.kv.planerow .dot.plane {
-  border-radius: 1px;
-  transform: skewX(-20deg);
-}
-
 /* ---- parameters and expressions ------------------------------------------------- */
 
 /* The parameters section folds: its heading is the key that opens it. */

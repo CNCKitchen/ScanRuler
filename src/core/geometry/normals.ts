@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Vertex normals for a freshly read mesh, and the one correction a file's
-// winding may need: a part exported inside-out is turned the right way out,
-// normals and triangles together, because alignment and wall thickness both
-// go by which way the surface faces.
+// winding may need: a closed part exported inside-out is turned the right way
+// out, normals and triangles together, because alignment and wall thickness
+// both go by which way the surface faces. An open mesh faces the way its file
+// says.
 
-import { extentOf } from './bounds'
-import { tetraVolume6 } from './centroid'
+import { meshCentroid, tetraVolume6 } from './centroid'
 
 /** Area-weighted per-vertex normals (unnormalized cross products summed,
  *  then normalized). Orientation follows the triangle winding — see
@@ -50,7 +50,7 @@ export function computeVertexNormals(positions: Float32Array, indices: Uint32Arr
 
 /**
  * Put an inside-out mesh right, in place: flip every normal and reverse every
- * triangle's winding when the winding decisively encloses its volume
+ * triangle's winding when the mesh is closed and encloses its volume
  * inside-out. The alignment code matches surfaces by the *signed* dot of scan
  * and nominal normals, and wall thickness casts into the material along them,
  * so an STL exported with reversed winding would silently fail both.
@@ -62,13 +62,16 @@ export function computeVertexNormals(positions: Float32Array, indices: Uint32Arr
  * negated right back on every visible fragment, leaving the whole part lit
  * from behind (uniformly dark, ambient only).
  *
- * The test is the signed volume about the centroid: origin-independent for a
- * closed mesh, and anchoring at the centroid keeps an open scan's spurious
- * contribution small. A scan too open to give a decisive signal (a single
- * sheet has none) is left exactly as wound. It is still a guess: a strip
- * open on every side that curves round its own inside can give a decisive
- * signal the wrong way, so a file that says its winding is settled is not
- * put through it (see parsers/ply).
+ * Only a closed mesh is judged (meshCentroid's `closed`: the same signed
+ * volume from any origin, and no open rim big enough to matter). For it the
+ * sign of the volume is a fact, not a guess. An open mesh — most scans: the
+ * side the scanner never saw, the underside on the turntable — keeps the
+ * way its file faces it. Its signed volume depends on where it is taken
+ * from and says nothing: a scan of a plate with two balls on it, open at
+ * the back and wound correctly, came out "inside-out" about its own centroid
+ * by two and a half times the margin this once went by, and was turned.
+ * Mesh Tools' Flip normals is there for an open scan that really is wound
+ * the wrong way.
  */
 export function orientNormalsOutward(
   positions: Float32Array,
@@ -76,22 +79,21 @@ export function orientNormalsOutward(
   normals: Float32Array,
 ): boolean {
   const vcount = positions.length / 3
-  if (vcount === 0) return false
+  if (vcount === 0 || indices.length === 0) return false
   let cx = 0, cy = 0, cz = 0
   for (let v = 0; v < positions.length; v += 3) {
     cx += positions[v]; cy += positions[v + 1]; cz += positions[v + 2]
   }
-  const { min: [minX, minY, minZ], max: [maxX, maxY, maxZ] } = extentOf(positions)
   cx /= vcount; cy /= vcount; cz /= vcount
 
+  // A closed mesh encloses the same volume about any point, so one taken
+  // about the centroid that is not negative settles it cheaply: nothing to
+  // turn. Only a negative one is worth the closedness test.
   let vol6 = 0
   const centre: [number, number, number] = [cx, cy, cz]
   for (let t = 0; t < indices.length; t += 3) vol6 += tetraVolume6(positions, indices[t] * 3, indices[t + 1] * 3, indices[t + 2] * 3, centre)
+  if (!(vol6 < 0) || !meshCentroid(positions, indices).closed) return false
 
-  const bboxVol = (maxX - minX) * (maxY - minY) * (maxZ - minZ)
-  // Decisive means the enclosed volume is a real fraction of the bounding box;
-  // below that the mesh is a sheet and its orientation is not knowable.
-  if (!(bboxVol > 0) || vol6 >= -6e-3 * bboxVol) return false
   for (let v = 0; v < normals.length; v++) normals[v] = -normals[v]
   for (let t = 0; t < indices.length; t += 3) {
     const tmp = indices[t + 1]
