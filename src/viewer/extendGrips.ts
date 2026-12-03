@@ -143,6 +143,9 @@ export class ExtendGrips {
   private handleMeshes: THREE.Mesh[] = []
   private handleCleanup: (() => void)[] = []
   private handleColor = '#ffffff'
+  /** What the grip under the cursor lights up in. White, unless the grips
+   *  are white themselves. */
+  private hoverColor = '#ffffff'
   /** What the grips are currently built for: the element being extended,
    *  and/or the section plane being offset. Kept so either can be changed
    *  without the other being forgotten. */
@@ -215,9 +218,10 @@ export class ExtendGrips {
    * see, and follow them as the numbers change. Anything else (a sphere, a
    * point, a line) has no size to give and gets none.
    */
-  setHandles(fit: FitData | null, color: string): void {
+  setHandles(fit: FitData | null, color: string, hover = '#ffffff'): void {
     this.fit = fit
     this.handleColor = color
+    this.hoverColor = hover
     this.rebuild()
   }
 
@@ -229,6 +233,7 @@ export class ExtendGrips {
     this.plane = frame
     this.planeSlides = slides
     this.handleColor = color
+    this.hoverColor = '#ffffff'
     this.rebuild()
   }
 
@@ -237,6 +242,7 @@ export class ExtendGrips {
   setFeatureGrips(grips: readonly PluginGrip[], color: string): void {
     this.feature = grips
     this.handleColor = color
+    this.hoverColor = '#ffffff'
     this.rebuild()
   }
 
@@ -502,7 +508,7 @@ export class ExtendGrips {
   ): void {
     const material = new THREE.MeshBasicMaterial({
       // A rebuild in the middle of a drag must not put the lit grip out.
-      color: side === this.hoveredHandle ? 0xffffff : color,
+      color: side === this.hoveredHandle ? this.hoverColor : color,
       transparent: true,
       opacity: 0.95,
       depthTest: false,
@@ -543,7 +549,7 @@ export class ExtendGrips {
     { color = this.handleColor, screen = null }: { color?: string; screen?: { size: number; standoff: number } | null } = {},
   ): void {
     const material = new THREE.MeshBasicMaterial({
-      color: side === this.hoveredHandle ? 0xffffff : color,
+      color: side === this.hoveredHandle ? this.hoverColor : color,
       transparent: true,
       opacity: 0.85,
       depthTest: false,
@@ -596,7 +602,7 @@ export class ExtendGrips {
     if (this.hoveredHandle === side) return
     this.hoveredHandle = side
     this.ctx.invalidate()
-    for (const h of this.handles) h.material.color.set(h.side === side ? 0xffffff : h.color)
+    for (const h of this.handles) h.material.color.set(h.side === side ? this.hoverColor : h.color)
     this.ctx.claimDrag(side !== null)
     this.ctx.canvas.style.cursor = side !== null ? 'grab' : ''
     this.syncActiveSide()

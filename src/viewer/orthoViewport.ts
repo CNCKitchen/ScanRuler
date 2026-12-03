@@ -10,6 +10,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js'
 import { spreadLabels } from './labelSpread'
+import { placeCallouts } from './pinCallout'
 import type { LinkedView } from './cameraLink'
 import { FrameLoop } from './frameLoop'
 import type { ControlScheme } from './navSchemes'
@@ -478,6 +479,7 @@ export class OrthoViewport {
     this.opts.onAfterRender?.(w, h)
     this.labelRenderer.render(this.scene, view)
     spreadLabels(this.labelRenderer.domElement)
+    placeCallouts(this.labelRenderer.domElement, w, h)
     return true
   }
 

@@ -195,6 +195,125 @@ function pixelSpan(
   return (2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / camera.zoom / h
 }
 
+/**
+ * Every triangle of `mesh` whose centre the outline encloses and that can be
+ * seen, handed to `visit` by its three corners as the mesh indexes them.
+ *
+ * A triangle counts when its centre falls inside — the resolution of a scan
+ * is far finer than anything drawn by hand, so where exactly the boundary
+ * cuts a single triangle is below the noise of the gesture itself.
+ *
+ * Seen means two things. The triangle faces the camera, so a window over a
+ * closed part does not take its far wall; and it is the surface in front,
+ * not one hidden behind a nearer wall that faces the same way — both sides
+ * of a fold, a rib and the face behind it (see frontSurface). Facing is
+ * kept as well as depth because it is what keeps the inside of a part cut
+ * open by a section off it: that surface faces away, and nothing in front of
+ * it is drawn where the cap closes the cut.
+ *
+ * With `through`, neither holds and everything enclosed is taken. What a
+ * section has cut away is never taken: it is not there to be seen through
+ * either. `outline` is in pixels of `container`, the viewport's box.
+ */
+export function seenInOutline(
+  mesh: THREE.Mesh,
+  camera: THREE.OrthographicCamera | THREE.PerspectiveCamera,
+  container: { clientWidth: number; clientHeight: number },
+  outline: { x: number; y: number }[],
+  through: boolean,
+  visit: (a: number, b: number, c: number) => void,
+): void {
+  if (outline.length < 3) return
+  const geometry = mesh.geometry as THREE.BufferGeometry
+  const index = geometry.getIndex()
+  if (!index) return
+  const pos = (geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array
+  const idx = index.array as ArrayLike<number>
+  const vertexCount = pos.length / 3
+
+  const w = container.clientWidth || 1
+  const h = container.clientHeight || 1
+  mesh.updateWorldMatrix(true, false)
+  const frame = mesh.matrixWorld
+  camera.updateMatrixWorld()
+  const toView = new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse, frame)
+  const toClip = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, toView)
+  // A section's planes, in world space like the material holds them.
+  const material = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.Material | undefined
+  const planes = material?.clippingPlanes?.length ? material.clippingPlanes : []
+
+  // Every vertex projected once, rather than three times per triangle: at a
+  // million triangles that is the difference between a gesture that lands
+  // and one that stalls the frame. A parallel projection is affine, so a
+  // triangle's centre on screen is the mean of its corners'; in perspective
+  // that is near enough for triangles a few pixels across.
+  const sx = new Float32Array(vertexCount)
+  const sy = new Float32Array(vertexCount)
+  const sz = new Float32Array(vertexCount)
+  const clipped = new Uint8Array(vertexCount)
+  const planeDistance = planes.map(() => new Float32Array(vertexCount))
+  const p = new THREE.Vector3()
+  const inView = new THREE.Vector3()
+  for (let v = 0; v < vertexCount; v++) {
+    p.set(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2])
+    if (planes.length > 0) {
+      const world = worldScratch.copy(p).applyMatrix4(frame)
+      for (let k = 0; k < planes.length; k++) planeDistance[k][v] = planes[k].distanceToPoint(world)
+    }
+    // Depth away from the camera in world units, taken before the
+    // projection: clip-space depth is linear only for a parallel camera.
+    sz[v] = -inView.copy(p).applyMatrix4(toView).z
+    p.applyMatrix4(toClip)
+    sx[v] = ((p.x + 1) / 2) * w
+    sy[v] = ((1 - p.y) / 2) * h
+    // Outside the depth range is behind a clipping plane, so it is not on
+    // screen and must not be marked from here.
+    clipped[v] = p.z < -1 || p.z > 1 ? 1 : 0
+  }
+  // A triangle a section cuts through is drawn in part; it counts as there
+  // when its centre is on the kept side, which is where the shader keeps it.
+  const dropped = (t: number): boolean => {
+    const a = idx[t * 3], b = idx[t * 3 + 1], c = idx[t * 3 + 2]
+    if (clipped[a] || clipped[b] || clipped[c]) return true
+    for (const d of planeDistance) if (d[a] + d[b] + d[c] < -3e-6) return true
+    return false
+  }
+
+  // The view direction in the part's own coordinates, so the facing test is
+  // a dot product against the triangle's own normal with no per-triangle
+  // matrix work.
+  const viewLocal = new THREE.Vector3(0, 0, -1)
+    .applyQuaternion(camera.quaternion)
+    .applyMatrix3(new THREE.Matrix3().setFromMatrix4(frame).invert())
+  const anyFacing = through
+
+  let minX = w, minY = h, maxX = 0, maxY = 0
+  for (const q of outline) {
+    minX = Math.min(minX, q.x); maxX = Math.max(maxX, q.x)
+    minY = Math.min(minY, q.y); maxY = Math.max(maxY, q.y)
+  }
+  // Only what lies on the screen inside the outline can be marked, so that
+  // is all the depth buffer has to cover.
+  const box = { minX: Math.max(0, minX), minY: Math.max(0, minY), maxX: Math.min(w, maxX), maxY: Math.min(h, maxY) }
+  if (box.minX > box.maxX || box.minY > box.maxY) return
+  const inFront = anyFacing
+    ? null
+    : frontSurface({ index: idx, sx, sy, sz, dropped }, box, pixelSpan(camera, h, sx, sy, sz, clipped, box))
+
+  const test = polygonTester(outline)
+  for (let f = 0; f < idx.length; f += 3) {
+    const a = idx[f], b = idx[f + 1], c = idx[f + 2]
+    if (!test((sx[a] + sx[b] + sx[c]) / 3, (sy[a] + sy[b] + sy[c]) / 3)) continue
+    if (dropped(f / 3)) continue
+    if (!anyFacing && !facesCamera(pos, a, b, c, viewLocal)) continue
+    if (inFront && !inFront(f / 3)) continue
+    visit(a, b, c)
+  }
+}
+
+/** Scratch for seenInOutline's per-vertex section test. */
+const worldScratch = new THREE.Vector3()
+
 /** Everything the marking is allowed to touch outside itself. */
 export interface MarkingContext {
   container: HTMLDivElement
@@ -735,121 +854,23 @@ export class SurfaceMarking {
     this.marqueeSvg.style.display = 'none'
   }
 
-  /**
-   * Take every triangle the outline encloses that can be seen.
-   *
-   * A triangle counts when its centre falls inside — the resolution of a scan
-   * is far finer than anything drawn by hand, so where exactly the boundary
-   * cuts a single triangle is below the noise of the gesture itself.
-   *
-   * Seen means two things. The triangle faces the camera, so a window over a
-   * closed part does not take its far wall; and it is the surface in front,
-   * not one hidden behind a nearer wall that faces the same way — both sides
-   * of a fold, a rib and the face behind it (see frontSurface). Facing is
-   * kept as well as depth because it is what keeps the inside of a part cut
-   * open by a section off the marking: that surface faces away, and nothing
-   * in front of it is drawn where the cap closes the cut.
-   *
-   * With "through" on, neither holds and the gesture takes everything it
-   * encloses — the switch is there for a whole rib or a run of spray in one
-   * sweep, and for a scan whose normals came out inverted. What a section has
-   * cut away is never taken: it is not there to be seen through either.
-   */
+  /** Take every triangle the outline encloses that can be seen — see
+   *  seenInOutline. With "through" on the gesture takes everything it
+   *  encloses: the switch is there for a whole rib or a run of spray in one
+   *  sweep, and for a scan whose normals came out inverted. */
   private markMarquee(outline: { x: number; y: number }[], erase: boolean): void {
     const mesh = this.ctx.mesh()
     const marker = this.paint
     if (!mesh || !marker || !this.ctx.paintAttr() || outline.length < 3) return
-    const geometry = mesh.geometry as THREE.BufferGeometry
-    const index = geometry.getIndex()
-    if (!index) return
-    const pos = (geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array
-    const idx = index.array as ArrayLike<number>
-    const vertexCount = pos.length / 3
-
-    const { container, partGroup } = this.ctx
-    const camera = this.ctx.camera()
-    const w = container.clientWidth || 1
-    const h = container.clientHeight || 1
-    partGroup.updateWorldMatrix(true, false)
-    camera.updateMatrixWorld()
-    const toView = new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse, partGroup.matrixWorld)
-    const toClip = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, toView)
-    // A section's planes, in world space like the material holds them.
-    const material = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.Material | undefined
-    const planes = material?.clippingPlanes?.length ? material.clippingPlanes : []
-
-    // Every vertex projected once, rather than three times per triangle: at a
-    // million triangles that is the difference between a gesture that lands
-    // and one that stalls the frame. A parallel projection is affine, so a
-    // triangle's centre on screen is the mean of its corners'; in perspective
-    // that is near enough for triangles a few pixels across.
-    const sx = new Float32Array(vertexCount)
-    const sy = new Float32Array(vertexCount)
-    const sz = new Float32Array(vertexCount)
-    const clipped = new Uint8Array(vertexCount)
-    const planeDistance = planes.map(() => new Float32Array(vertexCount))
-    const p = new THREE.Vector3()
-    const inView = new THREE.Vector3()
-    for (let v = 0; v < vertexCount; v++) {
-      p.set(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2])
-      if (planes.length > 0) {
-        const world = this.scratchA.copy(p).applyMatrix4(partGroup.matrixWorld)
-        for (let k = 0; k < planes.length; k++) planeDistance[k][v] = planes[k].distanceToPoint(world)
-      }
-      // Depth away from the camera in world units, taken before the
-      // projection: clip-space depth is linear only for a parallel camera.
-      sz[v] = -inView.copy(p).applyMatrix4(toView).z
-      p.applyMatrix4(toClip)
-      sx[v] = ((p.x + 1) / 2) * w
-      sy[v] = ((1 - p.y) / 2) * h
-      // Outside the depth range is behind a clipping plane, so it is not on
-      // screen and must not be marked from here.
-      clipped[v] = p.z < -1 || p.z > 1 ? 1 : 0
-    }
-    // A triangle a section cuts through is drawn in part; it counts as there
-    // when its centre is on the kept side, which is where the shader keeps it.
-    const dropped = (t: number): boolean => {
-      const a = idx[t * 3], b = idx[t * 3 + 1], c = idx[t * 3 + 2]
-      if (clipped[a] || clipped[b] || clipped[c]) return true
-      for (const d of planeDistance) if (d[a] + d[b] + d[c] < -3e-6) return true
-      return false
-    }
-
-    // The view direction in the part's own coordinates, so the facing test is
-    // a dot product against the triangle's own normal with no per-triangle
-    // matrix work.
-    const viewLocal = new THREE.Vector3(0, 0, -1)
-      .applyQuaternion(camera.quaternion)
-      .applyMatrix3(new THREE.Matrix3().setFromMatrix4(partGroup.matrixWorld).invert())
-    const anyFacing = marker.backfaces === true
-
-    let minX = w, minY = h, maxX = 0, maxY = 0
-    for (const q of outline) {
-      minX = Math.min(minX, q.x); maxX = Math.max(maxX, q.x)
-      minY = Math.min(minY, q.y); maxY = Math.max(maxY, q.y)
-    }
-    // Only what lies on the screen inside the outline can be marked, so that
-    // is all the depth buffer has to cover.
-    const box = { minX: Math.max(0, minX), minY: Math.max(0, minY), maxX: Math.min(w, maxX), maxY: Math.min(h, maxY) }
-    if (box.minX > box.maxX || box.minY > box.maxY) return
-    const inFront = anyFacing
-      ? null
-      : frontSurface({ index: idx, sx, sy, sz, dropped }, box, pixelSpan(camera, h, sx, sy, sz, clipped, box))
-
-    const test = polygonTester(outline)
     const regions = this.ctx.regions
     const own = this.ctx.graphVertex
     const before = regions.paintCount
-    for (let f = 0; f < idx.length; f += 3) {
-      const a = idx[f], b = idx[f + 1], c = idx[f + 2]
-      if (!test((sx[a] + sx[b] + sx[c]) / 3, (sy[a] + sy[b] + sy[c]) / 3)) continue
-      if (dropped(f / 3)) continue
-      if (!anyFacing && !facesCamera(pos, a, b, c, viewLocal)) continue
-      if (inFront && !inFront(f / 3)) continue
+    this.ctx.partGroup.updateWorldMatrix(true, false)
+    seenInOutline(mesh, this.ctx.camera(), this.ctx.container, outline, marker.backfaces === true, (a, b, c) => {
       regions.markVertex(own(a), erase)
       regions.markVertex(own(b), erase)
       regions.markVertex(own(c), erase)
-    }
+    })
     if (regions.paintCount !== before) {
       this.ctx.paintAttr()!.needsUpdate = true
       this.ctx.invalidate()

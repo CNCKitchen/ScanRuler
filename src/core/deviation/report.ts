@@ -28,6 +28,18 @@ export function reportLengths(units: DisplayUnits) {
   }
 }
 
+/** The colour scale as a report writes it: ±half-width, or both ends where
+ *  they were set apart. */
+export type ScaleRange = number | { low: number; high: number }
+
+function scaleText(range: ScaleRange, units: DisplayUnits): string {
+  const { setting } = reportLengths(units)
+  if (typeof range === 'number') return `±${setting(range)}`
+  if (range.low === -range.high) return `±${setting(range.high)}`
+  const end = (v: number): string => `${v < 0 ? '−' : v > 0 ? '+' : ''}${setting(Math.abs(v))}`
+  return `${end(range.low)} to ${end(range.high)}`
+}
+
 /** The line under a report's title that says what its lengths are in, where
  *  that is not the millimetre everything is held in. */
 export function unitsHeading(units: DisplayUnits): string[] {
@@ -57,7 +69,7 @@ export function buildDeviationReport(
   nominalName: string,
   align: AlignResult,
   stats: DeviationStats,
-  range: number,
+  range: ScaleRange,
   maxDistance: number,
   facingDeg: number | null,
   /** What the lengths are written in — millimetres for the agent. */
@@ -104,7 +116,7 @@ export function buildDeviationReport(
     '',
     `  max search distance  ${setting(maxDistance)}`,
     `  facing limit         ${facingDeg === null ? 'off — the nearest surface counts, whatever it faces' : `${facingDeg}°`}`,
-    `  colour scale         ±${setting(range)}`,
+    `  colour scale         ${scaleText(range, units)}`,
     '',
   ].join('\n')
 }
@@ -119,7 +131,7 @@ export function buildElementReport(
   target: ElementTarget,
   side: MaterialSide,
   stats: DeviationStats,
-  range: number,
+  range: ScaleRange,
   maxDistance: number,
   facingDeg: number | null,
   /** Scan points in the hand-marked region the map was restricted to, or null
@@ -155,7 +167,7 @@ export function buildElementReport(
     }`,
     `  max search distance  ${setting(maxDistance)}`,
     `  facing limit         ${facingDeg === null ? 'off — any surface within the element counts' : `${facingDeg}°`}`,
-    `  colour scale         ±${setting(range)}`,
+    `  colour scale         ${scaleText(range, units)}`,
     '',
   ].join('\n')
 }

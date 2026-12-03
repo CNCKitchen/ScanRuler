@@ -76,6 +76,7 @@ import { CompareView } from './ui/CompareView'
 import { usePreDeformPreview } from './state/preDeformPreviewStore'
 import { formatSigned } from './ui/format'
 import { HoverReadout, type HoverReading } from './ui/HoverReadout'
+import type { WindowExtreme } from './viewer/extremeWindow'
 import { SplitPicker } from './ui/SplitPicker'
 import { MARK_COLOR, mapHeld, useDeviation } from './state/deviationStore'
 import { usePrefs } from './state/prefsStore'
@@ -728,6 +729,21 @@ function Workbench() {
     // A plugin's workspace reads its own map.
     const plugin = activeRef.current
     if (plugin?.readingAt) return plugin.readingAt(hit)
+    // On the map painted on the reference the hit is that mesh's, and so is
+    // the reading: a reading past the search distance is still one there
+    // (see referenceScale), and only a point with no scan behind it has none.
+    if (hit.onReference) {
+      const values = maps.referenceMap.current?.values
+      if (!values) return null
+      const [a, b, c] = hit.vertices
+      const [wa, wb, wc] = hit.weights
+      const value = values[a] * wa + values[b] * wb + values[c] * wc
+      const len = boundLength(usePrefs.getState().units)
+      const at = { value, x: hit.clientX, y: hit.clientY }
+      return Number.isFinite(value)
+        ? { ...at, text: `${formatSigned(value, len.units)} ${len.word()}`, muted: false }
+        : { ...at, text: 'no scan behind the reference', muted: true }
+    }
     const onThickness = workspace === 'thickness'
     const values = onThickness
       ? thickness.current
@@ -760,6 +776,50 @@ function Workbench() {
     hoverSink.current?.(hit ? readingAt(hit) : null)
   }
 
+  /** A pin window let go of — Shift-drag for the highest reading it
+   *  encloses, Ctrl/⌘-drag for the lowest — pinned where that reading is.
+   *  Only measured readings count: the grey a map leaves bare is no reading,
+   *  so a window that takes in a fixture past the search distance still pins
+   *  the part. */
+  const handlePinWindow = (extreme: WindowExtreme, found: { onReference: boolean; vertices: Uint32Array }[]) => {
+    if (commandRunning()) return
+    const workspace = useShell.getState().workspace
+    if (workspace !== 'deviation' && workspace !== 'thickness') return
+    const dev = useDeviation.getState()
+    // Each map's values, and the window of them that is a measurement — the
+    // same one the map is painted through.
+    const fieldOf = (onReference: boolean): { values: Float32Array; lo: number; hi: number } | null => {
+      // Finite only: a point with no wall found, or no scan behind the
+      // reference, reads NaN or infinite, and is no reading.
+      if (workspace === 'thickness') return thickness.current ? { values: thickness.current, lo: 0, hi: Number.MAX_VALUE } : null
+      if (onReference) {
+        const values = maps.referenceMap.current?.values
+        return values ? { values, lo: -Number.MAX_VALUE, hi: Number.MAX_VALUE } : null
+      }
+      const values = dev.source === 'element' ? elementField.current : deviation.current
+      return values ? { values, lo: -dev.maxDistance, hi: dev.maxDistance } : null
+    }
+    let best: { value: number; vertex: number; onReference: boolean } | null = null
+    for (const { onReference, vertices } of found) {
+      const field = fieldOf(onReference)
+      if (!field) continue
+      const { values, lo, hi } = field
+      for (let i = 0; i < vertices.length; i++) {
+        const v = values[vertices[i]]
+        if (!(v >= lo && v <= hi)) continue
+        if (!best || (extreme === 'max' ? v > best.value : v < best.value)) best = { value: v, vertex: vertices[i], onReference }
+      }
+    }
+    if (!best) {
+      useStore.getState().setStatus('Nothing measured inside that window to pin.')
+      return
+    }
+    const point = sceneRef.current?.vertexPoint(best.vertex, best.onReference)
+    if (!point) return
+    if (workspace === 'thickness') useThickness.getState().addProbe(point, best.value)
+    else dev.addProbe(point, best.value)
+  }
+
   const handlePick = (hit: PickHit) => {
     // An agent's command has the panel's box open: a click now would land in
     // it. The person watches until it is done.
@@ -775,7 +835,7 @@ function Workbench() {
     }
     if (workspace !== 'elements') {
       const reading = readingAt(hit)
-      if (!reading) return
+      if (!reading || !Number.isFinite(reading.value)) return
       if (workspace === 'thickness') useThickness.getState().addProbe(hit.point, reading.value)
       else useDeviation.getState().addProbe(hit.point, reading.value)
       return
@@ -1282,6 +1342,7 @@ function Workbench() {
   const markStraight = useMark((s) => s.straight)
   const workspace = useShell((s) => s.workspace)
   const range = useDeviation((s) => s.range)
+  const rangeLow = useDeviation((s) => s.rangeLow)
   const maxDistance = useDeviation((s) => s.maxDistance)
   const bands = useDeviation((s) => s.bands)
   const thickLow = useThickness((s) => s.low)
@@ -1486,7 +1547,7 @@ function Workbench() {
   // The two legends, built from the same instrument — they differ in the scale
   // they are read through and in which figures belong underneath.
   const deviationLegend: { scale: FieldScale; stats: LegendStat[] | null } = {
-    scale: deviationScale(range, maxDistance, bands),
+    scale: deviationScale({ low: rangeLow ?? -range, high: range }, maxDistance, bands),
     stats: stats && [
       { label: 'min', value: mm(stats.min) },
       { label: 'max', value: mm(stats.max) },
@@ -1731,6 +1792,7 @@ function Workbench() {
               onWorldPlanePick={handleWorldPlanePick}
               onPaintChange={handlePaintChange}
               onExtendDrag={handleExtendDrag}
+              onPinWindow={handlePinWindow}
             />
             {/* After the viewport, so the scene exists when its effects first run. */}
             <SceneSync
@@ -1839,6 +1901,15 @@ function Workbench() {
               histogram={histogram}
               showHistogram={showHistogram}
               zeroAt={0}
+              // A figure typed at either end of the scale: while the ends are
+              // linked it sets the half-width, whichever end it was typed at
+              // and whatever its sign; set apart, it moves that end alone.
+              onLimit={(end, v) => {
+                const dev = useDeviation.getState()
+                if (dev.rangeLow === null) dev.setRange(Math.abs(v))
+                else if (end === 'high') dev.setRangeEnds(dev.rangeLow, v)
+                else dev.setRangeEnds(v, dev.range)
+              }}
               // The sign is the one thing a deviation map cannot leave implicit.
               // Against a reference part it names a side of that surface; against
               // a fitted element there is no solid to be outside of, only more or

@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { importStep, writeBinarySTL } from 'meshstep'
 import { cubeStep } from '../tests/stepFixtures.ts'
-import { check, finish, launchApp, loadScan, pixelDiff, sleep } from './e2e-lib.mjs'
+import { check, finish, launchApp, loadScan, openFold, pixelDiff, sleep } from './e2e-lib.mjs'
 
 const SIZE = 20
 
@@ -149,6 +149,7 @@ check(back.zoom < to.zoom / 1.3, `pinching back zooms out again (zoom ${to.zoom.
 await sleep(SETTLE)
 
 // ---- the map played as motion -------------------------------------------------
+await openFold(page, 'deformation')
 await page.click('[data-test=animate-deformation]')
 await sleep(800)
 n = await framesOver(1000)

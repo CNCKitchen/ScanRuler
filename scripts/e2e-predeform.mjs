@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { importStep, writeBinarySTL } from 'meshstep'
 import { cubeStep } from '../tests/stepFixtures.ts'
-import { check, finish, launchApp, loadScan, shotPath, sleep } from './e2e-lib.mjs'
+import { check, finish, launchApp, loadScan, openFold, shotPath, sleep } from './e2e-lib.mjs'
 
 const SIZE = 20
 
@@ -92,7 +92,7 @@ await page.click('[data-test=workspace-deviation]')
 await loadScan(page, scanPath, { inputSelector: '[data-test=start-scan] input[type=file]', timeout: 300_000, settle: 0 })
 await (await page.$('[data-test=slot-reference] input[type=file]')).uploadFile(stepPath)
 await page.waitForFunction(() => document.querySelector('[data-test=align-auto]')?.disabled === false, { timeout: 300_000 })
-check(!(await page.$('[data-test=preview-predeformed]')), 'the preview key is not offered before a map is measured')
+check(!(await page.$('[data-test=fold-deformation]')), 'the deformation section is not offered before a map is measured')
 
 await page.click('[data-test=align-auto]')
 await page.waitForSelector('[data-test=deviation-legend]', { timeout: 300_000 })
@@ -100,6 +100,7 @@ await page.waitForFunction(() => !document.querySelector('[data-test=fitting-chi
 await sleep(700)
 
 // ---- the key is there, the second key and the viewport are not ---------------
+await openFold(page, 'deformation')
 await page.waitForSelector('[data-test=preview-predeformed]')
 check(!(await page.$('[data-test=update-predeformed]')), 'Update pre-deform waits for the preview to be up')
 check(!(await halfShown()), 'no second viewport before the preview is asked for')

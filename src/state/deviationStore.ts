@@ -46,6 +46,12 @@ export type MapStatus = 'idle' | 'running' | 'ready'
  *  time has no readout yet. That is what lets the panel and the scale beside
  *  the slider stay mounted while it is re-measured, and not under the finger
  *  that is dragging it. What reads the map itself asks for 'ready'. */
+/** The two ends of the colour scale, in mm: ±`range` while they are
+ *  linked, each its own once set apart. */
+export function scaleEnds(s: Pick<DeviationState, 'range' | 'rangeLow'>): { low: number; high: number } {
+  return { low: s.rangeLow ?? -s.range, high: s.range }
+}
+
 export function mapHeld(s: Pick<DeviationState, 'source' | 'elementStatus' | 'mapStatus' | 'stats'>): boolean {
   return s.source === 'element'
     ? s.elementStatus === 'ready' || (s.elementStatus === 'running' && s.stats !== null)
@@ -153,8 +159,13 @@ interface DeviationState extends ProbeSlice {
   /** The element being measured against is drawn over the map. */
   showElement: boolean
 
-  /** Half-width of the colour scale, in mm. Zero is always the centre. */
+  /** The top of the colour scale, in mm — and while the two ends are linked
+   *  (`rangeLow` null) its half-width, zero at the centre. */
   range: number
+  /** The bottom of the colour scale, in mm, once it is set apart from the
+   *  top; null keeps it at −`range`, the scale symmetric about zero. See
+   *  scaleEnds. */
+  rangeLow: number | null
   rangeAuto: boolean
   /** Deviation past this has no counterpart and is not drawn as a measurement. */
   maxDistance: number
@@ -279,7 +290,15 @@ interface DeviationState extends ProbeSlice {
    *  it. */
   setMapFacing: (deg: number | null) => void
   setReadout: (stats: DeviationStats, histogram: FieldHistogram) => void
+  /** A symmetric scale, ±`range`: links the two ends again if they were
+   *  apart. */
   setRange: (range: number) => void
+  /** Both ends of the scale as given, apart from each other. A pair that is
+   *  not low below high is left alone. */
+  setRangeEnds: (low: number, high: number) => void
+  /** Link the two ends — the scale symmetric about zero, as wide as the
+   *  wider end was — or set them apart, where they are now. */
+  setRangeLinked: (linked: boolean) => void
   setMaxDistance: (d: number) => void
   setBands: (bands: number | null) => void
   setTolerance: (t: number) => void
@@ -390,11 +409,14 @@ export const useDeviation = create<DeviationState>()((set, get) => ({
   // there rather than tighter means the first map a session measures is never
   // read off a scale narrower than the one the tool would have chosen.
   range: MAX_AUTO_RANGE,
+  rangeLow: null,
   rangeAuto: true,
   maxDistance: 3,
   bands: null,
   tolerance: 0.1,
-  showHistogram: false,
+  // On from the start: how much of the part sits at each colour is most of
+  // what the scale is read for.
+  showHistogram: true,
   // On by default: the reference appears the moment it is loaded so it can be
   // checked for being the right part, and stays visible through the alignment
   // so the fit can be watched. It is switched off once the map exists, since
@@ -619,7 +641,16 @@ export const useDeviation = create<DeviationState>()((set, get) => ({
 
   setReadout: (stats, histogram) => set({ stats, histogram }),
 
-  setRange: (range) => set({ range: Math.max(1e-4, range), rangeAuto: false }),
+  setRange: (range) => set({ range: Math.max(1e-4, range), rangeLow: null, rangeAuto: false }),
+  setRangeEnds: (low, high) =>
+    set(() => (Number.isFinite(low) && Number.isFinite(high) && high - low >= 1e-4 ? { range: high, rangeLow: low, rangeAuto: false } : {})),
+  setRangeLinked: (linked) =>
+    set((s) => {
+      if (linked === (s.rangeLow === null)) return {}
+      return linked
+        ? { range: Math.max(1e-4, Math.abs(s.range), Math.abs(s.rangeLow!)), rangeLow: null, rangeAuto: false }
+        : { rangeLow: -s.range, rangeAuto: false }
+    }),
   setMaxDistance: (maxDistance) =>
     set({ maxDistance: Math.max(1e-4, maxDistance), maxDistanceAuto: false }),
   setBands: (bands) => set({ bands }),

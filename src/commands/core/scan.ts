@@ -510,7 +510,7 @@ function deviationValues() {
   const values = d.source === 'element' ? maps.elementField.current : maps.deviation.current
   const ready = d.source === 'element' ? d.elementStatus === 'ready' : d.mapStatus === 'ready'
   if (!ready || !values) throw new CommandError('invalid_state', 'There is no deviation map to read — deviation.align measures one against the reference part, deviation.set_target one against an element.')
-  return { values, search: d.maxDistance, source: d.source, range: d.range }
+  return { values, search: d.maxDistance, source: d.source, range: d.range, rangeLow: d.rangeLow }
 }
 
 /** The grid of rays a map is read over: looking along an axis, or square
@@ -833,7 +833,7 @@ const heightmap: Command<{
     // A deviation in the workspace's own colours over its range; a relief
     // even about zero; a height from its lowest to its highest.
     const reach = Math.max(Math.abs(lo), Math.abs(hi)) || 1
-    const [low, high] = !valued ? [0, 1] : dev ? [-dev.range, dev.range] : of === 'relief' ? [-reach, reach] : [lo, hi]
+    const [low, high] = !valued ? [0, 1] : dev ? [dev.rangeLow ?? -dev.range, dev.range] : of === 'relief' ? [-reach, reach] : [lo, hi]
     const what = of === 'height' ? (frame ? 'Height' : names[k].toUpperCase()) : of === 'deviation' ? 'Deviation' : 'Relief'
     const png = await heightPicturePng({
       values,

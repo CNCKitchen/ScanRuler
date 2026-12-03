@@ -27,6 +27,7 @@ import {
   finish,
   launchApp,
   loadScan,
+  openFold,
   pixelDiff,
   previewReady,
   shotPath,
@@ -214,6 +215,7 @@ const viewClip = { x: view.x, y: view.y, width: view.w, height: view.h }
 const frame = () => page.screenshot({ clip: viewClip, encoding: 'base64' })
 const atRest = await frame()
 const range = Number(await page.$eval('[data-test=range-value]', (el) => el.value))
+await openFold(page, 'deformation')
 await click(page, '[data-test=animate-deformation]')
 await sleep(500)
 const lowest = await deflection()

@@ -14,7 +14,7 @@ import type { MeshWorkerClient, ReferenceDeviationResult } from '../core/workerC
 import type { SceneManager } from '../viewer/SceneManager'
 import { useStore } from '../state/store'
 import { clearHistory } from '../state/historyStore'
-import { useDeviation, type MapSide } from '../state/deviationStore'
+import { scaleEnds, useDeviation, type MapSide } from '../state/deviationStore'
 import { rigidToColumnMajor } from '../core/deviation/rigid'
 import { useMark } from '../state/markStore'
 import { buildDeviationReport, buildElementReport } from '../core/deviation/report'
@@ -623,7 +623,7 @@ export function deviationWorkspace({
         target,
         dev.targetSide,
         stats,
-        dev.range,
+        scaleEnds(dev),
         dev.maxDistance,
         dev.targetFacingDeg,
         dev.targetScope === 'marked' ? dev.scopeCount : null,
@@ -636,7 +636,7 @@ export function deviationWorkspace({
       dev.nominalName ?? '',
       dev.align,
       stats,
-      dev.range,
+      scaleEnds(dev),
       dev.maxDistance,
       dev.mapFacingDeg,
       units,

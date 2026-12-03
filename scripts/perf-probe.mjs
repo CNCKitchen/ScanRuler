@@ -694,6 +694,11 @@ try {
     { label: 'Deviation: tolerance change (0.08)', action: toleranceTo(0.08), before: tolField, settle: 1500 },
   ])
   await ensureProbes()
+  // The animation and the volume error are folded away at the panel's foot.
+  for (const id of ['deformation', 'volume']) {
+    const fold = await page.$(`[data-test=fold-${id}]`)
+    if (fold && (await fold.evaluate((e) => e.getAttribute('aria-expanded'))) !== 'true') await fold.click()
+  }
   await run([
     { label: 'Deviation: animate on', sel: '[data-test=animate-deformation]', settle: 2500 },
     // Plan task 10: the deflect buffer is kept, so stopping the animation uploads next to nothing.

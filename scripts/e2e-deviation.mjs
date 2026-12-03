@@ -14,6 +14,7 @@ import {
   finish,
   launchApp,
   loadScan,
+  openFold,
   pixelDiff,
   repoFile,
   requireFixture,
@@ -140,7 +141,7 @@ if (refacedStats !== facedStats) {
 }
 
 // ---- scale controls -------------------------------------------------------
-await page.click('[data-test=toggle-histogram]')
+// The histogram is beside the scale from the start.
 await page.waitForSelector('[data-test=deviation-histogram]')
 const bars = await page.$$eval('[data-test=deviation-histogram] span', (els) =>
   els.filter((e) => parseFloat(e.style.width) > 0).length,
@@ -171,6 +172,7 @@ const viewClip = await page.$eval('.viewslot canvas', (el) => {
 })
 const frame = () => page.screenshot({ clip: viewClip, encoding: 'base64' })
 const atRest = await frame()
+await openFold(page, 'deformation')
 await page.click('[data-test=animate-deformation]')
 await sleep(300)
 const suggested = Number(await page.$eval('[data-test=anim-scale]', (el) => el.value))

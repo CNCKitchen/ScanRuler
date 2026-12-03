@@ -23,17 +23,19 @@ export interface DeviationStats extends FieldStats {
   tolerance: number
 }
 
-/** How a deviation field is read as colour: symmetric about zero, the low
- *  end of the ramp below and the high end above — blue and red on jet — with
- *  everything past the search distance left bare. */
+/** How a deviation field is read as colour: the low end of the ramp below
+ *  and the high end above — blue and red on jet — with everything past the
+ *  search distance left bare. A plain `range` is symmetric about zero, ±range;
+ *  the two ends can also be given apart. */
 export function deviationScale(
-  range: number,
+  range: number | { low: number; high: number },
   maxDistance: number,
   bands: number | null,
 ): FieldScale {
+  const { low, high } = typeof range === 'number' ? { low: -range, high: range } : range
   return {
-    low: -range,
-    high: range,
+    low,
+    high,
     bands,
     validMin: -maxDistance,
     validMax: maxDistance,

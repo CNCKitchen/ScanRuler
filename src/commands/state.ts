@@ -311,11 +311,14 @@ export function describeDeviation() {
         : null,
     settings: {
       range: d.range,
+      // Set apart in the panel or on the scale: the bottom end, and `range`
+      // is then the top end alone.
+      ...(d.rangeLow !== null ? { rangeLow: d.rangeLow } : {}),
       maxDistance: d.maxDistance,
       bands: d.bands,
       tolerance: d.tolerance,
       facingDeg: d.mapFacingDeg,
-      colormap: describeColormap(usePrefs.getState().colormap, d.range),
+      colormap: describeColormap(usePrefs.getState().colormap, d.range, d.rangeLow ?? -d.range),
       // The map switch: off, nothing is painted, whatever is measured.
       show: d.showMap,
     },
@@ -324,21 +327,24 @@ export function describeDeviation() {
 
 /** The colour map the deviation is drawn in — a browser preference, so an
  *  agent reading a render cannot assume jet's green, red and blue: the map's
- *  name and what its ramp shows at −range, 0 and +range, and the caps past
- *  either end. */
-export function describeColormap(id: string, range: number) {
+ *  name and what its ramp shows at the bottom of the scale, at zero and at
+ *  the top, and the caps past either end. The bottom is −range unless the
+ *  ends were set apart. */
+export function describeColormap(id: string, range: number, low = -range) {
   const map = colormapById(id)
   const at = (t: number): [number, number, number] => {
     const out: [number, number, number] = [0, 0, 0]
     rampColor(map, t, out)
     return out
   }
+  const span = range - low
   return {
     id: map.id,
-    low: { mm: -range, rgb: at(0) },
-    zero: { mm: 0, rgb: at(0.5) },
+    low: { mm: low, rgb: at(0) },
+    // Zero where it falls on the scale — the middle while it is symmetric.
+    ...(low < 0 && range > 0 ? { zero: { mm: 0, rgb: at(-low / span) } } : {}),
     high: { mm: range, rgb: at(1) },
-    under: { mm: `< ${-range}`, rgb: [...map.under] as [number, number, number] },
+    under: { mm: `< ${low}`, rgb: [...map.under] as [number, number, number] },
     over: { mm: `> ${range}`, rgb: [...map.over] as [number, number, number] },
     unmeasured: { rgb: [...UNMEASURED_RGB] as [number, number, number] },
   }

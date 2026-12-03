@@ -196,6 +196,15 @@ export async function click(page, sel, { timeout = 10_000 } = {}) {
   await page.click(sel)
 }
 
+/** Open a panel section folded away behind its heading (ui/FoldSection),
+ *  by its id — the deviation panel's `deformation` and `volume` — if it is
+ *  not open already. */
+export async function openFold(page, id, { timeout = 10_000 } = {}) {
+  const sel = `[data-test=fold-${id}]`
+  await page.waitForSelector(sel, { timeout })
+  if ((await page.$eval(sel, (el) => el.getAttribute('aria-expanded'))) !== 'true') await page.click(sel)
+}
+
 /** A switch in the menu over a part's key on the view bar (ui/PartKey), by
  *  the key's and the switch's data-test names: the menu opened from the
  *  key's caret, the switch pressed, and the menu let close with the pointer

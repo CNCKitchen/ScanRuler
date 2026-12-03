@@ -28,8 +28,11 @@ import { CopyButton } from './CopyButton'
 import { formatSigned } from './format'
 import { useLength } from '../app/useUnits'
 import { lengthInputText } from '../core/units'
+import { FoldSection } from './FoldSection'
+import { Icon } from './icons'
 import { InfoDot } from './InfoDot'
 import { MarkTools } from './MarkTools'
+import { OriginGroup } from './OriginGroup'
 import { ModelSlot } from './ModelSlot'
 import { NumberField } from './NumberField'
 import { ProbeList } from './ProbeList'
@@ -159,6 +162,7 @@ export function DeviationPanel({
       nominalTriangles: s.nominalTriangles,
       probes: s.probes,
       range: s.range,
+      rangeLow: s.rangeLow,
       removeProbe: s.removeProbe,
       scopeCount: s.scopeCount,
       targetScope: s.targetScope,
@@ -168,6 +172,8 @@ export function DeviationPanel({
       setLocalMaxDistance: s.setLocalMaxDistance,
       setMaxDistance: s.setMaxDistance,
       setRange: s.setRange,
+      setRangeEnds: s.setRangeEnds,
+      setRangeLinked: s.setRangeLinked,
       setShowElement: s.setShowElement,
       setShowHistogram: s.setShowHistogram,
       setSource: s.setSource,
@@ -230,6 +236,10 @@ export function DeviationPanel({
   }, [preActive, preEdge, d.nominalName, d.nominalTriangles])
 
   const onElement = d.source === 'element'
+  // The colour scale's two ends, linked — symmetric about zero — until they
+  // are set apart.
+  const linked = d.rangeLow === null
+  const low = d.rangeLow ?? -d.range
   const busy = scanBusy || d.nominalBusy || d.alignStatus === 'running' || d.mapStatus === 'running'
   const ready = Boolean(scanName && d.nominalName)
   const aligned = d.alignStatus === 'done' && d.align !== null
@@ -340,6 +350,9 @@ export function DeviationPanel({
             onOpen={onOpenNominal}
           />
         )}
+        {/* The coordinate planes and axes, shown or put away here as in
+            the other workspaces' lists. */}
+        {scanName && <OriginGroup />}
       </div>
 
       {onElement && (
@@ -598,8 +611,6 @@ export function DeviationPanel({
         </div>
       )}
 
-      {!onElement && aligned && <VolumeSection className={aside} onMeasure={onMeasureVolume} onFrame={onFrame} />}
-
       {hasMap && (
         <>
           <div className={aside}>
@@ -607,9 +618,16 @@ export function DeviationPanel({
               Colour scale
               <InfoDot title="Colour scale">
                 <p>
-                  How the measured deviation is painted onto the scan. Zero always sits at the
-                  centre of the scale, on green; anything past either end is drawn in a dark cap so
-                  it cannot be mistaken for the limit itself.
+                  How the measured deviation is painted onto the scan. <b>Max</b> and <b>Min</b> are
+                  the two ends of the scale; anything past either end is drawn in a dark cap so it
+                  cannot be mistaken for the limit itself.
+                </p>
+                <p>
+                  The two are <b>linked</b> to start with: the scale runs evenly either side of
+                  zero, which sits at the centre, on green, and setting one end sets the other. The
+                  link key beside them sets them apart, for a part that is meant to be out one way
+                  more than the other — and links them again, as wide as the wider end. The figures
+                  at the ends of the scale beside the map set them too: click one and type.
                 </p>
                 <p>
                   <b>Positive is outside the reference</b> — material the reference does not have,
@@ -617,7 +635,7 @@ export function DeviationPanel({
                   scan does not, painted cool. Both ends of the scale say so beside the map.
                 </p>
                 <p>
-                  The slider is logarithmic, so the same control serves{' '}
+                  The slider, there while the ends are linked, is logarithmic, so the same control serves{' '}
                   {inches ? 'a 0.001 in print and a 0.2 in' : `a 0.02 ${len.word()} print and a 5 ${len.word()}`}{' '}
                   warp. <b>Bands</b> replaces the continuous ramp with discrete steps, which is
                   easier to read off a screenshot or a printed report.
@@ -628,29 +646,58 @@ export function DeviationPanel({
                 </p>
               </InfoDot>
             </div>
-            <input
-              className="slider"
-              type="range"
-              data-test="range-slider"
-              min={Math.log10(len.toDisplay(10 ** -3))}
-              max={Math.log10(len.toDisplay(10 ** 1.4))}
-              step={0.01}
-              // Logarithmic: a scale that has to serve both a 0.02 mm print and
-              // a 5 mm warp cannot be linear without one end being unusable. It
-              // runs in the units shown, so it settles on figures round in them.
-              value={Math.log10(len.toDisplay(d.range))}
-              onChange={(e) => d.setRange(len.fromDisplay(Number((10 ** Number(e.target.value)).toPrecision(2))))}
-            />
-            <NumberField
-              label="Range ±"
-              testId="range-value"
-              value={d.range}
-              step={0.01}
-              min={0.0001}
-              kind="length"
-              onCommit={d.setRange}
-              hint="Half-width of the colour scale. Zero always sits at the centre, on green; positive is outside the reference, negative inside it, and anything past either end is drawn in a dark cap."
-            />
+            {linked && (
+              <input
+                className="slider"
+                type="range"
+                data-test="range-slider"
+                min={Math.log10(len.toDisplay(10 ** -3))}
+                max={Math.log10(len.toDisplay(10 ** 1.4))}
+                step={0.01}
+                // Logarithmic: a scale that has to serve both a 0.02 mm print and
+                // a 5 mm warp cannot be linear without one end being unusable. It
+                // runs in the units shown, so it settles on figures round in them.
+                value={Math.log10(len.toDisplay(d.range))}
+                onChange={(e) => d.setRange(len.fromDisplay(Number((10 ** Number(e.target.value)).toPrecision(2))))}
+              />
+            )}
+            <div className={'scaleends' + (linked ? ' linked' : '')}>
+              <div className="scaleends-fields">
+                <NumberField
+                  label="Max"
+                  testId="range-value"
+                  value={d.range}
+                  step={0.01}
+                  min={linked ? 0.0001 : -Infinity}
+                  kind="length"
+                  // Linked, a figure typed at either end is the half-width.
+                  onCommit={(v) => (linked ? d.setRange(Math.abs(v)) : d.setRangeEnds(low, v))}
+                />
+                <NumberField
+                  label="Min"
+                  testId="range-low"
+                  value={low}
+                  step={0.01}
+                  min={-Infinity}
+                  kind="length"
+                  onCommit={(v) => (linked ? d.setRange(Math.abs(v)) : d.setRangeEnds(v, d.range))}
+                />
+              </div>
+              <button
+                type="button"
+                className={'linkkey' + (linked ? ' on' : '')}
+                data-test="range-link"
+                aria-pressed={linked}
+                title={
+                  linked
+                    ? 'Max and Min are linked: the scale runs evenly either side of zero. Click to set them apart'
+                    : 'Max and Min are set apart. Click to link them again, evenly either side of zero, as wide as the wider end'
+                }
+                onClick={() => d.setRangeLinked(!linked)}
+              >
+                <Icon name={linked ? 'link' : 'unlink'} size={16} />
+              </button>
+            </div>
             <ScaleControls
               bands={d.bands}
               onBands={d.setBands}
@@ -666,8 +713,170 @@ export function DeviationPanel({
           </div>
 
           <div className={aside}>
-            <div className="sec-head">
-              Deformation
+            <div className="sec-head">What counts as measured</div>
+            <NumberField
+              label="Max search distance"
+              testId="max-distance"
+              value={d.maxDistance}
+              step={0.1}
+              min={0.0001}
+              kind="length"
+              onCommit={d.setMaxDistance}
+              hint={
+                onElement ? (
+                  <>
+                    <p>How far off the element a scan point may be and still be measured.</p>
+                    <p>
+                      Beyond it the surface is left in plain grey and kept out of the statistics —
+                      which is what keeps a neighbouring feature inside the element's footprint from
+                      being reported as enormous error.
+                    </p>
+                    <p>
+                      Display only, so it can be dialled either way with the map following
+                      immediately. How far the element reaches <i>sideways</i> is set by extending
+                      it in the 3D Measure workspace.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p>How far a scan point may look for reference surface.</p>
+                    <p>
+                      Beyond it there is nothing to deviate from, so that surface is left in plain
+                      grey and kept out of the statistics — which is what stops scan spray and a
+                      stray fixture from being reported as enormous error.
+                    </p>
+                    <p>Display only: it never affects the alignment.</p>
+                  </>
+                )
+              }
+            />
+            {onElement && (
+              <>
+                <label className="checkrow">
+                  <input
+                    type="checkbox"
+                    data-test="toggle-facing"
+                    checked={d.targetFacingDeg !== null}
+                    onChange={(e) => d.setTargetFacing(e.target.checked ? 60 : null)}
+                  />
+                  <span>Surface must face the element</span>
+                  <InfoDot title="Surface must face the element">
+                    <p>
+                      An element is a surface with a side to it, and only the scan surface lying on
+                      that side is the surface being measured. A plane fitted on the top of a{' '}
+                      {inches ? '0.4 in' : `10 ${len.word()}`} plate reaches the underside of it too
+                      — and would report it as {inches ? '0.4 in' : 'ten millimetres'} of missing
+                      material.
+                    </p>
+                    <p>
+                      With this on, a scan point whose own normal points away from the element's is
+                      left out, so the far side of a wall and the back of a rib stay grey.
+                    </p>
+                  </InfoDot>
+                </label>
+                {d.targetFacingDeg !== null && (
+                  <NumberField
+                    label="Max. deviation of normals"
+                    testId="facing-deg"
+                    value={d.targetFacingDeg}
+                    step={5}
+                    min={1}
+                    unit="°"
+                    onCommit={(v) => d.setTargetFacing(v)}
+                    hint="How far the scan may be from facing the way the element faces and still count. Wide enough to keep a genuinely warped surface, tight enough to leave the other side of a wall out."
+                  />
+                )}
+              </>
+            )}
+            {!onElement && (
+              <>
+                <label className="checkrow">
+                  <input
+                    type="checkbox"
+                    data-test="toggle-map-facing"
+                    disabled={busy}
+                    checked={d.mapFacingDeg !== null}
+                    onChange={(e) => onMapFacing(e.target.checked ? DEFAULT_MAP_FACING_DEG : null)}
+                  />
+                  <span>Reference must face the same way</span>
+                  <InfoDot title="Reference must face the same way">
+                    <p>
+                      The nearest reference surface is not always the one a point came off. Across
+                      a thin wall, a point sunk more than half the wall's thickness is nearer the
+                      far side of the wall than its own — and reads too small, or with the wrong
+                      sign once it is through.
+                    </p>
+                    <p>
+                      With this on, reference surface facing away from the scan at that point is
+                      stepped over, and the point is measured against the nearest surface that
+                      faces its way. A point with no such surface anywhere near is left grey.
+                    </p>
+                    <p>
+                      Everywhere else the reading is the plain closest point, as before. Which way
+                      the scan faces is read off its own normals. Changing this measures the map
+                      again.
+                    </p>
+                  </InfoDot>
+                </label>
+                {d.mapFacingDeg !== null && (
+                  <NumberField
+                    label="Max. deviation of normals"
+                    testId="map-facing-deg"
+                    value={d.mapFacingDeg}
+                    step={5}
+                    min={1}
+                    unit="°"
+                    disabled={busy}
+                    onCommit={(v) => onMapFacing(v)}
+                    hint="How far the reference surface may be from facing the way the scan does and still be measured against. 90° steps over only surface facing away. Tighter also re-reads the steep sides of edges the scan has rounded over, against the face beside the nearest one."
+                  />
+                )}
+              </>
+            )}
+            <NumberField
+              label="Tolerance ±"
+              value={d.tolerance}
+              step={0.01}
+              min={0.0001}
+              kind="length"
+              onCommit={d.setTolerance}
+              hint={
+                <>
+                  <p>
+                    The band the <b>within ±{setting(d.tolerance)}</b> figure under the scale counts.
+                  </p>
+                  <p>
+                    It is a tally, not a filter: it does not change the colours or what was
+                    measured. Set the range to the same number if you want the map itself to draw
+                    the line.
+                  </p>
+                </>
+              }
+            />
+          </div>
+
+          <ProbeList
+            className={aside}
+            probes={d.probes}
+            rowTestId="probe-row"
+            format={(v) => formatSigned(v, len.units)}
+            onRemove={d.removeProbe}
+            onClear={d.clearProbes}
+          />
+        </>
+      )}
+
+      {/* The tools most people never need, folded away at the foot of the
+          panel under everything that reads the map. */}
+      {!onElement && aligned && <VolumeSection className={aside} onMeasure={onMeasureVolume} onFrame={onFrame} />}
+      {hasMap && (
+          <FoldSection
+            id="deformation"
+            icon="deform"
+            title="Deformation"
+            className={aside}
+            tally={d.animate ? 'playing' : undefined}
+            info={
               <InfoDot title="Animated deformation">
                 <p>
                   Plays the map as motion, the way an FE package animates a deformed shape: the part
@@ -684,7 +893,7 @@ export function DeviationPanel({
                   smoothed over about a hundredth of the part’s size, so the scanner’s
                   noise and the edges of holes stay at their true size and ride along instead of
                   being blown up into fur. A reading past the end of the <b>colour scale</b> moves
-                  only as far as the end, and points with no reading, the grey ones, stay where
+                  only as far as the end — the farther one, where the two were set apart — and points with no reading, the grey ones, stay where
                   they are — widen the range to let more of the part move.
                 </p>
                 <p>
@@ -697,7 +906,8 @@ export function DeviationPanel({
                   are the part as measured, and so is an exported scan.
                 </p>
               </InfoDot>
-            </div>
+            }
+          >
             <button
               className={d.animate ? 'block on' : 'block'}
               data-test="animate-deformation"
@@ -867,160 +1077,7 @@ export function DeviationPanel({
                 <b>Scan</b> key on the view bar.
               </p>
             )}
-          </div>
-
-          <div className={aside}>
-            <div className="sec-head">What counts as measured</div>
-            <NumberField
-              label="Max search distance"
-              testId="max-distance"
-              value={d.maxDistance}
-              step={0.1}
-              min={0.0001}
-              kind="length"
-              onCommit={d.setMaxDistance}
-              hint={
-                onElement ? (
-                  <>
-                    <p>How far off the element a scan point may be and still be measured.</p>
-                    <p>
-                      Beyond it the surface is left in plain grey and kept out of the statistics —
-                      which is what keeps a neighbouring feature inside the element's footprint from
-                      being reported as enormous error.
-                    </p>
-                    <p>
-                      Display only, so it can be dialled either way with the map following
-                      immediately. How far the element reaches <i>sideways</i> is set by extending
-                      it in the 3D Measure workspace.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p>How far a scan point may look for reference surface.</p>
-                    <p>
-                      Beyond it there is nothing to deviate from, so that surface is left in plain
-                      grey and kept out of the statistics — which is what stops scan spray and a
-                      stray fixture from being reported as enormous error.
-                    </p>
-                    <p>Display only: it never affects the alignment.</p>
-                  </>
-                )
-              }
-            />
-            {onElement && (
-              <>
-                <label className="checkrow">
-                  <input
-                    type="checkbox"
-                    data-test="toggle-facing"
-                    checked={d.targetFacingDeg !== null}
-                    onChange={(e) => d.setTargetFacing(e.target.checked ? 60 : null)}
-                  />
-                  <span>Surface must face the element</span>
-                  <InfoDot title="Surface must face the element">
-                    <p>
-                      An element is a surface with a side to it, and only the scan surface lying on
-                      that side is the surface being measured. A plane fitted on the top of a{' '}
-                      {inches ? '0.4 in' : `10 ${len.word()}`} plate reaches the underside of it too
-                      — and would report it as {inches ? '0.4 in' : 'ten millimetres'} of missing
-                      material.
-                    </p>
-                    <p>
-                      With this on, a scan point whose own normal points away from the element's is
-                      left out, so the far side of a wall and the back of a rib stay grey.
-                    </p>
-                  </InfoDot>
-                </label>
-                {d.targetFacingDeg !== null && (
-                  <NumberField
-                    label="Max. deviation of normals"
-                    testId="facing-deg"
-                    value={d.targetFacingDeg}
-                    step={5}
-                    min={1}
-                    unit="°"
-                    onCommit={(v) => d.setTargetFacing(v)}
-                    hint="How far the scan may be from facing the way the element faces and still count. Wide enough to keep a genuinely warped surface, tight enough to leave the other side of a wall out."
-                  />
-                )}
-              </>
-            )}
-            {!onElement && (
-              <>
-                <label className="checkrow">
-                  <input
-                    type="checkbox"
-                    data-test="toggle-map-facing"
-                    disabled={busy}
-                    checked={d.mapFacingDeg !== null}
-                    onChange={(e) => onMapFacing(e.target.checked ? DEFAULT_MAP_FACING_DEG : null)}
-                  />
-                  <span>Reference must face the same way</span>
-                  <InfoDot title="Reference must face the same way">
-                    <p>
-                      The nearest reference surface is not always the one a point came off. Across
-                      a thin wall, a point sunk more than half the wall's thickness is nearer the
-                      far side of the wall than its own — and reads too small, or with the wrong
-                      sign once it is through.
-                    </p>
-                    <p>
-                      With this on, reference surface facing away from the scan at that point is
-                      stepped over, and the point is measured against the nearest surface that
-                      faces its way. A point with no such surface anywhere near is left grey.
-                    </p>
-                    <p>
-                      Everywhere else the reading is the plain closest point, as before. Which way
-                      the scan faces is read off its own normals. Changing this measures the map
-                      again.
-                    </p>
-                  </InfoDot>
-                </label>
-                {d.mapFacingDeg !== null && (
-                  <NumberField
-                    label="Max. deviation of normals"
-                    testId="map-facing-deg"
-                    value={d.mapFacingDeg}
-                    step={5}
-                    min={1}
-                    unit="°"
-                    disabled={busy}
-                    onCommit={(v) => onMapFacing(v)}
-                    hint="How far the reference surface may be from facing the way the scan does and still be measured against. 90° steps over only surface facing away. Tighter also re-reads the steep sides of edges the scan has rounded over, against the face beside the nearest one."
-                  />
-                )}
-              </>
-            )}
-            <NumberField
-              label="Tolerance ±"
-              value={d.tolerance}
-              step={0.01}
-              min={0.0001}
-              kind="length"
-              onCommit={d.setTolerance}
-              hint={
-                <>
-                  <p>
-                    The band the <b>within ±{setting(d.tolerance)}</b> figure under the scale counts.
-                  </p>
-                  <p>
-                    It is a tally, not a filter: it does not change the colours or what was
-                    measured. Set the range to the same number if you want the map itself to draw
-                    the line.
-                  </p>
-                </>
-              }
-            />
-          </div>
-
-          <ProbeList
-            className={aside}
-            probes={d.probes}
-            rowTestId="probe-row"
-            format={(v) => formatSigned(v, len.units)}
-            onRemove={d.removeProbe}
-            onClear={d.clearProbes}
-          />
-        </>
+          </FoldSection>
       )}
 
       {scanName && (

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The volume error — the deviation as volumes — panel-side: the button that
-// measures it under the
-// alignment in hand, the totals — material the reference has and the part has
-// not, material the part has and the reference has not, and what the scan
-// does not say — and the regions largest first. A row lights its region in
+// The volume error — the deviation as volumes — panel-side, folded away at
+// the foot of the deviation panel until it is opened: the button that
+// measures it under the alignment in hand, the totals — material the
+// reference has and the part has not, material the part has and the
+// reference has not, and what the scan does not say — and the regions
+// largest first. A row lights its region in
 // the viewport while the pointer is on it; a click frames it.
 
 import type { Vec3 } from '../core/types'
@@ -11,6 +12,7 @@ import type { VolumeKind } from '../core/deviation/volume'
 import { useDeviation } from '../state/deviationStore'
 import { useStore } from '../state/store'
 import { VOLUME_COLORS } from '../viewer/volumeLayer'
+import { FoldSection } from './FoldSection'
 import { InfoDot } from './InfoDot'
 import { useLength } from '../app/useUnits'
 import { fmtVol, lengthInputText, MM_PER_INCH, unitWord, type DisplayUnits } from '../core/units'
@@ -54,9 +56,13 @@ export function VolumeSection({
   const typed = (mm: number): string => `${lengthInputText(mm, len.units)} ${len.word()}`
 
   return (
-    <div className={className} data-test="volume-section">
-      <div className="sec-head">
-        Volume error
+    <FoldSection
+      id="volume"
+      icon="volumeError"
+      title="Volume error"
+      className={className}
+      tally={running ? 'measuring…' : volume ? `${kept.length} ${kept.length === 1 ? 'region' : 'regions'}` : undefined}
+      info={
         <InfoDot title="Volume error">
           <p>
             The scan and the reference compared as solids rather than surfaces: on a grid of small
@@ -72,7 +78,8 @@ export function VolumeSection({
             is seen: the surface map stays the tool for fine offsets.
           </p>
         </InfoDot>
-      </div>
+      }
+    >
       <button className="primary block" data-test="volume-measure" disabled={running} onClick={onMeasure}>
         {running ? (
           <>
@@ -139,6 +146,6 @@ export function VolumeSection({
           )}
         </>
       )}
-    </div>
+    </FoldSection>
   )
 }

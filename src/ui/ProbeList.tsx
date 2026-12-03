@@ -11,6 +11,7 @@ import type { Probe } from '../state/probes'
 import { Icon } from './icons'
 import { InfoDot } from './InfoDot'
 import { copyText, useContextMenu } from './ContextMenu'
+import { modLabel } from './platform'
 
 export function ProbeList({
   probes,
@@ -19,7 +20,7 @@ export function ProbeList({
   onClear,
   className = 'group',
   rowTestId,
-  hint = 'Hover the part for a live reading; click to pin one where you need a number.',
+  hint = `Hover the part for a live reading; click to pin one where you need a number. Shift-drag a box to pin the highest reading in it, ${modLabel}-drag the lowest.`,
 }: {
   probes: Probe[]
   /** How a pinned value is written — signed for a deviation, plain for a

@@ -435,7 +435,7 @@ export function referenceCoverage(samples: ReferenceSamples, values: Float32Arra
  *  reading past the search distance is a reading — the reference standing
  *  that far off the scan, drawn in the cap of its end — and only a point
  *  with no scan behind it is bare. */
-export function referenceScale(range: number, maxDistance: number, bands: number | null): FieldScale {
+export function referenceScale(range: number | { low: number; high: number }, maxDistance: number, bands: number | null): FieldScale {
   return { ...deviationScale(range, maxDistance, bands), validMin: -Infinity, validMax: Infinity }
 }
 

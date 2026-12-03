@@ -23,6 +23,7 @@ workspaces have references of their own, in
   - [GD&T: form, orientation and location](#gdt-form-orientation-and-location)
   - [Extending a plane or a cylinder past what was measured](#extending-a-plane-or-a-cylinder-past-what-was-measured)
   - [Sections: cutting the scan to measure the cut](#sections-cutting-the-scan-to-measure-the-cut)
+  - [A known diameter — gauge balls and pins](#a-known-diameter--gauge-balls-and-pins)
   - [The assumed dimension — what the feature was designed at](#the-assumed-dimension--what-the-feature-was-designed-at)
   - [Aligning an element — the designed relation](#aligning-an-element--the-designed-relation)
   - [Changing what you have made](#changing-what-you-have-made)
@@ -112,7 +113,8 @@ current session, but history itself is not stored in project or recovery files.
    part rather than counted in your head. The pins are the same size on screen
    at every zoom, so a pin stays a mark on a part you have zoomed right into
    instead of becoming a blot over the feature you are aiming at. They go when
-   the element is created: from then on its own tint and pin say where it is.
+   the element is created: from then on the element itself and its pin say
+   where it is.
 
    `Enter` or a **middle click** does what the confirm button of the moment does — create or save an
    element, add a dimension, apply a calibration, align the part, run the fit
@@ -245,6 +247,10 @@ drawn:
 - **Labels**, under Elements — the name tags and readouts on the part. The
   click on **Elements** puts the elements, the dimensions and the sections
   away as a whole; each one's own eye in the list stays as it is.
+- **Surfaces**, under Elements — the scan coloured where each element was
+  fitted, in the element's colour, to see which surface it was measured on.
+  Off by default: the element alone is drawn over the bare scan. While an
+  element is being made, the surface its fit takes is coloured either way.
 
 A workspace may add its own rows to a part's menu — a way of colouring the
 scan, say.
@@ -369,7 +375,8 @@ and it fits whatever is actually being shown — with the scan switched off it
 frames the reference rather than the pair of them.
 
 **The Origin** heads the element list in 3D Measure and the body list in
-Reverse engineer, as a CAD browser keeps its origin over what is built. Its
+Reverse engineer, as a CAD browser keeps its origin over what is built, and
+stands under the models in Surface deviation. Its
 eye shows or hides the whole coordinate frame; ▸ opens it on the **XY, XZ
 and YZ planes** and the **axes**, each with an eye of its own. While a
 construction asks for a plane (*Offset from plane* and the others that stand
@@ -822,6 +829,21 @@ the right plane, to sketch on.
 how sharply its cut bends along it — where a fillet starts, and whether it
 is an arc. See [The curvature comb](#the-curvature-comb).
 
+### A known diameter — gauge balls and pins
+
+A precision sphere or pin whose diameter is known — a gauge ball, the balls
+of a ballbar, a gauge pin, a reamed bore — can be fitted with that diameter
+**held**. While a **sphere or cylinder** is being made or edited, **Known Ø**
+sits in the *Fitting* group under the element box; type the diameter and the
+fit places only the centre (sphere) or the axis (cylinder). On a feature
+scanned over part of its round the free fit's diameter and the centre's or
+axis's position trade off against each other, and holding the true diameter
+keeps the position right. Under the field, the diameter the same points give
+when it is free and how far holding it moved the centre or axis — they should
+agree with the known value to within what the scanner reads. A diameter more
+than 1 mm or 10 % off what the surface fits is turned down as a typo or the
+wrong feature. Unlike the assumed Ø below, a known Ø changes the measurement.
+
 ### The assumed dimension — what the feature was designed at
 
 A hole that measures Ø 5.98 mm was almost certainly drawn at Ø 6 — and
@@ -1251,6 +1273,16 @@ almost everywhere.
 triangle rather than snapped to a vertex, and **click to pin a reading** where
 you want a number to stay.
 
+**Drag a box to pin the extreme in it.** Shift-drag pins the highest reading
+inside the box, Ctrl-drag (⌘-drag on a Mac) the lowest — where a patch is
+furthest out, without hunting for it under the cursor. Only surface you can see
+counts, as with the marking window: not the far side of the part, and not what
+a nearer wall hides. A box over grey surface past the search distance pins
+nothing there. A navigation scheme that drives the camera with Shift or Ctrl
+and the left button keeps that chord for the camera. The box works on the map
+painted on the reference too, and on a wall-thickness map, where the highest is
+the thickest wall and the lowest the thinnest.
+
 ### Both parts, side by side
 
 **Split view** on the view bar puts the scan and the reference in two
@@ -1294,6 +1326,13 @@ Nothing measured is lost by not looking at it. The map is still measured
 underneath, the reading under the cursor still reports it, pinned readings stay
 pinned, and switching it back on brings the scale back reading exactly what it
 read before — nothing is re-measured.
+
+**On reference**, beside it, paints the map on the reference instead: the
+reference coloured by its distance to the scan, grey where no scan stands
+behind it. The scan is put away under it, and the reading under the cursor and
+the pins are then taken off the reference — what a pin says there is the
+reference's distance to the scan at that spot. Switching between the two
+clears the pins, since each belongs to the map it was taken off.
 
 **Bare means bare.** Any elements drawn on the part — the ones on offer when a
 map is measured [against a fitted element](#deviation-from-a-fitted-element) —
@@ -1507,9 +1546,9 @@ Reading the map:
 
 | Control | Unit | What it does |
 | --- | --- | --- |
-| **Range ±** | mm | Half-width of the colour scale. Defaults to the rounded 95th percentile of the absolute deviation, so a handful of outliers on a fixture edge cannot flatten the whole part to green — and never opens wider than **±1 mm** on its own, so a great many of them cannot either. A part that really is further out than that says so in the dark end caps; widen the scale by hand to read it. |
+| **Max / Min** | mm | The two ends of the colour scale. They start **linked** (the chain key beside them): the scale runs evenly either side of zero, setting one end sets the other, and the slider above them sets both. The scale defaults to the rounded 95th percentile of the absolute deviation, so a handful of outliers on a fixture edge cannot flatten the whole part to green — and never opens wider than **±1 mm** on its own, so a great many of them cannot either. A part that really is further out than that says so in the dark end caps; widen the scale by hand to read it. Unlink them for a scale that reaches further one way than the other — say −0.1 to +0.3 mm — and zero is then marked on the scale where it falls; linking them again makes the scale as wide as the wider end. The figures at the two ends of the scale beside the map set them too: click one and type. |
 | **Bands** | — | Continuous, or quantised into bands when you want iso-deviation contours. |
-| **Histogram** | — | The distribution, drawn beside the scale and sharing its axis, plus min / max / mean / RMS / sigma. |
+| **Histogram** | — | On from the start. The distribution, drawn beside the scale and sharing its axis, plus min / max / mean / RMS / sigma. |
 | **Max search distance** | mm | How far a scan point may look for reference surface. Beyond it there is nothing to deviate from, so the surface is left plain grey and kept out of the statistics. Display only — it never affects the alignment, and moving it re-colours instantly. |
 | **Reference must face the same way** | — | On by default. Steps over reference surface facing away from the scan, so that a thin wall is never read off its far side (see above). Changing it measures the map again. |
 | **Max. deviation of normals** | ° | How far the reference surface may be from facing the way the scan does and still be measured against. 90° by default, which steps over only surface facing away. |
@@ -1531,7 +1570,7 @@ back to within **0.9 µm** of the fit found in place.
 
 A map says by how much each point is out; it is hard to see from the colours
 which way the part as a whole has gone. **Animate the deformation**, under
-*Deformation* in the panel, plays the map as motion, the way an FE package
+*Deformation* — folded away at the foot of the panel, ▸ opens it — plays the map as motion, the way an FE package
 animates a deformed shape: the part moves from the shape it should have to the
 shape it was measured at, with the deviation multiplied by the **Scale**, and
 back, on a loop. It works the same on a map against a fitted element.

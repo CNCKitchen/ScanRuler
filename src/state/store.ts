@@ -1125,11 +1125,14 @@ export const useStore = create<AppState>()((set, get) => ({
     // point picked for a dimension slot is the exception: a one-off, and
     // the box goes back to the dimension.
     const forSlot = get().dimDraft?.pickSlot != null && d.kind === 'point'
+    // A known diameter is the element's own: the next one starts free.
+    const { knownDiameter, ...free } = d.settings
+    const nextSettings = knownDiameter === undefined ? d.settings : free
     set((s) => ({
       nextId: id + 1,
       nextNumber: num + 1,
       nextOfKind: { ...s.nextOfKind, [d.kind]: ofKind + 1 },
-      draft: forSlot ? null : freshDraft(d.kind, d.method, d.settings),
+      draft: forSlot ? null : freshDraft(d.kind, d.method, nextSettings),
       elements: rebuilt(
         [
           ...s.elements,

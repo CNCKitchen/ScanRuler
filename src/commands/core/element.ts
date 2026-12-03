@@ -75,7 +75,7 @@ const extendSchema = obj(
 
 const finishing = {
   sigma: sigmaSchema,
-  knownDiameter: num('Sphere: a known diameter held, mm (a gauge ball); the centre alone is fitted.', { exclusiveMinimum: 0 }),
+  knownDiameter: num('Sphere or cylinder: a known diameter held, mm (a gauge ball, a gauge pin); the centre or the axis alone is fitted.', { exclusiveMinimum: 0 }),
   assumed: num('The designed diameter, mm: drawn and exported at it, reported as measured.', { exclusiveMinimum: 0 }),
   orient: orientSchema,
   extend: extendSchema,
@@ -91,11 +91,11 @@ interface Finishing {
   name?: string
 }
 
-/** A known diameter is a sphere's: refused on anything else before a box
- *  is opened. */
-function requireSphereForKnown(input: { kind: string; knownDiameter?: number }) {
-  if (input.knownDiameter !== undefined && input.kind !== 'sphere') {
-    throw new CommandError('invalid_input', `knownDiameter is for a sphere, not a ${input.kind}.`)
+/** A known diameter is a sphere's or a cylinder's: refused on anything
+ *  else before a box is opened. */
+function requireRoundForKnown(input: { kind: string; knownDiameter?: number }) {
+  if (input.knownDiameter !== undefined && input.kind !== 'sphere' && input.kind !== 'cylinder') {
+    throw new CommandError('invalid_input', `knownDiameter is for a sphere or a cylinder, not a ${input.kind}.`)
   }
 }
 
@@ -356,7 +356,7 @@ const fit: Command<{ kind: FitKind; at?: Location | Location[]; rim?: number; ma
     requireScan()
     requireMeasureFree()
     const guide = guideOf(input)
-    requireSphereForKnown(input)
+    requireRoundForKnown(input)
     if (input.rim !== undefined) return fitRim(input as Finishing & { kind: FitKind; at?: unknown; rim: number })
     if (input.at === undefined) throw new CommandError('invalid_input', 'Give at — the place on the scan; or, for a circle, rim.')
     const places = Array.isArray(input.at) ? input.at : [input.at]
@@ -460,7 +460,7 @@ const fitMarked: Command<{ kind: (typeof SURFACE_KINDS)[number]; vertices?: numb
   run: async (input) => {
     requireScan()
     requireMeasureFree()
-    requireSphereForKnown(input)
+    requireRoundForKnown(input)
     if ([input.vertices !== undefined, input.marked === true, input.box !== undefined].filter(Boolean).length !== 1) throw new CommandError('invalid_input', 'Give vertices, marked: true or box — one of them.')
     if (input.normal && !input.box) throw new CommandError('invalid_input', 'normal goes with box.')
     const count = useStore.getState().vertexCount

@@ -341,6 +341,9 @@ export function useSceneSync({
   const peekElement = peek?.kind === 'element' && elements.some((e) => e.id === peek.id && !e.visible) ? peek.id : null
   const peekSection = peek?.kind === 'section' && sections.some((sec) => sec.id === peek.id && !sec.visible) ? peek.id : null
   const shown = (e: { id: number; visible: boolean }) => e.visible || e.id === peekElement
+  // Whether the surfaces the elements were fitted to wear their colours —
+  // off by default, the element alone drawn over bare scan.
+  const surfaceTints = usePrefs((s) => s.surfaceTints)
   // Elements referenced by the dimension, construction, alignment or section
   // being built read as selected in the viewport, however they were chosen.
   const highlightIds = [
@@ -463,9 +466,10 @@ export function useSceneSync({
     // re-chosen, and its old tint underneath the new one would only be read as
     // part of it.
     // A plugin's workspace shows the elements as datums, and nothing of the
-    // surfaces they were fitted to.
+    // surfaces they were fitted to; nor does any workspace with the tints
+    // switched off (Elements → Surfaces).
     sceneRef.current?.setHiddenRegions(
-      (elementsWorkspace && !elementsKeyHides
+      (elementsWorkspace && !elementsKeyHides && surfaceTints
         ? elements.filter((e) => !shown(e) || e.id === editingElementId)
         : elements
       ).map((e) => e.id),
@@ -488,6 +492,7 @@ export function useSceneSync({
     editingDimensionId,
     units,
     peekElement,
+    surfaceTints,
   ])
 
   useEffect(() => {
@@ -803,6 +808,9 @@ export function useSceneSync({
   const mapVersion = useDeviation((s) => s.mapVersion)
   const elementVersion = useDeviation((s) => s.elementVersion)
   const range = useDeviation((s) => s.range)
+  const rangeLow = useDeviation((s) => s.rangeLow)
+  // The two ends of the scale; built where it is used, from these two.
+  const ends = { low: rangeLow ?? -range, high: range }
   const maxDistance = useDeviation((s) => s.maxDistance)
   const bands = useDeviation((s) => s.bands)
   const tolerance = useDeviation((s) => s.tolerance)
@@ -864,7 +872,7 @@ export function useSceneSync({
     if (workspace === 'deviation' && source === 'reference' && mapOn === 'reference') {
       const values = referenceMap.current?.values
       if (!values) return null
-      return { values, rgb: referenceRgb, scale: referenceScale(range, maxDistance, bands), version: referenceVersion, onReference: true }
+      return { values, rgb: referenceRgb, scale: referenceScale(ends, maxDistance, bands), version: referenceVersion, onReference: true }
     }
     if (workspace === 'deviation') {
       const values = source === 'element' ? elementField.current : deviation.current
@@ -872,7 +880,7 @@ export function useSceneSync({
       return {
         values,
         rgb: source === 'element' ? elementRgb : deviationRgb,
-        scale: deviationScale(range, maxDistance, bands),
+        scale: deviationScale(ends, maxDistance, bands),
         version: source === 'element' ? elementVersion : mapVersion,
       }
     }
@@ -941,6 +949,7 @@ export function useSceneSync({
     mapVersion,
     elementVersion,
     range,
+    rangeLow,
     maxDistance,
     bands,
     showMap,
@@ -981,6 +990,7 @@ export function useSceneSync({
     mapVersion,
     elementVersion,
     range,
+    rangeLow,
     maxDistance,
     bands,
     toleranceRead,
@@ -1061,20 +1071,19 @@ export function useSceneSync({
 
   // Pins belong to the map they were taken off, and only that map: a thickness
   // in millimetres and a deviation in millimetres look identical on the part,
-  // so showing both at once would be a way to misread one of them. Each pin
-  // says which it is on top, for the same reason.
+  // so showing both at once would be a way to misread one of them. Each shows
+  // in its own workspace alone, which is what lets a pin say nothing but its
+  // value.
   const probes = useDeviation((s) => s.probes)
   const thickProbes = useThickness((s) => s.probes)
   useEffect(() => {
     const shown =
       workspace === 'deviation'
-        ? probes.map((p) => ({ ...p, title: 'DEV', label: `${formatSigned(p.value, units)} ${unitWord(units)}` }))
+        ? probes.map((p) => ({ id: p.id, point: p.point, label: `${formatSigned(p.value, units)} ${unitWord(units)}` }))
         : workspace === 'thickness'
-          ? thickProbes.map((p) => ({ ...p, title: 'WALL', label: fmtLen(p.value, units, 3) }))
+          ? thickProbes.map((p) => ({ id: p.id, point: p.point, label: fmtLen(p.value, units, 3) }))
           : []
-    sceneRef.current?.setProbes(
-      shown.map((p) => ({ id: p.id, point: p.point, title: p.title, label: p.label })),
-    )
+    sceneRef.current?.setProbes(shown)
   }, [workspace, probes, thickProbes, units])
 
   // Whether the pins on the far side of the part are put away or show through
@@ -1127,6 +1136,13 @@ export function useSceneSync({
   useEffect(() => {
     sceneRef.current?.setHoverEnabled(hasMap && !picking)
   }, [hasMap, picking])
+  // The pin window — Shift- or Ctrl/⌘-drag for the highest or lowest
+  // reading in a box — on the app's own maps, and never under the marking
+  // tools or the picker, which have the presses on the part to themselves.
+  const pinWindow = ((workspace === 'deviation' && hasDeviationMap) || (workspace === 'thickness' && hasThicknessMap)) && !picking && !marking
+  useEffect(() => {
+    sceneRef.current?.setPinWindowEnabled(pinWindow)
+  }, [pinWindow])
 
   // The deviation map played as motion — see core/deviation/deflection.ts.
   // Only while the scan is on screen to be watched, and never under the
@@ -1154,8 +1170,10 @@ export function useSceneSync({
     let cancelled = false
     const timer = setTimeout(() => {
       const dev = useDeviation.getState()
-      if (dev.animScaleAuto) dev.suggestAnimScale(suggestDeflectionScale(range, 2 * modelSize))
-      const opts = { limit: range, maxDistance, smoothing: deflectionSmoothing(dev.deflectSmoothing, 2 * modelSize) }
+      // With the ends set apart the motion reaches the farther of them.
+      const reach = Math.max(range, Math.abs(rangeLow ?? range))
+      if (dev.animScaleAuto) dev.suggestAnimScale(suggestDeflectionScale(reach, 2 * modelSize))
+      const opts = { limit: reach, maxDistance, smoothing: deflectionSmoothing(dev.deflectSmoothing, 2 * modelSize) }
       const play = (vectors: Float32Array) => {
         if (cancelled) return
         // The scale first, so a loop that is starting starts from the scan as
@@ -1205,7 +1223,7 @@ export function useSceneSync({
       clearTimeout(timer)
     }
     // Runs on the listed dependencies only, not on everything it reads.
-  }, [playing, source, mapVersion, elementVersion, range, maxDistance, modelSize, deflectSmoothing])
+  }, [playing, source, mapVersion, elementVersion, range, rangeLow, maxDistance, modelSize, deflectSmoothing])
   // The motion's buffer stays on the scan between plays while the deviation
   // workspace is up — stopping and starting the loop then costs no upload of
   // the whole scan — and goes when it is left.

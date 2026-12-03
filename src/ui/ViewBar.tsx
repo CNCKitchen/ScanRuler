@@ -17,6 +17,7 @@ import type { PluginRuntime } from '../plugins/api'
 import { mapHeld, useDeviation } from '../state/deviationStore'
 import { useSectionView } from '../state/sectionViewStore'
 import { useShell } from '../state/shellStore'
+import { usePrefs } from '../state/prefsStore'
 import { useStore } from '../state/store'
 import { Icon } from './icons'
 import { anyChanged, PartKey, PartOption, type ViewSwitch } from './PartKey'
@@ -66,6 +67,8 @@ export function ViewBar({
   const hasMeasured = useStore((s) => s.elements.length > 0 || s.sections.length > 0)
   const showLabels = useStore((s) => s.showLabels)
   const setShowLabels = useStore((s) => s.setShowLabels)
+  const surfaceTints = usePrefs((s) => s.surfaceTints)
+  const setSurfaceTints = usePrefs((s) => s.setSurfaceTints)
   // How the deviation workspace is looked at, as against what it measures:
   // the two parts shown or put away, side by side instead of one inside the
   // other, and whether the map is painted on at all.
@@ -133,6 +136,7 @@ export function ViewBar({
     disabled: hasMeasured ? undefined : 'Nothing measured yet — fit an element or cut a section and it shows here',
   }
   const labels: ViewSwitch = { on: showLabels, set: setShowLabels, normal: true }
+  const surfaces: ViewSwitch = { on: surfaceTints, set: setSurfaceTints, normal: false }
 
   return (
     <div className="viewbar" data-test="view-bar">
@@ -221,7 +225,7 @@ export function ViewBar({
                 testId="toggle-elements"
                 shown={elementsShown}
                 title="Show the elements, the dimensions and the sections on the part, or put them all away — each one's own eye in the list stays as it is"
-                changed={anyChanged([labels])}
+                changed={anyChanged([labels, surfaces])}
               >
                 <PartOption
                   icon={<Icon name="labels" size={16} />}
@@ -229,6 +233,13 @@ export function ViewBar({
                   testId="toggle-labels"
                   value={labels}
                   title="Show the name tags and readouts on the part. The fitted elements, the sections and the dimension lines stay either way"
+                />
+                <PartOption
+                  icon={<Icon name="markBrush" size={16} />}
+                  label="Surfaces"
+                  testId="toggle-surface-tints"
+                  value={surfaces}
+                  title="Colour the scan where each element was fitted, in the element's colour — to see which surface it was measured on. Off, the element alone is drawn over the bare scan"
                 />
               </PartKey>
             )}

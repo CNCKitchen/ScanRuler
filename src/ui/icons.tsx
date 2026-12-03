@@ -745,6 +745,36 @@ const ICONS = {
       <circle className="i-adt" cx="13.5" cy="12" r="1.7" />
     </>
   ),
+  // The deviation workspace's folded sections: the part bent from the shape
+  // it should have (dashed), and a solid with material standing proud of it.
+  deform: (
+    <>
+      <path className="i-ds" d="M3 14h18v4H3Z" />
+      <path className="i-f" d="M3 14c6-7 12-7 18 0v4c-6-7-12-7-18 0Z" />
+    </>
+  ),
+  volumeError: (
+    <>
+      <path className="i-g" d="M4 10h11v10H4Z" />
+      <path className="i-g" d="m4 10 5-5h11l-5 5Z" />
+      <path className="i-g" d="m15 10 5-5v10l-5 5Z" />
+      <path className="i-f" d="M7.5 10c0-3.2 5-3.2 5 0Z" />
+    </>
+  ),
+  // The two ends of a scale moving together, and apart.
+  link: (
+    <>
+      <path d="M10.6 13.4a3.5 3.5 0 0 0 5 0l3.2-3.2a3.5 3.5 0 0 0-5-5L12.3 6.7" />
+      <path className="i-a" d="M13.4 10.6a3.5 3.5 0 0 0-5 0l-3.2 3.2a3.5 3.5 0 0 0 5 5l1.5-1.5" />
+    </>
+  ),
+  unlink: (
+    <>
+      <path d="m15.6 12.6 3.2-3.2a3.5 3.5 0 0 0-5-5l-3.2 3.2" />
+      <path className="i-a" d="m8.4 11.4-3.2 3.2a3.5 3.5 0 0 0 5 5l3.2-3.2" />
+      <path className="i-ds" d="M8.5 3v2.5M3 8.5h2.5M15.5 21v-2.5M21 15.5h-2.5" />
+    </>
+  ),
   model: (
     <>
       <path className="i-g" d="M4 9h11v11H4Z" />

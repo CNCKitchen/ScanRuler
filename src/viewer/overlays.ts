@@ -14,6 +14,7 @@ import type { PickMarker } from './PickScene'
 import { DEFAULT_THEME, type ViewTheme } from './viewThemes'
 import { frameQuaternion } from './frameBasis'
 import { unclip } from './clipTree'
+import { calloutLabel } from './pinCallout'
 import { pinLabel, pinValue, type PinVerdict } from './pinLabel'
 export { pinLabel, type PinVerdict } from './pinLabel'
 
@@ -37,7 +38,6 @@ const POINT_PX = 6
 const LINE_PX = 2.5
 const CENTRE_PX = 4
 const OUTLINE_PX = 2
-const PROBE_DOT_PX = 4
 const ANGLE_REACH_PX = 64
 /** How far a point's or a line's pin stands clear of the ball or rod, up
  *  the screen, and the height a pin is taken for until it has been laid
@@ -50,7 +50,7 @@ const LABEL_HEIGHT_PX = 36
  *  ghost, as radii. As a share of the circle's radius, a poor first fit metres
  *  across drew rims wider than the feature being measured. */
 const CIRCLE_TUBE_PX = 2
-const RIM_TUBE_PX = 1.5
+const RIM_TUBE_PX = 1
 
 /** How solid the ghost of a pending fit is, and how solid while the brush is in
  *  hand: the fit of a first stroke can be far larger than what is being brushed,
@@ -121,18 +121,11 @@ export interface OverlayTag extends PinVerdict {
   value: string
 }
 
-/** The dot a pinned reading puts on the part: ink, in the light instrument's
- *  figure whichever the chassis — it sits on the part, and the part does not
- *  change with the lights. The chip's title is ink too, but the chassis's
- *  own, which the stylesheet paints off the pin's `reading` class. */
-const PROBE_INK = 0x26282a
-
-/** A deviation reading pinned to the part. */
+/** A reading pinned to the part: the value alone, in a callout set off its
+ *  spot — the map it was read off is the one on screen. */
 export interface ProbeMarker {
   id: number
   point: Vec3
-  /** What the pin reads on top — the map it was taken off: DEV or WALL. */
-  title: string
   label: string
 }
 
@@ -217,7 +210,6 @@ export interface OverlaysContext {
 /** A pinned reading on the part: its dot, its chip, and where it is in the
  *  part's own coordinates. */
 interface ProbePin {
-  dot: THREE.Mesh
   label: CSS2DObject
   point: THREE.Vector3
 }
@@ -251,7 +243,6 @@ export class Overlays {
    *  grips; markSize.ts). */
   private markScale = 1
   private previewHeld: (() => void)[] = []
-  private probeHeld: (() => void)[] = []
   /** The pinned readings on the part, kept so a turn of the camera can put
    *  away the ones it can no longer see. */
   private probePins: ProbePin[] = []
@@ -583,6 +574,7 @@ export class Overlays {
     this.calloutMaterial?.color.setHex(theme.accents.callout)
     if (this.previewShape)
       (this.previewShape.material as THREE.MeshStandardMaterial).color.setHex(theme.accents.ghost)
+    this.rebuildPreviewEnds()
     this.ctx.invalidate()
   }
 
@@ -1035,7 +1027,8 @@ export class Overlays {
     this.ctx.invalidate()
   }
 
-  /** The colour the ghost's end marks wear — the draft's own. */
+  /** The draft's own colour, which the cap on the end in hand wears; the
+   *  rims wear the scheme's grip ink, which stands out on any surface. */
   setPreviewColor(color: string): void {
     if (this.previewColor === color) return
     this.previewColor = color
@@ -1071,9 +1064,10 @@ export class Overlays {
       const held = side === this.previewActiveSide
       const at = centre.clone().addScaledVector(axis, sign * half)
 
-      // The rim, in the draft's colour.
+      // The rim, in the grips' ink: in the draft's own colour a blue
+      // element's rims vanished into the blue scan.
       const rimMat = new THREE.MeshBasicMaterial({
-        color: this.previewColor,
+        color: this.accents.grip,
         transparent: true,
         opacity: 0.85,
         depthTest: false,
@@ -1112,31 +1106,20 @@ export class Overlays {
     }
   }
 
-  /** Pin readings to the part, each titled with the map it came off. */
+  /** Pin readings to the part: each a callout whose pointer ends on its
+   *  spot, with no mark of its own there to hide the surface it reads. */
   setProbes(probes: ProbeMarker[]): void {
     for (const dispose of this.probeCleanup) dispose()
     this.probeCleanup = []
-    this.probeHeld = []
     this.probeGroup.clear()
     this.probePins = []
     this.occlusionView = null
     for (const probe of probes) {
-      const material = new THREE.MeshBasicMaterial({ color: PROBE_INK, depthTest: false })
-      const dot = new THREE.Mesh(this.probeGeometry, material)
-      dot.position.set(...probe.point)
-      this.hold(this.probeHeld, () => dot.scale.setScalar(this.px(PROBE_DOT_PX)))
-      dot.renderOrder = 4
-      this.probeGroup.add(dot)
-
-      const label = pinLabel('probe reading', probe.title, probe.label)
+      const label = calloutLabel(probe.label, 'probe reading')
       label.position.set(...probe.point)
       this.probeGroup.add(label)
-      this.probePins.push({ dot, label, point: new THREE.Vector3(...probe.point) })
-
-      this.probeCleanup.push(() => {
-        material.dispose()
-        label.element.remove()
-      })
+      this.probePins.push({ label, point: new THREE.Vector3(...probe.point) })
+      this.probeCleanup.push(() => label.element.remove())
     }
     this.ctx.invalidate()
   }
@@ -1149,7 +1132,7 @@ export class Overlays {
     if (on === this.hideOccludedProbes) return
     this.hideOccludedProbes = on
     this.occlusionView = null
-    if (!on) for (const pin of this.probePins) pin.dot.visible = pin.label.visible = true
+    if (!on) for (const pin of this.probePins) pin.label.visible = true
     this.ctx.invalidate()
   }
 
@@ -1203,7 +1186,7 @@ export class Overlays {
         const hit = raycaster.intersectObject(occluder, false)[0]
         seen = !hit || hit.distance >= raycaster.ray.origin.distanceTo(_pinWorld) - slack
       }
-      pin.dot.visible = pin.label.visible = seen
+      pin.label.visible = seen
     }
   }
 
@@ -1221,11 +1204,11 @@ export class Overlays {
   private resized(): void {
     const r = this.pickMarkerRadius()
     for (const dot of this.pickMarkerDots) dot.scale.setScalar(r)
-    for (const list of [this.overlayHeld, this.previewHeld, this.probeHeld]) for (const size of list) size()
+    for (const list of [this.overlayHeld, this.previewHeld]) for (const size of list) size()
     // A stroke and a rim are geometry of their own, built again for the new zoom.
     if (this.highlightIds.size > 0) this.rebuildSelectionOutlines()
     if (this.previewFit?.kind === 'cylinder') this.rebuildPreviewEnds()
-    if (this.previewFit || this.pickMarkerDots.length + this.overlayHeld.length + this.probeHeld.length > 0) this.ctx.invalidate()
+    if (this.previewFit || this.pickMarkerDots.length + this.overlayHeld.length > 0) this.ctx.invalidate()
   }
 
   /** A pick marker's radius in millimetres: PICK_MARKER_PX pixels' worth at the

@@ -471,7 +471,9 @@ export function DraftEditor({
               ))}
             </select>
           </label>
-          {draft.kind === 'sphere' && <KnownDiameterField busy={busy} onChange={onDraftKnownDiameter} />}
+          {(draft.kind === 'sphere' || draft.kind === 'cylinder') && (
+            <KnownDiameterField kind={draft.kind} busy={busy} onChange={onDraftKnownDiameter} />
+          )}
         </div>
       )}
     </>

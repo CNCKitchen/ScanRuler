@@ -17,6 +17,7 @@ import {
   type ClippedCylinderFit,
 } from './cylinder'
 import { FitError } from './errors'
+import { heldRadius, heldRefusal, heldTooFar } from './held'
 import { solveLinear } from './linalg'
 import { axialExtents } from './extents'
 import { readCylinderSlices, type CylinderSlices } from './cylinderSlices'
@@ -44,13 +45,16 @@ function cylinderResult(
   const length = span.maxT - span.minT
   if (!(length > 0)) return null
   const mid = (span.minT + span.maxT) / 2
+  const center: Vec3 = [c.px + mid * c.ax, c.py + mid * c.ay, c.pz + mid * c.az]
+  const free = fin.free
   return {
     kind: 'cylinder',
-    center: [c.px + mid * c.ax, c.py + mid * c.ay, c.pz + mid * c.az],
+    center,
     axis: [c.ax, c.ay, c.az],
     radius: c.r,
     length,
     coverage: onUsed.coverage,
+    ...(free ? { held: { freeDiameter: 2 * free.r, shift: offAxis(center, free) } } : {}),
     sigma: fin.sigma,
     usedPoints: fin.used.length,
     regionSize: used.length,
@@ -59,6 +63,18 @@ function cylinderResult(
     residualMax: fin.max,
     region: used,
   }
+}
+
+/** How far a point lies from a cylinder's axis, mm. */
+function offAxis(p: Vec3, c: Cylinder): number {
+  const qx = p[0] - c.px, qy = p[1] - c.py, qz = p[2] - c.pz
+  const t = qx * c.ax + qy * c.ay + qz * c.az
+  return Math.hypot(qx - t * c.ax, qy - t * c.ay, qz - t * c.az)
+}
+
+/** A held diameter the surface fits too far from, said as such. */
+function heldOff(fin: ClippedCylinderFit): string | null {
+  return fin.free && heldTooFar(fin.cylinder.r, fin.free.r) ? heldRefusal('cylinder', fin.cylinder.r, fin.free.r) : null
 }
 
 /**
@@ -103,10 +119,12 @@ function fitInsideWindow(
   const used = Uint32Array.from(kept)
 
   const init: Cylinder = { px: cx, py: cy, pz: cz, ax, ay, az, r: full.radius }
-  const fin = fitCylinderClipped(g.positions, used, init, settings.sigma)
+  const fin = fitCylinderClipped(g.positions, used, init, settings.sigma, heldRadius(settings))
   if (!fin || !Number.isFinite(fin.cylinder.r) || fin.cylinder.r <= 0) {
     throw new FitError("Couldn't fit a cylinder to the surface inside the span.")
   }
+  const off = heldOff(fin)
+  if (off) throw new FitError(off)
   const result = cylinderResult(g.positions, fin, used, region)
   if (!result) throw new FitError("Couldn't measure the length of the surface inside the span.")
   return result
@@ -119,7 +137,9 @@ export interface TurnedDown {
   /** How far the region it grew reaches along the axis, mm. */
   length: number
   coverage: number
-  why: 'noise' | 'arc' | 'scale' | 'flats' | 'taper'
+  why: 'noise' | 'arc' | 'scale' | 'flats' | 'taper' | 'held'
+  /** With `held`: why the known diameter could not be held. */
+  heldOff?: string
   /** What the slices read of a surface turned down for its scatter. */
   slices?: CylinderSlices
 }
@@ -163,6 +183,7 @@ function turnedDownAs(s: TurnedDown): string {
       : `${over}, in ${read} — two surfaces? give within, or seed nearer one end`
   }
   if (s.why === 'noise') return `${over} — two surfaces? give within, or seed nearer one end`
+  if (s.why === 'held') return s.heldOff ?? 'too far off the known diameter to hold it'
   if (s.why === 'arc') return `${over}, ${Math.round(s.coverage)}° of arc — too little of the round to pin it; seed where more of it was scanned`
   return 'out of scale with the part — a flat, not a round'
 }
@@ -170,12 +191,16 @@ function turnedDownAs(s: TurnedDown): string {
 /** The best fit on a grown region with the checks every surface passes, or
  *  what was seen when it is turned down; null when nothing could be fitted. */
 function judgeCylinder(g: MeshGraph, settings: FitSettings, region: Uint32Array, model: Cylinder): { result: CylinderResult; fin: ClippedCylinderFit } | TurnedDown | null {
-  const fin = fitCylinderClipped(g.positions, region, model, settings.sigma)
+  const fin = fitCylinderClipped(g.positions, region, model, settings.sigma, heldRadius(settings))
   if (!fin) return null
   const c = fin.cylinder
   if (!Number.isFinite(c.r) || c.r <= 0) return null
   const span = axialExtents(g.positions, region, c)
   const seenAs = (why: TurnedDown['why']): TurnedDown => ({ radius: c.r, sigma: fin.sigma, length: span.maxT - span.minT, coverage: span.coverage, why })
+  // A known diameter far off what the surface fits freely is said as such,
+  // before its residuals turn it down as no cylinder at all.
+  const off = heldOff(fin)
+  if (off) return { ...seenAs('held'), heldOff: off }
   // Out of scale with the model, or noisier than 3% of the radius: this was
   // a flat patch or a junk region, not a cylinder.
   if (c.r > 0.8 * g.bboxDiag) return seenAs('scale')
@@ -381,6 +406,8 @@ export function fitCylinderFromSeed(
     },
   })
   if (fit) return fit
+  const heldDown = turned.find((t) => t.why === 'held')
+  if (heldDown?.heldOff) throw new FitError(heldDown.heldOff)
   if (guided) throw new FitError(guideRefusal('cylinder', guided, seen))
   // The rounds first, then the flats; one line per size.
   const found = [...new Map(turned.map((t) => [t.radius.toFixed(2), t])).values()]
@@ -513,10 +540,12 @@ export function fitCylinderOnSelection(
     )
   }
 
-  const fin = fitCylinderClipped(g.positions, selection, init, settings.sigma)
+  const fin = fitCylinderClipped(g.positions, selection, init, settings.sigma, heldRadius(settings))
   if (!fin || !Number.isFinite(fin.cylinder.r) || fin.cylinder.r <= 0) {
     throw new FitError("Couldn't fit a cylinder to the marked surface.")
   }
+  const off = heldOff(fin)
+  if (off) throw new FitError(off)
   const result = cylinderResult(g.positions, fin, selection, selection)
   if (!result) throw new FitError("Couldn't measure the length of the marked surface.")
   return window ? fitInsideWindow(g, result, window, settings) : result

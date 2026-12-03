@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The diameter a sphere is known to be — a gauge ball's, a ballbar's — for
-// the fit to hold. Empty until one is typed: holding a diameter that is not
-// the ball's would move the centre with it, so nothing is suggested. Under
-// it, once the fit holds one, the diameter the same points give when it is
-// free and how far holding it moved the centre — the check that the scan
-// and the number agree.
+// The diameter a sphere or a cylinder is known to be — a gauge ball's, a
+// ballbar's, a gauge pin's, a reamed bore's — for the fit to hold. Empty
+// until one is typed: holding a diameter that is not the feature's would
+// move the centre or the axis with it, so nothing is suggested. Under it,
+// once the fit holds one, the diameter the same points give when it is free
+// and how far holding it moved the centre or the axis — the check that the
+// scan and the number agree.
 
 import { useRef } from 'react'
 import { InfoDot } from './InfoDot'
@@ -12,7 +13,15 @@ import { useStore } from '../state/store'
 import { useLength, type BoundLength } from '../app/useUnits'
 import { useFieldUnits } from './NumberField'
 
-export function KnownDiameterField({ busy, onChange }: { busy: boolean; onChange: (mm: number | undefined) => void }) {
+export function KnownDiameterField({
+  kind,
+  busy,
+  onChange,
+}: {
+  kind: 'sphere' | 'cylinder'
+  busy: boolean
+  onChange: (mm: number | undefined) => void
+}) {
   const known = useStore((s) => s.draft?.settings.knownDiameter)
   const fit = useStore((s) => s.draft?.fit)
   const ref = useRef<HTMLInputElement>(null)
@@ -20,7 +29,9 @@ export function KnownDiameterField({ busy, onChange }: { busy: boolean; onChange
   const len = useLength()
   const u = useFieldUnits('length', undefined)
   const shown = known === undefined ? '' : u.text(known)
-  const held = fit?.kind === 'sphere' ? fit.held : undefined
+  const held = fit?.kind === kind ? fit.held : undefined
+  const ball = kind === 'sphere'
+  const middle = ball ? 'centre' : 'axis'
 
   const commit = (text: string) => {
     if (text.trim() === '') {
@@ -39,23 +50,30 @@ export function KnownDiameterField({ busy, onChange }: { busy: boolean; onChange
         <span>
           Known Ø
           <InfoDot title="Known Ø">
+            {ball ? (
+              <p>
+                The ball's diameter as it is <b>known</b> — a precision sphere, a gauge ball, the
+                balls of a ballbar. The fit then holds this diameter and places only the centre.
+              </p>
+            ) : (
+              <p>
+                The cylinder's diameter as it is <b>known</b> — a gauge pin, a dowel, a reamed bore.
+                The fit then holds this diameter and places only the axis.
+              </p>
+            )}
             <p>
-              The ball's diameter as it is <b>known</b> — a precision sphere, a gauge ball, the balls
-              of a ballbar. The fit then holds this diameter and places only the centre.
-            </p>
-            <p>
-              On a ball scanned only partly, the free fit's diameter and the centre's position
-              along the scanned cap trade off against each other: a surface that reads a few µm off
-              towards the edge of the cap moves both by several times that. Holding the true
-              diameter takes that freedom away, so centre distances come out right.
+              On a {ball ? 'ball' : 'cylinder'} scanned only partly, the free fit's diameter and the{' '}
+              {middle}'s position trade off against each other: a surface that reads a few µm off
+              towards the edge of what was scanned moves both by several times that. Holding the
+              true diameter takes that freedom away, so distances to the {middle} come out right.
             </p>
             <p>
               The other way round: a scan that reads uniformly large or small (spray, a scanner
-              offset) moves a held centre by about that much towards the scanned side. The
+              offset) moves a held {middle} by about that much towards the scanned side. The
               diameter the points give when it is free is shown below — it should be close to the
               known one.
             </p>
-            <p>Leave it empty for a free fit. It belongs to this sphere alone.</p>
+            <p>Leave it empty for a free fit. It belongs to this {kind} alone.</p>
           </InfoDot>
         </span>
         <span className="unitfield">
@@ -82,7 +100,7 @@ export function KnownDiameterField({ busy, onChange }: { busy: boolean; onChange
       </label>
       {held && known !== undefined && (
         <p className="dro-note" data-test="known-diameter-free">
-          Free fit Ø {len.fmt(held.freeDiameter, 4)} ({fine(held.freeDiameter - known, len, true)}) · centre moved{' '}
+          Free fit Ø {len.fmt(held.freeDiameter, 4)} ({fine(held.freeDiameter - known, len, true)}) · {middle} moved{' '}
           {fine(held.shift, len, false)} by holding it
         </p>
       )}

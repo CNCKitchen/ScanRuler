@@ -5,6 +5,44 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.12.3 — 2026-12-03
+
+- **Known Ø on a cylinder, plain scan under the elements, grips that stand
+  out** (2026-12-03). A cylinder can now be fitted with a known diameter
+  held, as a sphere could: a gauge pin, a dowel, a reamed bore. Type it under
+  *Known Ø* in the *Fitting* group and the fit places the axis alone; the
+  free fit's diameter and how far holding it moved the axis are shown under
+  it. A known Ø no longer carries over to the next sphere or cylinder after
+  Create: it is the element's own. The scan is no longer coloured where an element was fitted: the element
+  alone is drawn over the bare scan. **Elements → Surfaces** brings the
+  colours back. And the rims and arrows of an element being made are drawn
+  white on the dark stage and dark on the light one, not in the element's
+  colour, which a blue cylinder lost on the blue scan; the rims are thinner.
+- **A tidier deviation panel, and a colour scale with two ends**
+  (2026-12-03). The scale's **Max** and **Min** can be set apart, for a part
+  meant to be out one way more than the other; they start linked, evenly
+  either side of zero, and the chain key beside them sets them apart and
+  links them again. The figures at the ends of the scale beside the map set
+  them too: click one and type. The histogram is beside the scale from the
+  start. *Deformation* and *Volume error*, which most people never need, are
+  folded away at the foot of the panel under their icons. The coordinate
+  planes have their **Origin** row under the models, as in the other
+  workspaces, so they can be hidden without the gizmo's right-click menu.
+  And with the map painted **On reference**, the reading under the cursor and
+  the pins work there too, taken off the reference.
+- **Pin the worst spot in a box** (2026-12-03). On a deviation or
+  wall-thickness map, Shift-drag a box to pin the highest reading inside it,
+  Ctrl-drag (⌘-drag on a Mac) to pin the lowest. Only surface that can be
+  seen counts, and grey past the search distance is no reading.
+- **Pins point at what they read** (2026-12-03). A pinned reading sat right
+  over its spot and hid the very place it was about, and said DEV or WALL
+  over a number that could only be the map on screen. It is now the value
+  alone in a box set off to the side, box and pointer one outline, and the
+  pointer's tip is the mark: no dot covers the spot any more. Each box
+  finds a place of its own around its spot, clear of the other boxes, of the
+  other pins' spots and of the edge of the view, so a cluster of pins stays
+  readable, and keeps that place while the part turns unless it is taken.
+
 ## 0.12.2 — 2026-12-02
 
 - **The origin is back in the list** (2026-12-02). The coordinate planes were

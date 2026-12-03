@@ -6,6 +6,12 @@
 // estimate by median residual (LMedS); damped Gauss–Newton refines all five
 // degrees of freedom, the axis tilted by two angles so it stays a unit vector
 // and the axis point never wanders along the axis itself.
+//
+// A pin or a bore whose diameter is known — a gauge pin, a reamed hole — can
+// be fitted with it held: the free fit is the start, and only the axis moves.
+// On a wall scanned over part of its round the radius and the axis's place
+// across it trade off against each other as a sphere's do on a cap, and
+// holding the radius takes that freedom away.
 
 import type { Cylinder, Vec3 } from '../types'
 import { fitCircle2d } from './circle2d'
@@ -103,25 +109,28 @@ export function fitCylinderOnAxis(
  *  plane it is normal to (two angles), which keeps it a unit vector without a
  *  constraint equation, and the axis point slides in the same plane — the two
  *  degrees of freedom that would otherwise just walk along the axis are simply
- *  not in the parametrisation. */
+ *  not in the parametrisation. With `held` the radius is that and stays it:
+ *  the axis alone, four degrees of freedom, is fitted. */
 export function refineCylinderGeometric(
   positions: Float32Array,
   idx: ArrayLike<number>,
   init: Cylinder,
   maxIter = 60,
+  held?: number,
 ): Cylinder {
   const n = idx.length
   if (n < 6) return init
+  const k = held === undefined ? 5 : 4
 
-  let c = { ...init }
+  let c = held === undefined ? { ...init } : { ...init, r: held }
   let cost = rms(positions, idx, c)
   if (!Number.isFinite(cost)) return init
   let lambda = 1e-6
 
   for (let iter = 0; iter < maxIter; iter++) {
     const [u, v] = orthoBasis([c.ax, c.ay, c.az])
-    const jtj = new Float64Array(25)
-    const jtf = new Float64Array(5)
+    const jtj = new Float64Array(k * k)
+    const jtf = new Float64Array(k)
     const row = new Float64Array(5)
     let m = 0
 
@@ -136,23 +145,23 @@ export function refineCylinderGeometric(
       row[2] = -t * su
       row[3] = -t * sv
       row[4] = -1
-      for (let a = 0; a < 5; a++) {
+      for (let a = 0; a < k; a++) {
         jtf[a] += row[a] * e
-        for (let b = a; b < 5; b++) jtj[a * 5 + b] += row[a] * row[b]
+        for (let b = a; b < k; b++) jtj[a * k + b] += row[a] * row[b]
       }
       m++
     }
     if (m < 6) break
-    for (let a = 0; a < 5; a++) for (let b = 0; b < a; b++) jtj[a * 5 + b] = jtj[b * 5 + a]
+    for (let a = 0; a < k; a++) for (let b = 0; b < a; b++) jtj[a * k + b] = jtj[b * k + a]
 
     let applied = false
     let converged = false
     for (let attempt = 0; attempt < 6; attempt++) {
       const mat = jtj.slice()
-      for (let a = 0; a < 5; a++) mat[a * 5 + a] *= 1 + lambda
-      const rhs = new Float64Array(5)
-      for (let a = 0; a < 5; a++) rhs[a] = -jtf[a]
-      const step = solveLinear(5, mat, rhs)
+      for (let a = 0; a < k; a++) mat[a * k + a] *= 1 + lambda
+      const rhs = new Float64Array(k)
+      for (let a = 0; a < k; a++) rhs[a] = -jtf[a]
+      const step = solveLinear(k, mat, rhs)
       if (!step) {
         lambda *= 10
         continue
@@ -169,7 +178,7 @@ export function refineCylinderGeometric(
         ax: axis[0],
         ay: axis[1],
         az: axis[2],
-        r: c.r + step[4],
+        r: k === 5 ? c.r + step[4] : c.r,
       }
       if (!(cand.r > 0) || !Number.isFinite(cand.px)) {
         lambda *= 10
@@ -203,33 +212,47 @@ export interface ClippedCylinderFit {
   min: number
   max: number
   used: Uint32Array
+  /** With the radius held: the cylinder the same used points give when it
+   *  is free — how far its radius is off the held one says how far the scan
+   *  sits off the pin or the bore. */
+  free?: Cylinder
 }
 
 /** Gaussian best-fit with GOM-style "used points" clipping (see
  *  `clippedRefit`). Each round re-fits the circle on the previous round's
  *  axis and then refines geometrically, so the axis carries over between
- *  clipping rounds instead of restarting from `init`. */
+ *  clipping rounds instead of restarting from `init` — and, with `held` (a
+ *  radius), the axis is then fitted again with that radius. */
 export function fitCylinderClipped(
   positions: Float32Array,
   idx: Uint32Array | ArrayLike<number>,
   init: Cylinder,
   k: number,
+  held?: number,
 ): ClippedCylinderFit | null {
   let start = init
+  const freeFit = (used: ArrayLike<number>, from: Cylinder) => {
+    const seeded = fitCylinderOnAxis(positions, used, [from.ax, from.ay, from.az]) ?? from
+    const c = refineCylinderGeometric(positions, used, seeded)
+    return c.r > 0 && Number.isFinite(c.r) ? c : null
+  }
   const r = clippedRefit<Cylinder>(
     positions,
     idx,
     k,
     (used) => {
-      const seeded = fitCylinderOnAxis(positions, used, [start.ax, start.ay, start.az]) ?? start
-      const c = refineCylinderGeometric(positions, used, seeded)
-      if (!(c.r > 0) || !Number.isFinite(c.r)) return null
-      start = c
+      const free = freeFit(used, start)
+      if (!free) return null
+      const c = held === undefined ? free : refineCylinderGeometric(positions, used, free, 60, held)
+      if (!Number.isFinite(c.px) || !Number.isFinite(c.ax)) return null
+      start = free
       return c
     },
     cylinderResidual,
   )
-  return r && { cylinder: r.model, sigma: r.sigma, span: r.span, min: r.min, max: r.max, used: r.used }
+  if (!r) return null
+  const free = held !== undefined ? freeFit(r.used, start) : null
+  return { cylinder: r.model, sigma: r.sigma, span: r.span, min: r.min, max: r.max, used: r.used, ...(free ? { free } : {}) }
 }
 
 export interface RansacCylinderResult {

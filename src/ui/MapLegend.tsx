@@ -82,10 +82,11 @@ export function MapLegend({
   /** Values to call out on the ramp. */
   marks?: LegendMark[]
   /** Makes the two end figures of the scale editable: a click on either
-   *  opens it for typing, and the number entered is handed back with the
-   *  end it was typed at. Whether the other end follows is the caller's —
-   *  a deviation map keeps its scale symmetric about zero. Omit on a scale
-   *  the user does not set. */
+   *  opens it for typing, and the number entered — with its sign, as typed —
+   *  is handed back with the end it was typed at. Whether the other end
+   *  follows is the caller's: a deviation map's ends are linked, symmetric
+   *  about zero, until they are set apart. Omit on a scale the user does not
+   *  set. */
   onLimit?: (end: 'high' | 'low', value: number) => void
 }) {
   // Drawn in the same ramp as the map it stands beside — the one chosen in
@@ -102,7 +103,11 @@ export function MapLegend({
   // Placed as the ticks are, by their share of the scale; one at an end
   // of it, or outside it, is the cap's business.
   const share = (v: number): number => (v - scale.low) / (scale.high - scale.low || 1)
-  const shown = (marks ?? []).filter((m) => share(m.value) > 0 && share(m.value) < 1)
+  // Zero called out on the ramp where no tick falls on it — a scale whose
+  // ends were set apart unevenly.
+  const zeroOnTick = zeroAt === undefined || ticks.some((t) => Math.abs(t.value - zeroAt) < 1e-9 * Math.max(1, Math.abs(scale.high - scale.low)))
+  const zeroMark: LegendMark[] = zeroOnTick ? [] : [{ value: zeroAt!, label: format(zeroAt!), title: 'Zero' }]
+  const shown = [...zeroMark, ...(marks ?? [])].filter((m) => share(m.value) > 0 && share(m.value) < 1)
 
   return (
     <div className="devlegend" data-test={`${id}-legend`}>
@@ -171,7 +176,7 @@ export function MapLegend({
             )
           })}
           {shown.map((m) => (
-            <span key={`${m.value}:${m.label}`} className="mark" title={m.title} style={{ bottom: `${share(m.value) * 100}%` }}>
+            <span key={`${m.value}:${m.label}`} className={m === zeroMark[0] ? 'mark zero' : 'mark'} title={m.title} style={{ bottom: `${share(m.value) * 100}%` }}>
               {m.label}
             </span>
           ))}
@@ -256,10 +261,9 @@ function Histogram({
 }
 
 /** An end of the scale the user can set: the figure as a key until it is
- *  clicked, then a box holding the magnitude to retype. Enter or leaving the
- *  box commits a usable number; Escape, or anything that is not one, keeps
- *  the scale as it was. The sign is the end's own — "0.5" typed at the
- *  bottom means −0.5 there — so the box shows and takes the size alone. */
+ *  clicked, then a box holding it to retype, sign and all. Enter or leaving
+ *  the box commits a number; Escape, or anything that is not one, keeps the
+ *  scale as it was. */
 function LimitTick({
   id,
   end,
@@ -279,15 +283,15 @@ function LimitTick({
    *  as — a length's conversion, or none. */
   toTyped?: (v: number) => number
   fromTyped?: (v: number) => number
-  onCommit: (magnitude: number) => void
+  onCommit: (value: number) => void
 }) {
   const [editing, setEditing] = useState(false)
   const ref = useRef<HTMLInputElement>(null)
   // Closing the box takes the focus with it, and the blur that follows must
   // not commit what Escape threw away or Enter already took.
   const closed = useRef(false)
-  // The magnitude as typed: no float noise left from a conversion.
-  const shown = String(Number(Math.abs(toTyped(value)).toFixed(6)))
+  // The figure as typed: no float noise left from a conversion.
+  const shown = String(Number(toTyped(value).toFixed(6)))
   useEffect(() => {
     if (editing) {
       closed.current = false
@@ -297,11 +301,11 @@ function LimitTick({
   const close = (commit: boolean) => {
     if (closed.current) return
     closed.current = true
-    const typed = ref.current?.value ?? ''
-    const v = fromTyped(Math.abs(Number(typed)))
+    const typed = (ref.current?.value ?? '').trim()
+    const v = fromTyped(Number(typed))
     setEditing(false)
     // Text left as it was shown commits nothing: in inches it is rounded.
-    if (commit && typed !== shown && Number.isFinite(v) && v > 0 && v !== Math.abs(value)) onCommit(v)
+    if (commit && typed !== '' && typed !== shown && Number.isFinite(v) && v !== value) onCommit(v)
   }
   return editing ? (
     <input
@@ -310,7 +314,6 @@ function LimitTick({
       data-test={`${id}-limit-${end}-input`}
       type="number"
       step="any"
-      min={0}
       defaultValue={shown}
       style={{ bottom: `${fraction * 100}%` }}
       autoFocus
@@ -326,7 +329,7 @@ function LimitTick({
       className="devtick-edit"
       data-test={`${id}-limit-${end}`}
       style={{ bottom: `${fraction * 100}%` }}
-      title="Click to set the range of the scale"
+      title={`Click to set the ${end === 'high' ? 'top' : 'bottom'} of the scale`}
       onClick={() => setEditing(true)}
     >
       {format(value)}

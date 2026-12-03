@@ -49,6 +49,17 @@ describe('the kind in hand in the 3D Measure workspace', () => {
     expect(store().draft?.kind).toBe('point')
   })
 
+  it('starts the next one free of a known diameter', () => {
+    store().startDraft('sphere')
+    store().setDraftKnownDiameter(25.4)
+    store().setDraftPicks([[0, 0, 0]], [[0, 0, 0]])
+    store().resolveDraft({ kind: 'sphere', center: [0, 0, 0], radius: 12.7, sigma: 0, usedPoints: 10, regionSize: 10, region: new Uint32Array(0) })
+    expect(store().commitDraft()).not.toBeNull()
+    expect(store().elements.at(-1)!.source).toMatchObject({ settings: { knownDiameter: 25.4 } })
+    expect(store().draft?.kind).toBe('sphere')
+    expect(store().draft!.settings.knownDiameter).toBeUndefined()
+  })
+
   it('is put down by an edit saved', () => {
     const a = pickPoint([0, 0, 0])
     store().cancelDraft()

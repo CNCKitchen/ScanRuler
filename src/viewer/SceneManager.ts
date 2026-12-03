@@ -14,7 +14,7 @@ import { OrthoViewport, STANDARD_VIEWS, viewAcross, type Projection, type Standa
 import { AxisGizmo, type GizmoAxis } from './axisGizmo'
 import { DatumStage } from './datumStage'
 import { RegionColors } from './regionColors'
-import { SurfaceMarking, colorToRgb, type PaintBrush } from './marking'
+import { SurfaceMarking, colorToRgb, seenInOutline, type PaintBrush } from './marking'
 import { ExtendGrips, isPluginSide, isSectionSide, type GripSide, type PluginGrip } from './extendGrips'
 import { liftPoint } from '../core/section/lift'
 import { modHeld } from '../ui/platform'
@@ -70,6 +70,7 @@ import { clippedRaycast } from './clipRaycast'
 import { clipTree } from './clipTree'
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
 import { VolumeLayer } from './volumeLayer'
+import { ExtremeWindow, type WindowExtreme } from './extremeWindow'
 import { clusterIndices, MotionLatch, SlowMotion } from './lod'
 import type { VolumeDeviation } from '../core/deviation/volume'
 
@@ -177,6 +178,11 @@ export interface PickHit {
   /** Ctrl was held for the click — a pick that takes away instead of
    *  adding, where a pick can do both. */
   ctrlKey: boolean
+  /** Set where the hit is on the deviation map painted on the reference
+   *  rather than on the scan: `vertices` and `faceIndex` are then the finer
+   *  reference mesh's (see setReferenceMap), `point` is still in scan
+   *  coordinates, and `normal` is the reference's there. */
+  onReference?: true
 }
 
 /** A point picked on the scan while setting up an alignment — the same marker
@@ -284,6 +290,10 @@ export class SceneManager {
   /** Who owns each vertex's colour, and every tint layered over it. */
   private regions = new RegionColors(DEFAULT_THEME.surface)
   private marking: SurfaceMarking
+  /** The window that pins the highest or lowest reading it encloses — see
+   *  extremeWindow.ts and pinWindow. */
+  private pinWindowGesture: ExtremeWindow
+  private pinContainer: HTMLDivElement
   private grips: ExtendGrips
   private overlays: Overlays
   private sections: SectionOverlay
@@ -361,6 +371,9 @@ export class SceneManager {
   /** The gizmo a section plane wears: the section being made's, and the
    *  section view's — see applyPlaneHandles. */
   private draftHandles: { frame: SectionFrame; color: string; slides: boolean } | null = null
+  /** The grips on the element being made, as last handed in — put on again
+   *  in the new scheme's ink when it changes. */
+  private extendHandles: { fit: FitData | null; color: string } | null = null
   private viewHandles: { frame: SectionFrame; color: string } | null = null
   /** A 2D sheet laid over this view, which it follows: the sheet's frame,
    *  what lies under its screen centre and its scale — see followSheet. The
@@ -515,6 +528,11 @@ export class SceneManager {
   private dragClaims = new Set<'paint' | 'handle' | 'gizmo' | 'layer'>()
 
   onPick: ((hit: PickHit) => void) | null = null
+  /** A pin window let go of (see setPinWindowEnabled): the vertices of each
+   *  map on the stage that it encloses and that can be seen — the scan's by
+   *  its own vertices, the map on the reference's by its finer mesh's — and
+   *  which end of the map it asks for. vertexPoint says where each is. */
+  onPinWindow: ((extreme: WindowExtreme, found: { onReference: boolean; vertices: Uint32Array }[]) => void) | null = null
   onHover: ((hit: PickHit | null) => void) | null = null
   /** A click on an element while element picking is on — with where the
    *  click was, for a chip bar to stand by. */
@@ -663,6 +681,12 @@ export class SceneManager {
       requestHover: this.requestHover,
       onPaintChange: (count) => this.onPaintChange?.(count),
     })
+    this.pinContainer = container
+    this.pinWindowGesture = new ExtremeWindow({
+      container,
+      navigates: (e) => this.viewport.nav.navigates(e),
+      onWindow: (outline, extreme) => this.pinWindow(outline, extreme),
+    })
     this.overlays = new Overlays({
       partGroup: this.partGroup,
       modelRadius: () => this.modelRadius,
@@ -672,7 +696,9 @@ export class SceneManager {
       // Only the scan stands between the camera and a pin: the pins are
       // readings on the scan, and the reference is a translucent ghost a pin
       // shows through. A hidden scan hides nothing.
-      occluder: () => (this.mesh?.visible ? this.mesh : null),
+      // The map on the reference stands in for the scan put away under it,
+      // and the pins taken off it hide behind it the same way.
+      occluder: () => (this.mesh?.visible ? this.mesh : this.referenceMapMesh?.visible ? this.referenceMapMesh : null),
     })
     this.sections = new SectionOverlay({
       partGroup: this.partGroup,
@@ -764,7 +790,9 @@ export class SceneManager {
     this.theme = theme
     this.viewport.setTheme(theme)
     this.marking.setTheme(theme)
+    this.pinWindowGesture.setTheme(theme)
     this.overlays.setTheme(theme)
+    if (this.extendHandles?.fit) this.setExtendHandles(this.extendHandles.fit, this.extendHandles.color)
     this.backface.uBackfaceColor.value.setHex(theme.backface)
     this.referenceBackface.uBackfaceColor.value.setHex(theme.backface)
     setSurfaceColor(this.uSurfaceColor.value, theme)
@@ -806,6 +834,10 @@ export class SceneManager {
       }
     }
     if (this.marking.pointerGesture() !== null) return this.marking.handlePointerDown(e)
+    if (this.pinWindowGesture.handlePointerDown(e)) {
+      this.viewport.nav.yieldPress()
+      return true
+    }
     if (this.grips.handlePointerDown(e)) return true
     for (const layer of this.sortedLayers()) if (layer.pointerDown?.(e)) return true
     return false
@@ -873,7 +905,7 @@ export class SceneManager {
     for (const click of this.clickSteps()) if (click(x, y, ctrlKey)) return
     // Nothing selectable was there: the scan, or empty space.
     if (!ctrlKey) for (const layer of this.layers) layer.clickedAway?.(x, y)
-    const hit = this.pick(x, y)
+    const hit = this.pickShown(x, y)
     if (hit) this.onPick?.({ ...hit, ctrlKey })
   }
 
@@ -1013,7 +1045,7 @@ export class SceneManager {
       if (step.hover(over, under) && step.covers) covered = true
     }
     if (!this.hoverEnabled) return
-    const hit = over ? this.pick(over.x, over.y) : null
+    const hit = over ? this.pickShown(over.x, over.y) : null
     // Silence is worth reporting once, not every frame the cursor spends off
     // the part.
     if (!hit && !this.hoverWasHit) return
@@ -1026,7 +1058,8 @@ export class SceneManager {
   private partTreeAwaited(): boolean {
     const scan = this.mesh?.geometry as THREE.BufferGeometry | undefined
     const reference = this.nominalMesh?.visible ? (this.nominalMesh.geometry as THREE.BufferGeometry) : undefined
-    return Boolean((scan && treeAwaited(scan)) || (reference && treeAwaited(reference)))
+    const mapped = this.referenceMapMesh?.visible ? (this.referenceMapMesh.geometry as THREE.BufferGeometry) : undefined
+    return Boolean((scan && treeAwaited(scan)) || (reference && treeAwaited(reference)) || (mapped && treeAwaited(mapped)))
   }
 
   setHoverEnabled(enabled: boolean): void {
@@ -2240,6 +2273,7 @@ export class SceneManager {
     const hits = this.raycaster.intersectObject(this.mesh, false)
     const hit = hits[0]
     if (!hit || hit.faceIndex === undefined || hit.faceIndex === null) return null
+    this.pickDistance = hit.distance
     const index = (this.mesh.geometry as THREE.BufferGeometry).getIndex()!
     const f = hit.faceIndex * 3
     // The corners as drawn, which may be shading copies; what goes back is
@@ -2288,6 +2322,96 @@ export class SceneManager {
     }
   }
 
+  /** How far along the ray the last hit pick() returned lay. */
+  private pickDistance = Infinity
+
+  /** What a reading is taken off under a client point: the scan, or the
+   *  deviation map painted on the reference where that is drawn — whichever
+   *  the ray meets first. With the map on the reference the scan is usually
+   *  put away, and the hover reading and the pins must not go with it. */
+  private pickShown(clientX: number, clientY: number): PickHit | null {
+    const scan = this.pick(clientX, clientY)
+    const ref = this.referenceMapMesh
+    if (!ref?.visible) return scan
+    const scanDistance = scan ? this.pickDistance : Infinity
+    this.setPickRay(clientX, clientY)
+    const hit = this.raycaster.intersectObject(ref, false)[0]
+    if (!hit || hit.faceIndex === undefined || hit.faceIndex === null || hit.distance >= scanDistance) return scan
+    const geometry = ref.geometry as THREE.BufferGeometry
+    const index = geometry.getIndex()!
+    const f = hit.faceIndex * 3
+    const vertices: [number, number, number] = [index.getX(f), index.getX(f + 1), index.getX(f + 2)]
+    // The finer reference stands in the world frame, the reference's; the
+    // weights are read there, and the point handed back in the scan's like
+    // every other pick, so a pin stands where it was put.
+    const weights = this.barycentric(vertices, hit.point, geometry)
+    const normalAttr = geometry.getAttribute('normal') as THREE.BufferAttribute
+    const n = this.scratchA.set(0, 0, 0)
+    for (let i = 0; i < 3; i++) n.addScaledVector(this.scratchB.fromBufferAttribute(normalAttr, vertices[i]), weights[i])
+    if (n.lengthSq() < 1e-12) n.set(0, 0, 1)
+    n.normalize()
+    this.partGroup.updateWorldMatrix(true, false)
+    const local = this.partGroup.worldToLocal(this.scratchD.copy(hit.point))
+    return {
+      vertices,
+      weights,
+      faceIndex: hit.faceIndex,
+      point: [local.x, local.y, local.z],
+      normal: [n.x, n.y, n.z],
+      clientX,
+      clientY,
+      ctrlKey: false,
+      onReference: true,
+    }
+  }
+
+  /** Let Shift- and Ctrl/⌘-drags on the stage draw a pin window, or give
+   *  them back. Only while a map is up to be read and nothing else is
+   *  taking presses on the part. */
+  setPinWindowEnabled(on: boolean): void {
+    this.pinWindowGesture.setEnabled(on)
+  }
+
+  /** What a pin window encloses, on whatever map is on the stage: the scan,
+   *  the map on the reference, or both, each judged for what can be seen on
+   *  it as the marking window judges it (seenInOutline). */
+  private pinWindow(outline: { x: number; y: number }[], extreme: WindowExtreme): void {
+    const found: { onReference: boolean; vertices: Uint32Array }[] = []
+    const camera = this.viewport.view
+    const container = this.pinContainer
+    const take = (mesh: THREE.Mesh, onReference: boolean, own: (v: number) => number) => {
+      const seen = new Set<number>()
+      seenInOutline(mesh, camera, container, outline, false, (a, b, c) => {
+        seen.add(own(a))
+        seen.add(own(b))
+        seen.add(own(c))
+      })
+      if (seen.size > 0) found.push({ onReference, vertices: Uint32Array.from(seen) })
+    }
+    if (this.mesh?.visible) {
+      this.partGroup.updateWorldMatrix(true, false)
+      take(this.mesh, false, this.graphVertex)
+    }
+    if (this.referenceMapMesh?.visible) take(this.referenceMapMesh, true, (v) => v)
+    this.onPinWindow?.(extreme, found)
+  }
+
+  /** Where a vertex a pin window found stands, in the scan's coordinates
+   *  as every pin is kept: a scan vertex where it is, a vertex of the map on
+   *  the reference carried there from the reference's frame. */
+  vertexPoint(v: number, onReference: boolean): Vec3 | null {
+    const mesh = onReference ? this.referenceMapMesh : this.mesh
+    if (!mesh) return null
+    const pos = (mesh.geometry as THREE.BufferGeometry).getAttribute('position') as THREE.BufferAttribute
+    if (v >= pos.count) return null
+    const p = this.scratchD.fromBufferAttribute(pos, v)
+    if (onReference) {
+      this.partGroup.updateWorldMatrix(true, false)
+      this.partGroup.worldToLocal(p)
+    }
+    return [p.x, p.y, p.z]
+  }
+
   /** Where a hit sits inside its triangle, as the three corner weights, so a
    *  per-vertex field can be read at the point rather than at a corner.
    *  Runs on scratch vectors (p itself is left alone): it is on the per-frame
@@ -2295,10 +2419,9 @@ export class SceneManager {
   private barycentric(
     vertices: [number, number, number],
     p: THREE.Vector3,
+    geometry: THREE.BufferGeometry = this.mesh!.geometry as THREE.BufferGeometry,
   ): [number, number, number] {
-    const pos = (this.mesh!.geometry as THREE.BufferGeometry).getAttribute(
-      'position',
-    ) as THREE.BufferAttribute
+    const pos = geometry.getAttribute('position') as THREE.BufferAttribute
     const a = this.scratchA.fromBufferAttribute(pos, vertices[0])
     const v0 = this.scratchB.fromBufferAttribute(pos, vertices[1]).sub(a)
     const v1 = this.scratchC.fromBufferAttribute(pos, vertices[2]).sub(a)
@@ -2526,11 +2649,14 @@ export class SceneManager {
     this.overlays.setPreview(fit)
   }
 
-  /** Put grips on the element being made, or take them away with null. The
-   *  ghost's own end marks wear the same colour as the grips on them. */
+  /** Put grips on the element being made, or take them away with null.
+   *  The grips and the ghost's rims wear the scheme's grip ink, which reads
+   *  over any surface and the stage; the element's own `color` is what the
+   *  grip under the cursor and the end in hand light up in. */
   setExtendHandles(fit: FitData | null, color: string): void {
+    this.extendHandles = { fit, color }
     this.overlays.setPreviewColor(color)
-    this.grips.setHandles(fit, color)
+    this.grips.setHandles(fit, `#${new THREE.Color(this.theme.accents.grip).getHexString()}`, color)
   }
 
   /** The finished sections, drawn on the part in their colours. */
@@ -2948,7 +3074,10 @@ export class SceneManager {
   setReferenceMap(mesh: { positions: Float32Array; normals: Float32Array; indices: Uint32Array } | null): void {
     this.referenceMapColored = null
     if (this.referenceMapMesh) {
-      this.referenceMapMesh.geometry.dispose()
+      const old = this.referenceMapMesh.geometry as THREE.BufferGeometry
+      forgetTree(old)
+      old.disposeBoundsTree?.()
+      old.dispose()
       ;(this.referenceMapMesh.material as THREE.Material).dispose()
       this.scene.remove(this.referenceMapMesh)
       this.referenceMapMesh = null
@@ -2967,6 +3096,11 @@ export class SceneManager {
       this.referenceMapMesh.visible = false
       this.referenceMapMesh.renderOrder = 1
       this.scene.add(this.referenceMapMesh)
+      // The hover reading and the pins are taken off it (pickShown): up to
+      // two million triangles want a tree, built off the thread where the
+      // app has wired that, as the reference's own is.
+      if (this.boundsTreeFrom) this.treeFrom(this.boundsTreeFrom, geometry)
+      else geometry.computeBoundsTree()
       // Its program was warmed with the reference's; a run is cheap when
       // every kind is warm already.
       this.warmPrograms()
@@ -3010,6 +3144,8 @@ export class SceneManager {
    *  it — or put away. */
   setReferenceMapVisible(visible: boolean): void {
     if (this.referenceMapMesh) this.referenceMapMesh.visible = visible
+    this.overlays.retestOcclusion()
+    this.requestHover()
     this.invalidate()
   }
 
@@ -3616,6 +3752,7 @@ export class SceneManager {
     for (const layer of [...this.layers]) layer.dispose()
     this.layers = []
     this.marking.dispose()
+    this.pinWindowGesture.dispose()
     this.grips.dispose()
     this.overlays.dispose()
     this.sections.dispose()

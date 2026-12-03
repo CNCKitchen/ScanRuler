@@ -8,7 +8,7 @@
 // Prereqs: dev server running (npm run dev), Chrome installed.
 //   PROJECT=path/to/part.scanruler node scripts/e2e-volume.mjs
 // Env: CHROME, APP_URL, PROJECT, SHOT_DIR.
-import { click, fail, finish, launchApp, pixelDiff, requireFixture, shotPath, sleep } from './e2e-lib.mjs'
+import { click, fail, finish, launchApp, openFold, pixelDiff, requireFixture, shotPath, sleep } from './e2e-lib.mjs'
 
 const PROJECT = process.env.PROJECT
 if (!PROJECT) fail('set PROJECT to a .scanruler with a scan and an aligned reference')
@@ -20,6 +20,7 @@ await (await page.$('[data-test="project-input"]')).uploadFile(PROJECT)
 await page.waitForFunction(() => !document.querySelector('.spinner') && document.querySelector('canvas'), { timeout: 300_000 })
 await sleep(1500)
 await click(page, '[data-test=workspace-deviation]')
+await openFold(page, 'volume', { timeout: 120_000 })
 await page.waitForSelector('[data-test=volume-measure]', { timeout: 120_000 })
 console.log('project open, deviation workspace')
 

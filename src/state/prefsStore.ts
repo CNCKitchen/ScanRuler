@@ -47,6 +47,7 @@ const SHEET_LINES_KEY = 'scanruler.sheetlines'
 const EDGE_LINES_KEY = 'scanruler.edgelines'
 const MARK_SIZE_KEY = 'scanruler.marksize'
 const PINS_BEHIND_KEY = 'scanruler.pinsbehind'
+const SURFACE_TINTS_KEY = 'scanruler.surfacetints'
 const SUPPORT_CARD_KEY = 'scanruler.supportcard'
 const SUPPORT_ASK_KEY = 'scanruler.supportask'
 const SUPPORT_ASK_OFF_UNTIL_KEY = 'scanruler.supportask.offuntil'
@@ -160,6 +161,10 @@ interface PrefsState {
    *  feature of it, put away until the part turns to show them — the
    *  default; off, every pin shows through the part. */
   hidePinsBehind: boolean
+  /** Whether a fitted element's surface on the scan wears the element's
+   *  colour. Off by default: only the element itself is drawn, over bare
+   *  scan. */
+  surfaceTints: boolean
   /** Whether the support card comes up in the corner of the stage on each
    *  visit. On by default; its own × puts it away for the page load only,
    *  this puts it away for good. */
@@ -213,6 +218,7 @@ interface PrefsState {
   setEdgeLines: (px: number) => void
   setMarkSize: (factor: number) => void
   setHidePinsBehind: (on: boolean) => void
+  setSurfaceTints: (on: boolean) => void
   setSupportCard: (on: boolean) => void
   setSupportAsk: (on: boolean) => void
   setSupportAskOffUntil: (time: number) => void
@@ -242,6 +248,7 @@ export const usePrefs = create<PrefsState>()((set) => {
     edgeLines: clampLineWidth(read(EDGE_LINES_KEY), EDGE_LINE_DEFAULT),
     markSize: clampMarkSize(read(MARK_SIZE_KEY)),
     hidePinsBehind: read(PINS_BEHIND_KEY) !== '0',
+    surfaceTints: read(SURFACE_TINTS_KEY) === '1',
     supportCard: read(SUPPORT_CARD_KEY) !== '0',
     supportAsk: read(SUPPORT_ASK_KEY) !== '0',
     supportAskOffUntil: Number(read(SUPPORT_ASK_OFF_UNTIL_KEY)) || 0,
@@ -290,6 +297,10 @@ export const usePrefs = create<PrefsState>()((set) => {
     setHidePinsBehind: (hidePinsBehind) => {
       write(PINS_BEHIND_KEY, hidePinsBehind ? '1' : '0')
       set({ hidePinsBehind })
+    },
+    setSurfaceTints: (surfaceTints) => {
+      write(SURFACE_TINTS_KEY, surfaceTints ? '1' : '0')
+      set({ surfaceTints })
     },
     setSupportCard: (supportCard) => {
       write(SUPPORT_CARD_KEY, supportCard ? '1' : '0')

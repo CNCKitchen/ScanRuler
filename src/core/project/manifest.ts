@@ -225,7 +225,12 @@ export interface DeviationPart {
   /** The hand-marked scan region an element map is restricted to. */
   scope: number[] | null
   showElement: boolean
+  /** The top of the colour scale; its half-width while `rangeLow` is absent
+   *  or null. */
   range: number
+  /** The bottom of the colour scale, set apart from the top. Absent in
+   *  projects saved before it existed. */
+  rangeLow?: number | null
   rangeAuto: boolean
   maxDistance: number
   maxDistanceAuto: boolean

@@ -1,6 +1,6 @@
 {
-  "app": "0.12.2",
-  "saved": "2026-12-02T14:10:27.201Z",
+  "app": "0.12.3",
+  "saved": "2026-12-03T20:15:56.246Z",
   "commands": [
     {
       "name": "align.auto",
@@ -1448,7 +1448,7 @@
           },
           "knownDiameter": {
             "type": "number",
-            "description": "Sphere: a known diameter held, mm (a gauge ball); the centre alone is fitted.",
+            "description": "Sphere or cylinder: a known diameter held, mm (a gauge ball, a gauge pin); the centre or the axis alone is fitted.",
             "exclusiveMinimum": 0
           },
           "assumed": {
@@ -1632,7 +1632,7 @@
           },
           "knownDiameter": {
             "type": "number",
-            "description": "Sphere: a known diameter held, mm (a gauge ball); the centre alone is fitted.",
+            "description": "Sphere or cylinder: a known diameter held, mm (a gauge ball, a gauge pin); the centre or the axis alone is fitted.",
             "exclusiveMinimum": 0
           },
           "assumed": {

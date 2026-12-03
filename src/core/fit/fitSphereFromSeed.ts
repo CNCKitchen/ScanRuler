@@ -9,6 +9,7 @@
 import type { AxialWindow, FitSettings, MeshGraph, SphereFitOutput } from '../types'
 import { FitError } from './errors'
 import { guidedEstimate, guidedSeeds, guideRefusal, hasGuide, judgeRound, radialFrom, type FitGuide, type GuideSeen } from './guide'
+import { heldRadius, heldRefusal as heldRefusalOf, heldTooFar as heldTooFarAt } from './held'
 import { growSphereRegion, seededFit } from './regionGrow'
 import { ransacSphere } from './ransac'
 import { requireSelection } from './selection'
@@ -105,28 +106,12 @@ export function fitSphereOnSelection(
 
 type HeldFit = NonNullable<ReturnType<typeof fitSphereClipped>>
 
-/** The radius the settings hold, if they hold one. */
-function heldRadius(settings: FitSettings): number | undefined {
-  const d = settings.knownDiameter
-  return d !== undefined && Number.isFinite(d) && d > 0 ? d / 2 : undefined
-}
-
-/** A known diameter further off the one the surface fits freely than this —
- *  a millimetre, or a tenth of it on a large ball — is the wrong ball or a
- *  typo, not a scan reading a little off. */
-function heldLimit(diameter: number): number {
-  return Math.max(1, 0.1 * diameter)
-}
-
 function heldTooFar(fin: HeldFit): boolean {
-  if (!fin.free) return false
-  return Math.abs(2 * fin.free.r - 2 * fin.sphere.r) > heldLimit(2 * fin.sphere.r)
+  return fin.free !== undefined && heldTooFarAt(fin.sphere.r, fin.free.r)
 }
 
 function heldRefusal(fin: HeldFit): string {
-  const known = 2 * fin.sphere.r
-  const free = fin.free ? 2 * fin.free.r : NaN
-  return `The surface here fits a sphere of Ø ${free.toFixed(3)} mm, too far from the known Ø ${known.toFixed(3)} mm to hold it — check the diameter, or that this is the ball meant.` // units-ok: built in the worker, which holds no display units
+  return heldRefusalOf('sphere', fin.sphere.r, fin.free ? fin.free.r : NaN, 'ball')
 }
 
 /** The sphere fitted to `region`, as an element takes it. */

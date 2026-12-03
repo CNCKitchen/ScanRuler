@@ -268,7 +268,12 @@ export function validateProjectParts(raw: unknown): void {
   if (!['reference', 'element'].includes(d.source as string) || !['all', 'marked'].includes(d.targetScope as string)) invalid('deviation source or scope')
   if (d.mapFacingDeg !== undefined && d.mapFacingDeg !== null && typeof d.mapFacingDeg !== 'number') invalid('deviation.mapFacingDeg')
   file(d.reference, 'deviation.reference')
-  positive(d, 'range maxDistance tolerance', 'deviation')
+  // The scale's ends set apart may sit either side of zero; only together
+  // is `range` a half-width, and positive.
+  if (d.rangeLow !== undefined && d.rangeLow !== null) {
+    if (typeof d.rangeLow !== 'number' || !Number.isFinite(d.rangeLow) || !((d.range as number) > d.rangeLow)) invalid('deviation.rangeLow')
+    positive(d, 'maxDistance tolerance', 'deviation')
+  } else positive(d, 'range maxDistance tolerance', 'deviation')
   bands(d.bands, 'deviation.bands')
   oneOf(d.targetSide, [1, -1], 'deviation.targetSide')
   for (const pair of array(d.pairs, 'deviation.pairs')) {

@@ -87,6 +87,11 @@ export interface ViewTheme {
      *  marked surfaces carry the colour the element will get, so "picked"
      *  and "measured" never look the same. */
     ghost: number
+    /** The rims and grips of the element being made. Not the element's own
+     *  colour: a blue draft's arrows vanished into the blue scan, and any
+     *  element colour into some surface. Ink over the light stage, white
+     *  over the dark one. */
+    grip: number
   }
   /** The same marks over the dark instrument's stage, for a scheme whose own
    *  would vanish there — ink callouts floating between two elements are
@@ -100,6 +105,20 @@ export interface ViewTheme {
 export const STAGE_LIGHT = 0xdedcd6
 export const STAGE_DARK = 0x2e3135
 const STAGE = STAGE_LIGHT
+
+const SCANNER_ACCENTS: ViewTheme['accents'] = {
+  brushRing: 0xffffff,
+  brushErase: 0xf0a63c,
+  marqueeStroke: '#ffffff',
+  marqueeFill: 'rgba(255, 255, 255, 0.14)',
+  marqueeEraseStroke: '#f0a63c',
+  marqueeEraseFill: 'rgba(18, 22, 26, 0.2)',
+  callout: 0xe8e4da,
+  ghost: 0xc2c7cc,
+  // Ink would vanish on the blue and white on the light stage; a deep orange
+  // is the blue's opposite and dark enough for the stage.
+  grip: 0xc2410c,
+}
 
 export const VIEW_THEMES: readonly ViewTheme[] = [
   {
@@ -125,6 +144,7 @@ export const VIEW_THEMES: readonly ViewTheme[] = [
       marqueeEraseFill: 'rgba(18, 22, 26, 0.16)',
       callout: 0x26282a,
       ghost: 0x8e9298,
+      grip: 0x12161a,
     },
     // On the dark stage the ink goes the other way, the same way the scanner
     // scheme's does on its blue: the callouts and the marquee are drawn over
@@ -139,6 +159,7 @@ export const VIEW_THEMES: readonly ViewTheme[] = [
       marqueeEraseFill: 'rgba(18, 22, 26, 0.2)',
       callout: 0xe8e4da,
       ghost: 0xc2c7cc,
+      grip: 0xffffff,
     },
   },
   {
@@ -167,16 +188,9 @@ export const VIEW_THEMES: readonly ViewTheme[] = [
     // palette — so the working marks go the other way: white for what a
     // gesture would take, amber (the scheme's own second colour) for what it
     // would hand back. Both read on the lit and the shadowed side alike.
-    accents: {
-      brushRing: 0xffffff,
-      brushErase: 0xf0a63c,
-      marqueeStroke: '#ffffff',
-      marqueeFill: 'rgba(255, 255, 255, 0.14)',
-      marqueeEraseStroke: '#f0a63c',
-      marqueeEraseFill: 'rgba(18, 22, 26, 0.2)',
-      callout: 0xe8e4da,
-      ghost: 0xc2c7cc,
-    },
+    accents: SCANNER_ACCENTS,
+    // On the dark stage the grips go white, as the studio's do.
+    darkAccents: { ...SCANNER_ACCENTS, grip: 0xffffff },
   },
 ]
 

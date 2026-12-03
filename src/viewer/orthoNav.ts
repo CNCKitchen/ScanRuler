@@ -268,6 +268,15 @@ export class OrthoNavigator {
     this.bindings = [...moved, ...planarExtra]
   }
 
+  /** Let go of the gesture a press has just started: the navigator reads a
+   *  press before the viewport's owner does, and an owner that takes the
+   *  press itself — the pin window, on a ⌘ press the bindings cannot tell
+   *  from a plain one — hands it back here. The rest of the drag moves
+   *  nothing; the next press is read afresh. */
+  yieldPress(): void {
+    this.cancelGesture()
+  }
+
   /** Drop any in-flight gesture, so stale state cannot leak across a change of
    *  what the buttons mean. Fingers already on the glass are kept — they are
    *  physically still there — and simply re-read under the new rules. */

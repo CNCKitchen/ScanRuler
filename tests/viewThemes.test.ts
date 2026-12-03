@@ -52,7 +52,9 @@ describe('viewport colour schemes', () => {
   it('lifts the studio scheme’s ink off the dark stage', () => {
     // The callout lines between elements float over the stage rather than the
     // part, so the studio's ink would vanish on the dark chassis. The scanner
-    // scheme's marks are white and amber already and are left alone.
+    // scheme's marks are white and amber already and are left alone — all
+    // but the grips of an element being made, which go white over the dark
+    // stage in both.
     const lum = (hex: number) =>
       (0.2126 * ((hex >> 16) & 255) + 0.7152 * ((hex >> 8) & 255) + 0.0722 * (hex & 255)) / 255
     const studio = sceneTheme('studio', true)
@@ -60,7 +62,11 @@ describe('viewport colour schemes', () => {
     expect(lum(themeById('studio').accents.callout)).toBeLessThan(0.3)
     expect(studio.accents.marqueeStroke).not.toBe(themeById('studio').accents.marqueeStroke)
     const scanner = sceneTheme('scanner', true)
-    expect(scanner.accents).toBe(themeById('scanner').accents)
+    expect({ ...scanner.accents, grip: 0 }).toEqual({ ...themeById('scanner').accents, grip: 0 })
+    for (const id of ['studio', 'scanner']) {
+      expect(lum(sceneTheme(id, true).accents.grip), `${id} grips on the dark stage`).toBeGreaterThan(0.9)
+      expect(lum(sceneTheme(id, false).accents.grip), `${id} grips on the light stage`).toBeLessThan(0.4)
+    }
   })
 
   it('never dresses the reference in the scan’s own colour', () => {

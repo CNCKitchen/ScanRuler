@@ -54,9 +54,10 @@ export type FitMethodId = 'gaussian'
 export interface FitSettings {
   method: FitMethodId
   sigma: SigmaPreset
-  /** A sphere's diameter as it is known to be, mm — a gauge ball's, a
-   *  ballbar's — held by the fit, which then places the centre alone. An
-   *  element's own, never the default a new one starts on. */
+  /** A sphere's or a cylinder's diameter as it is known to be, mm — a gauge
+   *  ball's, a ballbar's, a gauge pin's — held by the fit, which then places
+   *  the centre or the axis alone. An element's own, never the default a new
+   *  one starts on. */
   knownDiameter?: number
 }
 
@@ -204,6 +205,10 @@ export interface CylinderFit extends FitBase {
   /** Degrees of arc the fitted surface wraps around the axis — under ~90° the
    *  axis position is only weakly determined, which the UI shows. */
   coverage: number
+  /** Set when the fit held a known diameter, as a sphere's `held`: the
+   *  diameter the same points fit freely, and how far holding it moved the
+   *  axis at the middle of the fitted surface, mm. */
+  held?: { freeDiameter: number; shift: number }
 }
 
 export interface ConeFit extends FitBase {

@@ -34,7 +34,7 @@ if (typeof document !== 'undefined' && document.fonts) {
   })
 }
 
-function sizeOf(el: HTMLElement): { w: number; h: number } {
+export function sizeOf(el: HTMLElement): { w: number; h: number } {
   const text = el.textContent
   const cls = el.className
   const known = sizes.get(el)
@@ -51,8 +51,10 @@ export function spreadLabels(labelDom: HTMLElement, gap = 2): void {
   // Out of the layout too: a label the renderer put away, and one on the
   // side the section view cuts away — which would measure at nothing, and
   // be measured again every frame for it.
+  // A pinned reading's callout is placed on its own, around its spot (see
+  // pinCallout.ts), and keeps off these as it goes.
   const els = Array.from(labelDom.querySelectorAll<HTMLElement>('.viewport-label')).filter(
-    (el) => el.style.display !== 'none' && !el.classList?.contains('cut-away'),
+    (el) => el.style.display !== 'none' && !el.classList?.contains('cut-away') && !el.classList?.contains('callout'),
   )
   if (els.length < 2) {
     for (const el of els) el.style.top = ''
