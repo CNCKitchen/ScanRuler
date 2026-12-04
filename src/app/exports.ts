@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The ways measurements leave the tool as geometry: the created elements as
-// analytic STEP, and the scan itself as a mesh (STL or 3MF) or a point cloud
-// in the pose it is shown in.
+// analytic STEP, alone or with a datums macro for SolidWorks, and the scan
+// itself as a mesh (STL or 3MF) or a point cloud in the pose it is shown in.
 import type { RefObject } from 'react'
+import { zipSync } from 'fflate'
 import { drawnFit } from '../core/elements/assumed'
 import type { StepSection } from '../core/exportStep'
 import { buildMeshFile, type MeshFormat } from '../core/exportMesh'
@@ -11,6 +12,7 @@ import { computeVertexNormals } from '../core/geometry/normals'
 import { liftFlatFit } from '../core/section/lift'
 import { shadowRegions } from '../core/section/shadow'
 import type { PrismInput } from '../core/stepBrep'
+import { macroBytes } from '../core/solidworks'
 import { fileSafe } from '../core/project/manifest'
 import { isExtruded } from '../state/sectionModel'
 import { useStore, type Section } from '../state/store'
@@ -114,51 +116,115 @@ export const saveBuilt = (file: BuiltFile | null) => {
   useStore.getState().setStatus(file.status)
 }
 
+/** What the STEP export writes, gathered once for it and for the export to
+ *  SolidWorks: the created elements as drawn and the section groups, with
+ *  the counts the status line reports. */
+function elementsToExport() {
+  const store = useStore.getState()
+  const els = store.elements.filter((e) => e.fit)
+  const groups = sectionStepGroups()
+  return {
+    store,
+    groups,
+    // What is exported is what is on screen, extensions and all — with the
+    // assumed diameter swapped in wherever the user gave one.
+    drawn: els.map((e) => ({ name: e.name, fit: drawnFit(e.fit!, e.assumed, e.extend) })),
+    onSections: groups.reduce((n, g) => n + g.elements.length, 0),
+    blocks: groups.reduce((n, g) => n + (g.prisms?.length ?? 0), 0),
+    assumed: els.filter((e) => e.assumed !== undefined).length,
+  }
+}
+
+/** What went into a STEP file, for the status line: the elements, what was
+ *  measured on which sections, and the extruded shadows where solids are
+ *  written. */
+function stepContents(x: ReturnType<typeof elementsToExport>, solids: boolean): string {
+  const what: string[] = []
+  const n = x.drawn.length
+  if (n) what.push(`${n} element${n === 1 ? '' : 's'}`)
+  if (x.onSections) {
+    const measured = x.groups.filter((g) => g.elements.length > 0)
+    const where = measured.length === 1 ? measured[0].name : `${measured.length} sections`
+    what.push(`${x.onSections} on ${where}`)
+  }
+  if (x.blocks && solids) what.push(`${x.blocks} extruded shadow${x.blocks === 1 ? '' : 's'}`)
+  return what.join(' and ')
+}
+
+const assumedNote = (assumed: number) =>
+  assumed ? ` — ${assumed} at ${assumed === 1 ? 'its' : 'their'} assumed Ø` : ''
+
 /** The created elements as analytic STEP geometry — and with them, in a
  *  group per section, what was measured on the sections. Null with nothing
  *  to export. */
 export async function buildElementsStep(): Promise<BuiltFile | null> {
-  const store = useStore.getState()
-  const els = store.elements.filter((e) => e.fit)
-  const groups = sectionStepGroups()
-  const onSections = groups.reduce((n, g) => n + g.elements.length, 0)
-  const blocks = groups.reduce((n, g) => n + (g.prisms?.length ?? 0), 0)
-  if (els.length === 0 && onSections === 0 && (blocks === 0 || store.stepStyle !== 'solids')) return null
-  const assumed = els.filter((e) => e.assumed !== undefined).length
+  const x = elementsToExport()
+  const { store } = x
+  if (x.drawn.length === 0 && x.onSections === 0 && (x.blocks === 0 || store.stepStyle !== 'solids')) return null
   const name = `${exportStem()}-elements.step`
   const { buildStepFile } = await import('../core/exportStep')
   const text = buildStepFile(
-    // What is exported is what is on screen, extensions and all — with the
-    // assumed diameter swapped in wherever the user gave one.
-    els.map((e) => ({
-      name: e.name,
-      fit: drawnFit(e.fit!, e.assumed, e.extend),
-    })),
+    x.drawn,
     store.fileName ?? 'scan',
     new Date().toISOString().slice(0, 19),
     store.stepStyle,
-    groups,
+    x.groups,
   )
-  const what: string[] = []
-  if (els.length) what.push(`${els.length} element${els.length === 1 ? '' : 's'}`)
-  if (onSections) {
-    const measured = groups.filter((g) => g.elements.length > 0)
-    const where = measured.length === 1 ? measured[0].name : `${measured.length} sections`
-    what.push(`${onSections} on ${where}`)
-  }
-  if (blocks && store.stepStyle === 'solids') what.push(`${blocks} extruded shadow${blocks === 1 ? '' : 's'}`)
   return {
     name,
     mimeType: 'model/step',
     bytes: textBytes(text),
-    status: `${what.join(' and ')} exported to ${name} as ${
+    status: `${stepContents(x, store.stepStyle === 'solids')} exported to ${name} as ${
       store.stepStyle === 'solids' ? 'solids and faces' : 'construction surfaces'
-    }${assumed ? ` — ${assumed} at ${assumed === 1 ? 'its' : 'their'} assumed Ø` : ''}.`,
+    }${assumedNote(x.assumed)}.`,
+  }
+}
+
+/** The created elements for SolidWorks, in one ZIP: the STEP file as solids
+ *  and faces, and a macro that makes every element a reference plane, axis
+ *  or point in the part, under its name (see core/solidworksDatums). Both
+ *  turned Y up when the panel says so, the same turn for both, so the datums
+ *  lie on the geometry. One file rather than two, because a second download
+ *  from one click is one a browser may hold back. The macro is left out when
+ *  it would make nothing — sections and shadows alone. Null with nothing to
+ *  export. */
+export async function buildElementsSolidWorks(): Promise<BuiltFile | null> {
+  const x = elementsToExport()
+  const { store } = x
+  if (x.drawn.length === 0 && x.onSections === 0 && x.blocks === 0) return null
+  const upY = store.solidWorksUpY
+  const stem = exportStem()
+  const name = `${stem}-solidworks.zip`
+  const [{ buildStepFile }, { buildDatumsMacro }] = await Promise.all([
+    import('../core/exportStep'),
+    import('../core/solidworksDatums'),
+  ])
+  const source = store.fileName ?? 'scan'
+  const step = buildStepFile(x.drawn, source, new Date().toISOString().slice(0, 19), 'solids', x.groups, upY)
+  const macro = buildDatumsMacro(x.drawn, upY, source)
+  const files: Record<string, Uint8Array> = { [`${stem}-elements.step`]: textBytes(step) }
+  if (macro.datums > 0) files[`${stem}-datums.swb`] = macroBytes(macro.text)
+  const datums = macro.datums
+    ? `, and a macro for ${macro.datums} datum${macro.datums === 1 ? '' : 's'} (Tools > Macro > Run)`
+    : ''
+  const skipped = macro.skipped.length
+    ? ` — no datum for ${macro.skipped.join(', ')}, which ${macro.skipped.length === 1 ? 'has' : 'have'} no direction`
+    : ''
+  return {
+    name,
+    mimeType: 'application/zip',
+    bytes: zipSync(files),
+    status: `${stepContents(x, true)} exported to ${name} for SolidWorks: the STEP as solids and faces${
+      upY ? ', Y up' : ', Z up'
+    }${datums}${assumedNote(x.assumed)}${skipped}.`,
   }
 }
 
 /** Hand the created elements over as analytic STEP geometry. */
 export const exportElementsStep = () => runExport(async () => saveBuilt(await buildElementsStep()))
+
+/** Hand the created elements over for SolidWorks: STEP and datums macro. */
+export const exportElementsSolidWorks = () => runExport(async () => saveBuilt(await buildElementsSolidWorks()))
 
 /** The scan as a mesh file — an STL or a 3MF — in the pose it is being
  *  shown in. Null with no scan on the viewport.

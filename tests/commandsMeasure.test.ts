@@ -4,6 +4,7 @@
 // and it is one undo step (or none, for those that start a new history or
 // change nothing). On a 40 mm box and a pair of balls, in the in-process
 // worker — see commandKit.ts.
+import { unzipSync } from 'fflate'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { sheetPlaneOf, sheetThrough } from '../src/commands/core/section'
 import { listCommands } from '../src/commands/registry'
@@ -53,7 +54,7 @@ describe('the command list', () => {
       'deviation.open_reference', 'deviation.align', 'deviation.measure', 'deviation.set_target', 'deviation.settings', 'deviation.hotspots',
       'thickness.measure', 'thickness.settings',
       'flat.open_image', 'flat.calibrate', 'flat.set_alignment', 'flat.detect_edges', 'flat.fit', 'flat.dimension_add', 'flat.report',
-      'report.get', 'export.step', 'export.stl', 'export.cloud', 'export.svg', 'export.dxf', 'export.csv',
+      'report.get', 'export.step', 'export.solidworks', 'export.stl', 'export.cloud', 'export.svg', 'export.dxf', 'export.csv',
       'project.save', 'project.load', 'history.undo', 'history.redo',
     ]) expect(names).toContain(name)
     for (const c of listCommands()) {
@@ -643,6 +644,31 @@ describe('session, report, files and history', () => {
     expect((await refused('export.svg')).code).toBe('unavailable')
     expect((await refused('project.save')).code).toBe('unavailable')
     expect((await refused('project.load', { bytes: new Uint8Array(1) })).code).toBe('unavailable')
+    expect(undoLabels()).toEqual(['Agent: fit plane'])
+  })
+
+  it('export.solidworks hands back a ZIP of the STEP file and the datums macro, Y up as asked', async () => {
+    await openBox()
+    expect((await refused('export.solidworks')).code).toBe('invalid_state')
+    await fitFace([0, 0, 20])
+    type Out = { file: { name: string; mimeType: string; bytes: Uint8Array }; status: string }
+    const out = await run<Out>('export.solidworks')
+    expect(out.file.name).toBe('box-solidworks.zip')
+    expect(out.file.mimeType).toBe('application/zip')
+    const files = unzipSync(out.file.bytes)
+    expect(Object.keys(files).sort()).toEqual(['box-datums.swb', 'box-elements.step'])
+    const step = new TextDecoder().decode(files['box-elements.step'])
+    const macro = new TextDecoder().decode(files['box-datums.swb'])
+    // Y up by default: the top face, 20 up, is a plane at y = 0.02 m.
+    expect(step).toContain('Turned Y up for SolidWorks')
+    expect(macro).toMatch(/ok = RefPlane3\("Plane 1", [-\d.]+, 0\.02, [-\d.]+, [-\d.]+, 0\.02, /)
+    expect(out.status).toContain('Y up')
+    // Asked for Z up, the files keep the frame, and the panel remembers.
+    const flat = unzipSync((await run<Out>('export.solidworks', { upY: false })).file.bytes)
+    expect(new TextDecoder().decode(flat['box-elements.step'])).not.toContain('Turned Y up')
+    expect(new TextDecoder().decode(flat['box-datums.swb'])).toMatch(/ok = RefPlane3\("Plane 1", [-\d.]+, [-\d.]+, 0\.02, /)
+    expect(useStore.getState().solidWorksUpY).toBe(false)
+    expect((await refused('export.solidworks', { upY: 'sideways' })).code).toBe('invalid_input')
     expect(undoLabels()).toEqual(['Agent: fit plane'])
   })
 

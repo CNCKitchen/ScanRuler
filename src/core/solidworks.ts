@@ -67,6 +67,25 @@ export function str(s: string): string {
   return `"${s.replace(/[\r\n]+/g, ' ').replace(/"/g, '""')}"`
 }
 
+/** A macro's text as the bytes of its file: Windows-1252, the code page
+ *  SolidWorks' Basic editor reads a plain-text macro in, so a name with an
+ *  umlaut, a Ø or a dash arrives as written rather than as UTF-8 read byte
+ *  by byte. A character the code page lacks becomes `?`. */
+export function macroBytes(text: string): Uint8Array {
+  const out = new Uint8Array(text.length)
+  let n = 0
+  for (const ch of text) {
+    const c = ch.codePointAt(0)!
+    const k = CP1252_HIGH.indexOf(ch)
+    out[n++] = c < 0x80 || (c >= 0xa0 && c <= 0xff) ? c : k >= 0 ? 0x80 + k : 0x3f
+  }
+  return out.subarray(0, n)
+}
+
+/** What Windows-1252 has at 0x80–0x9F, where Latin-1 has control codes;
+ *  `\0` where it has nothing. */
+const CP1252_HIGH = '€\0‚ƒ„…†‡ˆ‰Š‹Œ\0Ž\0\0‘’“”•–—˜™š›œ\0žŸ'
+
 /** One step of the macro: a label for the report, and its statements. A
  *  step that fails — an error raised, or `ok` left False — is reported by
  *  its label and the macro goes on with the next. */

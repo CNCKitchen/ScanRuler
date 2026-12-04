@@ -91,7 +91,7 @@ import type { FieldScale } from './core/field/colormap'
 import { deviationScale } from './core/deviation/deviation'
 import { thicknessScale } from './core/thickness/thickness'
 import { rigidToColumnMajor } from './core/deviation/rigid'
-import { exportElementsStep, exportScanMesh, exportScanPointCloud, runExport, saveBuilt, textBytes, type BuiltFile } from './app/exports'
+import { exportElementsSolidWorks, exportElementsStep, exportScanMesh, exportScanPointCloud, runExport, saveBuilt, textBytes, type BuiltFile } from './app/exports'
 import type { MeshFormat } from './core/exportMesh'
 import { PICK_MARK_TOOL_STATUS } from './app/deviationWorkspace'
 import { SceneSync } from './app/SceneSync'
@@ -619,6 +619,7 @@ function Workbench() {
   // The exports live in src/app/exports.ts — they read the stores directly,
   // and the STL one needs the scene for the geometry as shown.
   const handleExportStep = exportElementsStep
+  const handleExportSolidWorks = exportElementsSolidWorks
   const handleExportMesh = (format: MeshFormat) => exportScanMesh(sceneRef, format)
   const handleExportCloud = () => exportScanPointCloud(sceneRef, useStore.getState().cloudFormat)
 
@@ -1758,6 +1759,7 @@ function Workbench() {
             scaleRefusal={() => session.scale.refusal()}
             onApplyScale={(factor, references) => void session.scale.applyScale(factor, references)}
             onExportStep={handleExportStep}
+            onExportSolidWorks={handleExportSolidWorks}
             onExportMesh={handleExportMesh}
             onExportCloud={handleExportCloud}
             onFindSymmetry={() => void handleFindSymmetry()}

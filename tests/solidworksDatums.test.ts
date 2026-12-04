@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from 'vitest'
 import { buildStepFile } from '../src/core/exportStep'
-import { SolidWorksMacro } from '../src/core/solidworks'
+import { macroBytes, SolidWorksMacro } from '../src/core/solidworks'
 import { buildDatumsMacro, type DatumElement } from '../src/core/solidworksDatums'
 import type { Vec3 } from '../src/core/types'
 import { cross, dot, sub } from '../src/core/vec'
@@ -131,5 +131,12 @@ describe('the datums macro', () => {
     const t = new SolidWorksMacro('Test').step('First', ['x = 1']).text()
     expect(t).not.toContain('CloseSketch')
     expect(t).toMatch(/^Done0:\r\n {4}Part\.ClearSelection2 True\r\n\r\n {4}Part\.ViewZoomtofit2\r$/m)
+  })
+
+  it('goes to file in Windows-1252, as the Basic editor reads it', () => {
+    expect([...macroBytes('a"Ø—€ü\r\n')]).toEqual([0x61, 0x22, 0xd8, 0x97, 0x80, 0xfc, 0x0d, 0x0a])
+    // What the code page has not, a question mark: one per character, not per
+    // UTF-16 unit.
+    expect([...macroBytes('中😀x')]).toEqual([0x3f, 0x3f, 0x78])
   })
 })

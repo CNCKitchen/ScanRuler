@@ -71,6 +71,7 @@ import { SCHEMES, schemeById } from '../viewer/navSchemes'
 import type { Projection } from '../viewer/orthoViewport'
 import { DEFAULT_THEME, themeById } from '../viewer/viewThemes'
 import type { StepStyle } from '../core/exportStep'
+import { SOLIDWORKS_UP_Y_DEFAULT } from '../core/solidworks'
 import { creaseAngleOf, type CreaseMode } from '../core/geometry/crease'
 import type { CloudFormat } from '../core/exportPointCloud'
 import type {
@@ -208,6 +209,10 @@ interface AppState {
    *  bodies or as construction geometry is a property of how the user works,
    *  not of the part on screen. */
   stepStyle: StepStyle
+  /** Whether Export for SolidWorks turns the part Y up, SolidWorks' way —
+   *  remembered per browser for the same reason: which way up the CAD
+   *  system stands a part is how the user works. */
+  solidWorksUpY: boolean
   /** Which file the point-cloud export writes — remembered per browser for
    *  the same reason: which cloud format the next tool reads is how the user
    *  works, not what the part is. */
@@ -433,6 +438,7 @@ interface AppState {
   setProjection: (projection: Projection) => void
   setViewTheme: (id: string) => void
   setStepStyle: (style: StepStyle) => void
+  setSolidWorksUpY: (upY: boolean) => void
   setCloudFormat: (format: CloudFormat) => void
   setCreaseMode: (mode: CreaseMode) => void
   setCreaseAngle: (deg: number) => void
@@ -443,6 +449,7 @@ const NAV_SCHEME_KEY = 'scanruler.navscheme'
 const VIEW_THEME_KEY = 'scanruler.viewtheme'
 const PROJECTION_KEY = 'scanruler.projection'
 const STEP_STYLE_KEY = 'scanruler.stepstyle'
+const SOLIDWORKS_UP_Y_KEY = 'scanruler.solidworksupy'
 const CLOUD_FORMAT_KEY = 'scanruler.cloudformat'
 const CREASE_KEY = 'scanruler.crease'
 const CREASE_ANGLE_KEY = 'scanruler.creaseangle'
@@ -478,6 +485,15 @@ const storedStepStyle = (): StepStyle => {
     return localStorage.getItem(STEP_STYLE_KEY) === 'surfaces' ? 'surfaces' : 'solids'
   } catch {
     return 'solids'
+  }
+}
+
+const storedSolidWorksUpY = (): boolean => {
+  try {
+    const v = localStorage.getItem(SOLIDWORKS_UP_Y_KEY)
+    return v === null ? SOLIDWORKS_UP_Y_DEFAULT : v === 'true'
+  } catch {
+    return SOLIDWORKS_UP_Y_DEFAULT
   }
 }
 
@@ -638,6 +654,7 @@ export const useStore = create<AppState>()((set, get) => ({
   projection: storedProjection(),
   viewTheme: storedViewTheme(),
   stepStyle: storedStepStyle(),
+  solidWorksUpY: storedSolidWorksUpY(),
   cloudFormat: storedCloudFormat(),
   creaseMode: storedCreaseMode(),
   creaseAngle: storedCreaseAngle(),
@@ -1909,6 +1926,14 @@ export const useStore = create<AppState>()((set, get) => ({
       // Same as above: the export still goes out in the form that was asked for.
     }
     set({ stepStyle })
+  },
+  setSolidWorksUpY: (solidWorksUpY) => {
+    try {
+      localStorage.setItem(SOLIDWORKS_UP_Y_KEY, String(solidWorksUpY))
+    } catch {
+      // Same as above: the export still goes out the way up that was asked for.
+    }
+    set({ solidWorksUpY })
   },
   setCloudFormat: (cloudFormat) => {
     try {

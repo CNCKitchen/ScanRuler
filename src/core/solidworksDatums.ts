@@ -109,6 +109,7 @@ export function buildDatumsMacro(elements: DatumElement[], upY: boolean, source:
       ? 'Coordinates in metres, turned Y up: the frame the STEP file beside it is written in.'
       : 'Coordinates in metres, Z up as in ScanRuler: the frame the STEP file beside it is written in.',
   )
+  macro.note('Best run on the part the STEP file opened as, so the datums lie on its geometry; an empty part takes them as well.')
   macro.note('Each plane and axis stands on a hidden 3D sketch named after it; delete the sketch with the datum.')
   const skipped: string[] = []
   for (const el of elements) {

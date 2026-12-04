@@ -2,7 +2,7 @@
 // Files out and in: the exports, each the bytes its button would download
 // under the name it would give them, and the project file.
 
-import { buildElementsStep, buildScanMesh, buildScanPointCloud, type BuiltFile } from '../../app/exports'
+import { buildElementsSolidWorks, buildElementsStep, buildScanMesh, buildScanPointCloud, type BuiltFile } from '../../app/exports'
 import { buildFlatCsvFile } from '../../app/flatReport'
 import { sessionHolds } from '../../app/project'
 import { hasSurface } from '../../app/surfaces'
@@ -14,7 +14,7 @@ import { useFlat } from '../../state/flatStore'
 import { useStore } from '../../state/store'
 import { commandHost, requireScene } from '../host'
 import { requireScan } from '../refs'
-import { bytes, enumOf, obj, str } from '../schema'
+import { bool, bytes, enumOf, obj, str } from '../schema'
 import { sessionState } from '../state'
 import { CommandError, type Command } from '../types'
 import { discardSchema, fileOf, fileResult, lastError, requireDiscardable } from './common'
@@ -51,6 +51,20 @@ const step: Command<{ style?: StepStyle }> = {
   run: async ({ style }) => {
     if (style && style !== useStore.getState().stepStyle) useStore.getState().setStepStyle(style)
     return fileResult((await buildElementsStep()) ?? nothing('no element has geometry'))
+  },
+}
+
+const solidworks: Command<{ upY?: boolean }> = {
+  name: 'solidworks',
+  title: 'Export the elements for SolidWorks',
+  description:
+    'A ZIP of two files for SolidWorks: name-elements.step, the measured elements and the sections as export.step writes them in the solids form, and name-datums.swb, a SolidWorks Basic macro (run in SolidWorks with Tools > Macro > Run, best on the part the STEP file opened as) that makes each element reference geometry under its name — a plane a reference plane, a line and the axis of a cylinder, cone, circle or torus a reference axis, a point and the centre of a sphere, circle or torus a 3D sketch point. The macro is left out when no element makes a datum. The macro is written to the published SolidWorks API but is not run in CI: it reports what it built and what it did not when it ends. upY: turn both files Y up, SolidWorks’ way (the default as the panel has it, remembered as its choice); false keeps ScanRuler’s frame, Z up. Coordinates are millimetres in the STEP file and metres in the macro, as the SolidWorks API takes them. Returns the file’s bytes and the name the panel would save it under.',
+  input: obj({ upY: bool('Turn both files Y up, as SolidWorks stands a part; false keeps Z up.') }),
+  readOnly: true,
+  returnsFile: true,
+  run: async ({ upY }) => {
+    if (upY !== undefined && upY !== useStore.getState().solidWorksUpY) useStore.getState().setSolidWorksUpY(upY)
+    return fileResult((await buildElementsSolidWorks()) ?? nothing('no element has geometry'))
   },
 }
 
@@ -180,5 +194,5 @@ const rename: Command<{ name: string }> = {
   },
 }
 
-export const exportCommands = [step, stl, cloud, svg, dxf, csv]
+export const exportCommands = [step, solidworks, stl, cloud, svg, dxf, csv]
 export const projectCommands = [save, load, rename]

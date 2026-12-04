@@ -80,6 +80,7 @@ export function Panel({
   scaleRefusal,
   onApplyScale,
   onExportStep,
+  onExportSolidWorks,
   onExportMesh,
   onExportCloud,
   onFindSymmetry,
@@ -124,6 +125,8 @@ export function Panel({
   scaleRefusal: () => string | null
   onApplyScale: (factor: number, references: ScaleReference[]) => void
   onExportStep: () => void
+  /** The elements as STEP and a datums macro, zipped, for SolidWorks. */
+  onExportSolidWorks: () => void
   /** Save the scan as an STL in the pose it is currently shown in. */
   onExportMesh: (format: MeshFormat) => void
   /** Save the scan as a point cloud, in the chosen format, in the same pose. */
@@ -164,8 +167,11 @@ export function Panel({
   const anyMeasuredOnSections = sections.some((sec) => measuredOn(sec.id) > 0)
   const stepStyle = useStore((s) => s.stepStyle)
   // An extruded shadow is a solid of its own, in the solids form.
-  const anyBlock = stepStyle === 'solids' && sections.some((sec) => isExtruded(sec) && sec.cut?.shadow)
+  const anySectionBlock = sections.some((sec) => isExtruded(sec) && sec.cut?.shadow)
+  const anyBlock = stepStyle === 'solids' && anySectionBlock
   const setStepStyle = useStore((s) => s.setStepStyle)
+  const solidWorksUpY = useStore((s) => s.solidWorksUpY)
+  const setSolidWorksUpY = useStore((s) => s.setSolidWorksUpY)
   const cloudFormat = useStore((s) => s.cloudFormat)
   const setCloudFormat = useStore((s) => s.setCloudFormat)
   const toggleElementVisible = useStore((s) => s.toggleElementVisible)
@@ -515,6 +521,36 @@ export function Panel({
               <option value="surfaces">Construction surfaces</option>
             </select>
           </label>
+          <label className="checkrow">
+            <input
+              type="checkbox"
+              data-test="solidworks-up-y"
+              checked={solidWorksUpY}
+              onChange={(e) => setSolidWorksUpY(e.target.checked)}
+            />
+            <span>SolidWorks: Y up</span>
+            <InfoDot title="Export for SolidWorks">
+              <p>
+                One ZIP with two files. The <b>STEP</b> file is the elements as solids and faces,
+                as Export STEP writes them. The <b>macro</b> (<code>.swb</code>) makes each element
+                reference geometry in the part, under its name: a plane a reference plane, a line
+                and the axis of a cylinder, cone, circle or torus a reference axis, a point and the
+                centre of a sphere, circle or torus a sketch point — something to sketch on, mate
+                to and dimension from, which STEP cannot carry.
+              </p>
+              <p>
+                Open the STEP file in SolidWorks, then run the macro on that part with Tools ›
+                Macro › Run. Each datum stands on a small hidden 3D sketch; the macro ends by
+                saying what it built and what it did not.
+              </p>
+              <p>
+                <b>Y up</b> turns both files the same way, so the part stands on its base in
+                SolidWorks as it does here and its front view is SolidWorks' front view. Off, they
+                keep this frame, Z up. Either way the origin is the one the part is aligned to
+                here.
+              </p>
+            </InfoDot>
+          </label>
           <label className="field">
             <span>
               Point cloud as
@@ -557,6 +593,14 @@ export function Panel({
               title="Export the created elements — and what was measured on the sections, and the extruded shadows — as analytic geometry in a STEP file"
             >
               Export STEP
+            </button>
+            <button
+              data-test="export-solidworks"
+              disabled={elements.every((e) => !e.fit) && !anyMeasuredOnSections && !anySectionBlock}
+              onClick={onExportSolidWorks}
+              title="Export the created elements as a STEP file and a SolidWorks macro that makes each a reference plane, axis or point under its name, zipped together"
+            >
+              Export for SolidWorks
             </button>
             <ExportMeshButton
               testId="export-mesh"
