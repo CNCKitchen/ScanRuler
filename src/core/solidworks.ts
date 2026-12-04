@@ -210,7 +210,9 @@ export class SolidWorksMacro {
       'End Sub',
     )
     for (const code of this.helpers.values()) out.push('', code)
-    return out.join('\r\n') + '\r\n'
+    // Helpers are written as template literals with LF inside; SolidWorks'
+    // editor writes CRLF throughout, so the whole file is made one kind.
+    return out.join('\n').replace(/\r?\n/g, '\r\n') + '\r\n'
   }
 }
 

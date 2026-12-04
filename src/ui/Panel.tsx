@@ -594,14 +594,6 @@ export function Panel({
             >
               Export STEP
             </button>
-            <button
-              data-test="export-solidworks"
-              disabled={elements.every((e) => !e.fit) && !anyMeasuredOnSections && !anySectionBlock}
-              onClick={onExportSolidWorks}
-              title="Export the created elements as a STEP file and a SolidWorks macro that makes each a reference plane, axis or point under its name, zipped together"
-            >
-              Export for SolidWorks
-            </button>
             <ExportMeshButton
               testId="export-mesh"
               disabled={busy}
@@ -615,6 +607,14 @@ export function Panel({
               title="Save the scan as a point cloud where it now stands — every vertex with its normal, any alignment or move you applied included"
             >
               Export cloud
+            </button>
+            <button
+              data-test="export-solidworks"
+              disabled={elements.every((e) => !e.fit) && !anyMeasuredOnSections && !anySectionBlock}
+              onClick={onExportSolidWorks}
+              title="Export the created elements as a STEP file and a SolidWorks macro that makes each a reference plane, axis or point under its name, zipped together"
+            >
+              Export for SolidWorks
             </button>
           </div>
         </>

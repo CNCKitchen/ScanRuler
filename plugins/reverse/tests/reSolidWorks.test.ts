@@ -14,7 +14,8 @@ import type { Constraint, SketchEntity } from '../core/sketch'
 import type { ExtrudeExtent, ExtrudeFeature, Feature, ResolveContext, RevolveFeature, SketchFeature } from '../core/features'
 import { findRegions } from '../core/regions'
 import { resolvePlaneFrame } from '../core/resolve'
-import { ansiBytes, defaultRegions, solidWorksFeatures, type SolidWorksInput } from '../core/solidworksFeatures'
+import { macroBytes } from '../../../src/core/solidworks'
+import { defaultRegions, solidWorksFeatures, type SolidWorksInput } from '../core/solidworksFeatures'
 
 const ctx: ResolveContext = { sections: [], elements: [], modelCenter: [0, 0, 0] }
 
@@ -206,8 +207,8 @@ describe('what cannot be translated', () => {
 })
 
 describe('the macro file', () => {
-  it('is Windows-1252, typographic marks made plain', () => {
-    expect([...ansiBytes('a – b ’ ä €')]).toEqual([97, 32, 45, 32, 98, 32, 39, 32, 228, 32, 63])
+  it('is Windows-1252, a character it lacks a question mark', () => {
+    expect([...macroBytes('a – b ’ ä € ✓')]).toEqual([97, 32, 150, 32, 98, 32, 146, 32, 228, 32, 128, 32, 63])
   })
   it('names each SolidWorks call once in a helper, and ends every line with CRLF', () => {
     const rect = rectangle(1, [0, 0], [10, 10])

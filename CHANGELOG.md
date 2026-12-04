@@ -5,6 +5,26 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## Unreleased
+
+- **Export for SolidWorks** (2026-12-04). Reverse engineer's **Export for
+  SolidWorks** saves a zip with the bodies as STEP and a SolidWorks macro
+  (`.swb`, run with *Tools → Macro → Run*) that builds the part again with its
+  feature tree: the sketches with their relations and dimensions, extrudes and
+  cuts, revolves, fillets and chamfers, holes and mirrors. At the first feature
+  it cannot write as a SolidWorks feature — a fitted surface, a shell, a
+  pattern, a tapered extrude among others — the macro opens the finished
+  bodies from the STEP file instead, and the report in the zip names that
+  feature and every one after it. At the end the macro compares the volume it
+  built with ScanRuler's. 3D Measure's **Export for SolidWorks** saves the
+  elements' STEP with a macro that makes the measured planes, axes and points
+  reference geometry in SolidWorks, named as they were measured. Both turn
+  the part Y up, as SolidWorks has it, unless **Y up** is switched off, so the
+  part stands on its base there and its front view is SolidWorks' front view.
+  The macros have not yet been run in SolidWorks; a part that does not come
+  over as it should is worth a report. The agent commands are
+  `export.solidworks` and `reverse_export_solidworks`.
+
 ## 0.12.3 — 2026-12-03
 
 - **Known Ø on a cylinder, plain scan under the elements, grips that stand

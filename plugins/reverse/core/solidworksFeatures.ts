@@ -27,7 +27,7 @@
 // to finish in SolidWorks; a sketch moved by a relation is a wrong part.
 
 import { strToU8, zipSync } from 'fflate'
-import { lit, m, type MacroStep, pt, rad, SolidWorksMacro, str, toSolidWorks } from '../../../src/core/solidworks'
+import { lit, m, macroBytes, type MacroStep, pt, rad, SolidWorksMacro, str, toSolidWorks } from '../../../src/core/solidworks'
 import type { Vec2 } from '../../../src/core/flat/types'
 import type { SectionFrame } from '../../../src/core/section/frame'
 import type { Vec3 } from '../../../src/core/types'
@@ -997,8 +997,8 @@ export function solidWorksZip(stem: string, stepText: string, t: Pick<SolidWorks
   const n = solidWorksNames(stem)
   return zipSync({
     [n.step]: strToU8(stepText),
-    [n.macro]: ansiBytes(t.macro),
-    [n.report]: ansiBytes(solidWorksReport(t, n.step, n.macro)),
+    [n.macro]: macroBytes(t.macro),
+    [n.report]: macroBytes(solidWorksReport(t, n.step, n.macro)),
   })
 }
 
@@ -1015,19 +1015,6 @@ export function solidWorksReport(t: Pick<SolidWorksTranslation, 'translated' | '
   if (t.untranslated.length > 0) out.push('', `Not translated (${t.untranslated.length}):`, ...t.untranslated.map((r) => `- ${r.feature} (${r.kind}): ${r.why}`))
   if (t.fallbackAt) out.push('', `From ${t.fallbackAt} on, the macro opens the finished bodies from ${stepName} as a part of their own.`)
   return out.join('\r\n') + '\r\n'
-}
-
-/** Text as Windows-1252 bytes, what SolidWorks reads a .swb in: the
- *  typographic dashes and quotes ScanRuler's names use made plain, and
- *  anything else outside Latin-1 a question mark. */
-export function ansiBytes(text: string): Uint8Array {
-  const plain = text.replace(/[–—−]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/·/g, '.')
-  const out = new Uint8Array(plain.length)
-  for (let i = 0; i < plain.length; i++) {
-    const c = plain.charCodeAt(i)
-    out[i] = c < 256 ? c : 63
-  }
-  return out
 }
 
 // ---- the macro's helpers ---------------------------------------------------
