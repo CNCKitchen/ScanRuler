@@ -15,13 +15,19 @@
 // along. No topology, nothing to reject, and unmistakably reference geometry
 // rather than a part.
 //
-// All coordinates are millimetres, angles radians.
+// All coordinates are millimetres, angles radians, in the frame the elements
+// were measured in — or, asked for, turned into SolidWorks' (Y up; see
+// core/solidworks), so a part that stands on its base here stands on it
+// there. The turn is the writer's (`StepWriter.turn`), not the elements':
+// nothing is recomputed, every coordinate is the same rotation of the one
+// written without it.
 
-import type { FitData, Vec3 } from './types'
+import type { FitData } from './types'
 import { orthoBasis } from './fit/linalg'
 import { isFullTurn, type ArcGeometry, type SplineGeometry } from './section/lift'
 import { addScaled } from './vec'
-import { esc, num, placement, StepWriter, vec } from './stepWriter'
+import { direction, esc, num, placement, point, StepWriter, worldPlacement } from './stepWriter'
+import { toSolidWorks } from './solidworks'
 import { type PrismInput, writeConeSolid, writeCylinderSolid, writePlaneShell, writePrismSolid, writeSphereSolid, writeTorusSolid } from './stepBrep'
 
 /** What an element can be written as: the 3D workspace's fits, and the arc
@@ -56,11 +62,11 @@ function writeElement(w: StepWriter, name: string, fit: StepGeometry): number {
   const label = esc(name)
   switch (fit.kind) {
     case 'point':
-      return w.add(`CARTESIAN_POINT('${label}',(${vec(fit.center)}))`)
+      return w.add(`CARTESIAN_POINT('${label}',(${w.xyz(fit.center)}))`)
 
     case 'line': {
-      const p = w.add(`CARTESIAN_POINT('',(${vec(fit.center)}))`)
-      const d = w.add(`DIRECTION('',(${vec(fit.dir)}))`)
+      const p = point(w, fit.center)
+      const d = direction(w, fit.dir)
       const v = w.add(`VECTOR('',#${d},1.)`)
       const line = w.add(`LINE('',#${p},#${v})`)
       const h = Math.max(fit.length / 2, 1e-6)
@@ -144,7 +150,7 @@ function writeElement(w: StepWriter, name: string, fit: StepGeometry): number {
     // so the poles are exactly the sheet's Béziers and CAD reads the curve
     // back to the bit. The knots are the sheet's chord-length parameter.
     case 'spline': {
-      const poles = fit.poles.map((p) => w.add(`CARTESIAN_POINT('',(${vec(p)}))`))
+      const poles = fit.poles.map((p) => point(w, p))
       const segments = (fit.poles.length - 1) / 3
       const mults = [4, ...new Array<number>(Math.max(segments - 1, 0)).fill(3), 4]
       return w.add(
@@ -187,7 +193,7 @@ function writeContext(w: StepWriter, sourceName: string): { shape: number; geomC
  *  section groups hang off, and all a file with nothing but sections has at
  *  the top. */
 function writeRoot(w: StepWriter, shape: number, geomCtx: number): number {
-  const origin = placement(w, [0, 0, 0] as Vec3, [0, 0, 1] as Vec3, [1, 0, 0] as Vec3)
+  const origin = worldPlacement(w)
   const root = w.add(`SHAPE_REPRESENTATION('elements',(#${origin}),#${geomCtx})`)
   w.add(`SHAPE_DEFINITION_REPRESENTATION(#${shape},#${root})`)
   return root
@@ -324,7 +330,8 @@ function writeSections(w: StepWriter, sections: StepSection[], root: number, geo
  * `sourceName` is the scan the elements were measured on (recorded in the
  * product name), `timestamp` an ISO date-time for the header, `style` which of
  * the two forms above to write, `sections` the sections with what was
- * measured on their sheets — a group per section, after the elements.
+ * measured on their sheets — a group per section, after the elements —
+ * and `upY` whether to write it all turned Y up for SolidWorks.
  */
 export function buildStepFile(
   elements: StepElement[],
@@ -332,8 +339,9 @@ export function buildStepFile(
   timestamp: string,
   style: StepStyle = 'solids',
   sections: StepSection[] = [],
+  upY = false,
 ): string {
-  const w = new StepWriter()
+  const w = new StepWriter(upY ? (v) => toSolidWorks(v, true) : null)
   const { shape, geomCtx } = writeContext(w, sourceName)
   const root =
     style === 'solids'
@@ -344,7 +352,9 @@ export function buildStepFile(
   return [
     'ISO-10303-21;',
     'HEADER;',
-    `FILE_DESCRIPTION(('Measured elements exported from ScanRuler'),'2;1');`,
+    // The turn said in the file, for whoever opens it somewhere else and
+    // finds the part on its back.
+    `FILE_DESCRIPTION(('Measured elements exported from ScanRuler'${upY ? `,'Turned Y up for SolidWorks'` : ''}),'2;1');`,
     `FILE_NAME('${esc(sourceName)}','${esc(timestamp)}',(''),(''),'ScanRuler','ScanRuler','');`,
     `FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));`,
     'ENDSEC;',
