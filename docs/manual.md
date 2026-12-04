@@ -31,6 +31,7 @@ workspaces have references of their own, in
   - [Projects](#projects)
   - [Opening a file from a link](#opening-a-file-from-a-link)
   - [STEP export](#step-export)
+  - [To SolidWorks](#to-solidworks)
   - [Scan export: mesh and point cloud](#scan-export-mesh-and-point-cloud)
 - [Deviation](#deviation)
 - [Deviation from a nominal part](#deviation-from-a-nominal-part)
@@ -1106,7 +1107,7 @@ them. **Load Project** (or dropping a `.scanruler` anywhere) replaces the
 session, asking first when it holds unsaved measurements; the same button
 takes a plain scan or image to start fresh. Per-browser preferences — the
 interface theme, colour mode, navigation scheme, line widths, STEP style,
-scanner profiles — are not part
+the SolidWorks export's Y up, scanner profiles — are not part
 of a project.
 
 A project has a **name**, typed in the top bar beside the workspace tabs and
@@ -1199,6 +1200,76 @@ coordinates are millimetres in the current frame — so aligning the part first
 hands CAD the elements in the datum system. A sphere, cylinder or circle that
 was given an **Assumed Ø** when it was created goes out at that diameter;
 positions, axes and everything without one are written as measured.
+
+### To SolidWorks
+
+Which export to take depends on what the part is for in SolidWorks:
+
+| In SolidWorks you want | Take | It arrives as |
+| --- | --- | --- |
+| the measured planes, bores and balls as geometry to model against | **Export STEP**, *Solids & faces* | solid and surface bodies named after the elements, lines and points as curves and points; open it with File > Open |
+| the same, the SolidWorks way up, with datums to sketch on and mate to | **Export for SolidWorks** | a ZIP: the STEP file and a macro that makes every element reference geometry, below |
+| the scan itself, to model over | **Export mesh** — after **Reduce mesh** in Mesh Tools for anything past a small part | a graphics, surface or solid body, picked when the mesh is opened, below |
+| a section's or a flatbed part's outline as a sketch | **Export DXF** in 2D Measure | a sketch of lines, arcs, circles and splines |
+
+**Export for SolidWorks**, beside Export STEP, writes one ZIP,
+`name-solidworks.zip`, holding two files:
+
+- `name-elements.step` — the elements and what was measured on the sections,
+  as *Solids & faces* writes them whatever **STEP as** is set to;
+- `name-datums.swb` — a SolidWorks Basic macro that makes each element
+  **reference geometry** in the part, under the element's name. A plane
+  becomes a reference plane; a line, and the axis of a cylinder, cone, circle
+  or torus, a reference axis; a point, and the centre of a sphere, circle or
+  torus, a 3D sketch point (*Circle 1 centre*). That is what STEP cannot
+  carry: a plane in a STEP file is a face, a cylinder a body, and neither is
+  a datum you can sketch on, mate to or dimension from. The macro is left out
+  when no element makes a datum.
+
+**SolidWorks: Y up**, under STEP as, turns both files the same way, a
+quarter turn about X: ScanRuler stands a part Z up, SolidWorks Y up, and
+turned, a part that stands on its base here stands on it there, with its
+front view on SolidWorks' front view. Off, both keep ScanRuler's frame. It is
+on unless you turn it off, and remembered per browser. Either way the origin
+is the one the part is aligned to here, so [align the part](#aligning-the-part)
+first and SolidWorks' origin and planes are the datum system.
+
+To build the datums:
+
+1. Unzip the file.
+2. Open `name-elements.step` in SolidWorks (File > Open, files of type
+   STEP).
+3. With that part open, **Tools > Macro > Run** and pick `name-datums.swb`
+   (set the file type to `*.swb`). Run on an empty part instead, it lays
+   the datums out alone.
+4. When it ends the macro says how many datums it built, and names each one
+   it did not with SolidWorks' reason. The STEP geometry is there either way.
+
+Each reference plane stands on three points of a 3D sketch, *Plane 1
+(points)*, and each axis on a 3D sketch line, *Cylinder 1 (line)*; the
+macro hides those sketches. Coordinates in the macro are metres, as the
+SolidWorks API takes them, the same numbers as the STEP file's millimetres.
+The macro is written to the published SolidWorks API, but SolidWorks does
+not run in ScanRuler's automated checks: if a datum comes out wrong or not at
+all, the STEP file is still the measured geometry — and please report it.
+
+**The scan as a mesh.** SolidWorks opens an STL or a 3MF with File > Open;
+**Options** in the open dialog says what it becomes. A **graphics body** is
+the light choice for modelling over the scan: SolidWorks shows it without
+making a face of every triangle, so the part stays quick. A **surface** or **solid body** turns
+every triangle into a face, which only a reduced mesh of tens of thousands
+of triangles survives — Reduce mesh in Mesh Tools holds it within a tolerance
+of the scan. An STL carries no unit, so set the import unit to millimetres;
+a 3MF says it is in millimetres itself. Neither is turned Y up: the scan
+opens Z up, on its back, and a surface or solid body can be stood up with
+Insert > Features > Move/Copy.
+
+**A sketch from 2D Measure.** Export DXF writes the sheet in millimetres,
+y up. In a part, select a plane or a flat face and use Insert > DXF/DWG; or
+open the DXF with File > Open and import it to a new part as a 2D sketch.
+Check the import's unit says millimetres. The sketch is in the sheet's own
+frame; the STEP export writes a section's curves where they lie in the part
+instead.
 
 ### Scan export: mesh and point cloud
 
