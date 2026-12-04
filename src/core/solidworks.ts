@@ -93,6 +93,7 @@ export class SolidWorksMacro {
   private steps: MacroStep[] = []
   private helpers = new Map<string, string>()
   private notes: string[] = []
+  private after: string[] = []
 
   constructor(private title: string) {
     this.helper('StdPlane', STD_PLANE)
@@ -116,6 +117,15 @@ export class SolidWorksMacro {
    *  before running it. */
   note(text: string): this {
     this.notes.push(text)
+    return this
+  }
+
+  /** Statements run after every step, built or not: to put back what a step
+   *  that failed half way left behind — an open sketch, say. They run outside
+   *  the step's trap, so they must not fail: a helper that starts with
+   *  `On Error Resume Next` is the way. Each is added once. */
+  afterEach(lines: string[]): this {
+    for (const l of lines) if (!this.after.includes(l)) this.after.push(l)
     return this
   }
 
@@ -166,6 +176,7 @@ export class SolidWorksMacro {
         `    Resume Done${i}`,
         `Done${i}:`,
         `    Part.ClearSelection2 True`,
+        ...this.after.map((l) => `    ${l}`),
       )
     })
     out.push(
@@ -218,3 +229,197 @@ const RENAME = `
 Sub Rename(f As Object, name As String)
     If Not f Is Nothing Then f.Name = name
 End Sub`
+
+// Reference geometry. SolidWorks makes a reference plane or axis only from
+// something selected, and a datum measured on a scan has nothing in the part
+// to select: so each is built on a 3D sketch of its own — three points for a
+// plane, a line for an axis — which is then hidden, the datum named after
+// what it was measured as. A 3D sketch rather than a 2D one because its
+// coordinates are the model's, with no sketch plane to map them onto.
+//
+// The sketch's points are found again through the sketch feature after it is
+// closed (`GetSketchPoints2`, `GetSketchSegments`), not kept from when they
+// were made: what is selected is then what the closed sketch holds, and no
+// name is spelled out, which SolidWorks would have translated (*Punkt1*,
+// *3DSkizze1*). Inference is off while the points go in (`AddToDB`), so a
+// point lands where it is put and not on the origin or an edge nearby.
+
+/** Registers the 3D-sketch and reference-geometry helpers on a macro, and
+ *  the clean-up that closes a sketch a failed step left open. Done for you
+ *  by `refPlaneThrough`, `refAxisThrough` and `sketchPoint`. */
+export function useReferenceHelpers(macro: SolidWorksMacro): SolidWorksMacro {
+  for (const [name, code] of REFERENCE_HELPERS) macro.helper(name, code)
+  return macro.afterEach(['CloseSketch'])
+}
+
+/** A step's statement for a reference plane named `name` through three
+ *  points (millimetres, ScanRuler's frame), on a hidden 3D sketch named
+ *  `name (points)`. The plane is coincident with all three, so its normal is
+ *  (b − a) × (c − a) as far as SolidWorks keeps an order. */
+export function refPlaneThrough(macro: SolidWorksMacro, name: string, a: Vec3, b: Vec3, c: Vec3, upY: boolean): string {
+  useReferenceHelpers(macro)
+  return `ok = RefPlane3(${str(name)}, ${pt(a, upY)}, ${pt(b, upY)}, ${pt(c, upY)})`
+}
+
+/** A step's statement for a reference axis named `name` from `a` to `b`
+ *  (millimetres, ScanRuler's frame), on a hidden 3D sketch line named
+ *  `name (line)`. */
+export function refAxisThrough(macro: SolidWorksMacro, name: string, a: Vec3, b: Vec3, upY: boolean): string {
+  useReferenceHelpers(macro)
+  return `ok = RefAxis2(${str(name)}, ${pt(a, upY)}, ${pt(b, upY)})`
+}
+
+/** A step's statement for a point (millimetres, ScanRuler's frame) as a 3D
+ *  sketch of its own, named `name` and left shown: a sketch point is what a
+ *  later sketch, a mate or a measurement can pick, and a reference point
+ *  would need something to be made from. */
+export function sketchPoint(macro: SolidWorksMacro, name: string, p: Vec3, upY: boolean): string {
+  useReferenceHelpers(macro)
+  return `ok = Point3D(${str(name)}, ${pt(p, upY)})`
+}
+
+const REFERENCE_HELPERS: [string, string][] = [
+  [
+    'CloseSketch',
+    `
+Sub CloseSketch()
+    On Error Resume Next
+    Part.SketchManager.AddToDB = False
+    If Not Part.SketchManager.ActiveSketch Is Nothing Then Part.SketchManager.Insert3DSketch True
+End Sub`,
+  ],
+  [
+    'Begin3DSketch',
+    `
+Sub Begin3DSketch()
+    CloseSketch
+    Part.ClearSelection2 True
+    Part.SketchManager.Insert3DSketch True
+    Part.SketchManager.AddToDB = True
+End Sub`,
+  ],
+  [
+    'End3DSketch',
+    `
+Function End3DSketch(label As String, made As Boolean) As Object
+    Dim f As Object
+    Set End3DSketch = Nothing
+    Part.SketchManager.AddToDB = False
+    Part.SketchManager.Insert3DSketch True
+    ' A sketch nothing went into may not be kept, and the last feature would
+    ' then be the one before it: only a sketch that holds what it should is
+    ' taken, and named.
+    If Not made Then Exit Function
+    Set f = Part.FeatureByPositionReverse(0)
+    Rename f, label
+    Set End3DSketch = f
+End Function`,
+  ],
+  [
+    'HideSketch',
+    `
+Sub HideSketch(f As Object)
+    Part.ClearSelection2 True
+    If f.Select2(False, 0) Then Part.BlankSketch
+    Part.ClearSelection2 True
+End Sub`,
+  ],
+  [
+    'SelectSketchPoints',
+    `
+Function SelectSketchPoints(f As Object) As Boolean
+    Dim sk As Object
+    Dim pts As Variant
+    Dim p As Object
+    Dim sd As Object
+    Dim i As Integer
+    SelectSketchPoints = False
+    Set sk = f.GetSpecificFeature2
+    pts = sk.GetSketchPoints2
+    If IsEmpty(pts) Then Exit Function
+    Set sd = Part.SelectionManager.CreateSelectData
+    For i = 0 To UBound(pts)
+        Set p = pts(i)
+        sd.Mark = i
+        If Not p.Select4(True, sd) Then Exit Function
+    Next i
+    SelectSketchPoints = True
+End Function`,
+  ],
+  [
+    'SelectSketchSegments',
+    `
+Function SelectSketchSegments(f As Object) As Boolean
+    Dim sk As Object
+    Dim segs As Variant
+    Dim s As Object
+    Dim sd As Object
+    Dim i As Integer
+    SelectSketchSegments = False
+    Set sk = f.GetSpecificFeature2
+    segs = sk.GetSketchSegments
+    If IsEmpty(segs) Then Exit Function
+    Set sd = Part.SelectionManager.CreateSelectData
+    For i = 0 To UBound(segs)
+        Set s = segs(i)
+        sd.Mark = i
+        If Not s.Select4(True, sd) Then Exit Function
+    Next i
+    SelectSketchSegments = True
+End Function`,
+  ],
+  [
+    'RefPlane3',
+    `
+Function RefPlane3(label As String, ByVal x1 As Double, ByVal y1 As Double, ByVal z1 As Double, ByVal x2 As Double, ByVal y2 As Double, ByVal z2 As Double, ByVal x3 As Double, ByVal y3 As Double, ByVal z3 As Double) As Boolean
+    Dim sk As Object
+    Dim made As Boolean
+    RefPlane3 = False
+    Begin3DSketch
+    made = Not Part.SketchManager.CreatePoint(x1, y1, z1) Is Nothing
+    made = made And Not Part.SketchManager.CreatePoint(x2, y2, z2) Is Nothing
+    made = made And Not Part.SketchManager.CreatePoint(x3, y3, z3) Is Nothing
+    Set sk = End3DSketch(label & " (points)", made)
+    If sk Is Nothing Then Exit Function
+    Part.ClearSelection2 True
+    If Not SelectSketchPoints(sk) Then Exit Function
+    ' 4 = swRefPlaneReferenceConstraint_Coincident, for each of the three points
+    If Part.FeatureManager.InsertRefPlane(4, 0, 4, 0, 4, 0) Is Nothing Then Exit Function
+    Set feat = Part.FeatureByPositionReverse(0)
+    Rename feat, label
+    HideSketch sk
+    RefPlane3 = True
+End Function`,
+  ],
+  [
+    'RefAxis2',
+    `
+Function RefAxis2(label As String, ByVal x1 As Double, ByVal y1 As Double, ByVal z1 As Double, ByVal x2 As Double, ByVal y2 As Double, ByVal z2 As Double) As Boolean
+    Dim sk As Object
+    Dim made As Boolean
+    RefAxis2 = False
+    Begin3DSketch
+    made = Not Part.SketchManager.CreateLine(x1, y1, z1, x2, y2, z2) Is Nothing
+    Set sk = End3DSketch(label & " (line)", made)
+    If sk Is Nothing Then Exit Function
+    Part.ClearSelection2 True
+    If Not SelectSketchSegments(sk) Then Exit Function
+    If Not Part.InsertAxis2(True) Then Exit Function
+    Set feat = Part.FeatureByPositionReverse(0)
+    Rename feat, label
+    HideSketch sk
+    RefAxis2 = True
+End Function`,
+  ],
+  [
+    'Point3D',
+    `
+Function Point3D(label As String, ByVal x As Double, ByVal y As Double, ByVal z As Double) As Boolean
+    Dim made As Boolean
+    Begin3DSketch
+    made = Not Part.SketchManager.CreatePoint(x, y, z) Is Nothing
+    Set feat = End3DSketch(label, made)
+    Point3D = Not feat Is Nothing
+End Function`,
+  ],
+]
