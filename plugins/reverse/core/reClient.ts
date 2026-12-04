@@ -408,8 +408,9 @@ export class ReClient {
 
   /** The same file, and with `verify` read back and held against the
    *  bodies (ReKernel.verifyStep); `mended`, the parts that read back open
-   *  by hairs and were mended (ReKernel.exportStepMended). */
-  async exportStepChecked(bodyIds: number[], labels: StepLabel[] | undefined, verify: boolean): Promise<{ text: string; check?: StepCheck; mended?: StepMend[] }> {
+   *  by hairs and were mended (ReKernel.exportStepMended). `matrix` turns
+   *  the bodies as written (a SolidWorks export's Y up). */
+  async exportStepChecked(bodyIds: number[], labels: StepLabel[] | undefined, verify: boolean, matrix?: number[]): Promise<{ text: string; check?: StepCheck; mended?: StepMend[] }> {
     const requestId = this.nextId++
     const res = await this.request<Extract<ReWorkerResponse, { type: 'step-ok' }>>({
       type: 'export-step',
@@ -417,6 +418,7 @@ export class ReClient {
       bodyIds,
       ...(labels ? { labels } : {}),
       ...(verify ? { verify } : {}),
+      ...(matrix ? { matrix } : {}),
     }, [], HEAVY_MS)
     return { text: res.text, ...(res.check ? { check: res.check } : {}), ...(res.mended ? { mended: res.mended } : {}) }
   }

@@ -2277,6 +2277,13 @@ export class ReKernel {
     })
   }
 
+  /** A copy of a shape carried by a rigid move — row-major 3 × 4, or the
+   *  top three rows of a 4 × 4 — with no history kept: what is written out
+   *  turned and let go. */
+  transform(shape: Shape, matrix: readonly number[]): Shape {
+    return run('Moving', () => this.occt.transform(shape, matrix.slice(0, 12)) as Shape)
+  }
+
   /** A shape carried by a rigid move — row-major 3 × 4 (move.ts) — with
    *  the history of its faces: a move keeps every face, in its order, so
    *  the n-th face before it is the n-th after. */

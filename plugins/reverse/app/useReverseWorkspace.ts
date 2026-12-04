@@ -55,6 +55,7 @@ import type { SketchOverlayItem } from '../viewer/sketchOverlay'
 import type { VaryingEdgeEnds } from '../viewer/varyingEnds'
 import { sketchPalette } from '../viewer/sketchPalette'
 import { saveFile } from '../../../src/app/exports'
+import { solidWorksWords } from '../core/solidworksFeatures'
 import type { MeshFormat } from '../../../src/core/exportMesh'
 import { meshResolution, tinyPartNote } from '../core/meshResolution'
 import { drivenBy } from '../core/parameters'
@@ -1390,6 +1391,24 @@ export function useReverseWorkspace({
     }
   }
 
+  /** The visible bodies as STEP and the feature list as a SolidWorks
+   *  macro, in one ZIP — Y up as the panel's switch says. */
+  const exportSolidWorks = async () => {
+    const re = useReverse.getState()
+    const ids = re.bodies.filter((b) => b.visible).map((b) => b.id)
+    if (ids.length === 0 || !session.client()) {
+      useStore.getState().setError('No visible body to export — build one first.')
+      return
+    }
+    try {
+      const { name, bytes, translation } = await session.solidWorksFile(ids, useRePrefs.getState().solidWorksUpY)
+      saveFile(name, new Blob([bytes as BlobPart], { type: 'application/zip' }))
+      useStore.getState().setStatus(solidWorksWords(name, translation))
+    } catch (e) {
+      useStore.getState().setError(`SolidWorks export failed: ${message(e)}`)
+    }
+  }
+
   /** The visible solid bodies as an STL or a 3MF, meshed as the panel's
    *  resolution says (core/meshResolution) — for a printer, which meshes a
    *  STEP to its own tolerance (issue 89). */
@@ -1553,6 +1572,7 @@ export function useReverseWorkspace({
     projectablesOf,
     regionPainted,
     exportStep,
+    exportSolidWorks,
     exportMesh,
     compareReference,
   }

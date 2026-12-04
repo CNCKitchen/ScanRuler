@@ -26,6 +26,7 @@ import { MESH_RESOLUTIONS, meshResolution, type MeshResolution, tinyPartNote } f
 import { fmtLen } from '../../../src/core/units'
 import { DEFAULT_FACING_DEG, liveMapReach, type ScanSide, type SideCounts } from '../core/liveMap'
 import { roundFaceIsBoss } from '../core/thread'
+import { solidWorksWords } from '../core/solidworksFeatures'
 import { useRePrefs } from '../state/rePrefs'
 import { BODY_SWATCHES, bodyColorOf } from '../state/reStore'
 import { allFeatures, bodyAt, bodyNamed, change, featureNamed, knowMesh, nullable, re, ready, type Ref, session, type Topology, topologyOf, type Where, whereIndices } from './reCommandCore'
@@ -1041,6 +1042,40 @@ export const step: Command<{ bodies?: Ref[]; verify?: boolean }> = {
             },
           }
         : {}),
+    }
+  },
+}
+
+export const solidWorks: Command<{ bodies?: Ref[]; upY?: boolean }> = {
+  name: 'solidworks',
+  title: 'Export for SolidWorks',
+  description:
+    'The bodies as STEP and the feature list as a SolidWorks macro that rebuilds it with its feature tree, in one ZIP, as the panel’s Export for SolidWorks writes it: <stem>-bodies.step (the visible bodies by default, each a named part), <stem>-features.swb (SolidWorks Basic: Tools > Macro > Run in an empty part) and <stem>-solidworks.txt (what came over). upY (default as the panel’s switch, on unless turned off) stands the part Y up as SolidWorks has it — ScanRuler Z is SolidWorks Y, ScanRuler −Y SolidWorks +Z — in the STEP and in the macro alike. Translated: sketches on any plane (SolidWorks’ Front, Top or Right where they lie on one, else a plane through three points) with their lines, arcs, circles and points, relations and dimensions that hold; extrudes and cuts (distance, symmetric, both ways, up to a plane parallel to the sketch, a cut to the far end as through all); revolves of a full turn; fillets at one radius and chamfers at one distance, their edges found where the last build had them; holes; a mirror of the one body about a plane. A sketch with a spline is not drawn; from the first other feature that does not translate on (a taper, up to the next face, part of a turn, a shell, a pattern, a fitted surface…), the macro opens the STEP bodies as a part of their own instead. The macro holds the part’s volume against the bodies’ at the end and says the difference. Returns the file, translated [{ feature, kind, as }], untranslated [{ feature, kind, why }], fallbackAt (the first feature not translated, or null), macroSteps and status.',
+  input: obj({
+    bodies: arr(bodyRef, 'The bodies in the STEP; the visible ones by default.', { minItems: 1 }),
+    upY: bool('Stand the part Y up, as SolidWorks has it (the panel’s switch by default, on unless turned off).'),
+  }),
+  readOnly: true,
+  long: true,
+  returnsFile: true,
+  timeoutMs: 600_000,
+  run: async ({ bodies, upY }) => {
+    const s = await ready()
+    const picked = bodies ? bodies.map(bodyNamed) : re().bodies.filter((b) => b.visible)
+    if (picked.length === 0) throw new CommandError('invalid_state', 'There is no visible body to export — build one first.')
+    const { name, bytes, translation: t } = await s.solidWorksFile(picked.map((b) => b.id), upY ?? useRePrefs.getState().solidWorksUpY).catch((e) => {
+      throw new CommandError('failed', `SolidWorks export failed: ${errorMessage(e)}`)
+    })
+    const missing = notBuilt()
+    return {
+      file: { name, mimeType: 'application/zip', bytes },
+      bodies: picked.map((b) => ({ id: b.id, name: b.name })),
+      translated: t.translated,
+      untranslated: t.untranslated,
+      fallbackAt: t.fallbackAt,
+      macroSteps: t.macroSteps,
+      status: `${solidWorksWords(name, t)}${missing?.words ?? ''}`,
+      ...(missing ? { failed: missing.failed } : {}),
     }
   },
 }
