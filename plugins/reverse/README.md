@@ -591,6 +591,16 @@ the Move or takes it out.
    **Export body STEP** writes every visible body as solids into one file,
    each a part under its name and in its colour: a body is named by a double
    click on its row and coloured from the swatches its dot opens.
+   **Export for SolidWorks** writes a ZIP of the bodies' STEP and a
+   SolidWorks macro (`.swb`) that rebuilds the feature list there with its
+   tree: the sketches with their relations and dimensions, extrudes, cuts,
+   revolves, fillets, chamfers, holes and a mirror. Run it in SolidWorks with
+   Tools > Macro > Run in an empty part, the STEP beside it; from the first
+   feature it cannot translate on (a taper, a part turn, a shell, a pattern,
+   a fitted surface…) it opens the STEP bodies instead, and it ends by
+   setting the part's volume against the bodies'. **Y up**, on by default,
+   stands the part as SolidWorks has it. The status line and a text file in
+   the ZIP say which features came over.
 11. **Compare in Deviation** takes the visible solid bodies to the Deviation
    workspace as its reference part — meshed afresh at a 0.01 mm chord,
    named *Bodies from Reverse engineer* — and measures the map at once,

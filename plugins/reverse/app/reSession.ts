@@ -36,6 +36,8 @@ import type { Sketch } from '../core/sketch'
 import { withStepsSaid } from '../core/stepWords'
 import { type TrapEdges, trapEdgesText } from '../core/trapEdges'
 import { kernelUnavailableReason } from '../core/wasmSupport'
+import { solidWorksMatrix } from '../../../src/core/solidworks'
+import { solidWorksFeatures, solidWorksNames, type SolidWorksTranslation, solidWorksZip } from '../core/solidworksFeatures'
 import { bodyColor, featuresToBuild, useReverse } from '../state/reStore'
 import { regionOf } from './reSurfaceRegion'
 
@@ -778,6 +780,35 @@ export function createReverseSession({
     return { name: `${exportStem('model')}-body.step`, text, ...(check ? { check } : {}), ...(mended ? { mended } : {}) }
   }
 
+  /** The export for SolidWorks: the given bodies as STEP, turned Y up
+   *  when asked (in the kernel, as written), and the macro that rebuilds
+   *  the feature list in SolidWorks as far as it translates — one ZIP. The
+   *  macro is made from the features the build runs, and holds the part
+   *  against the volume of every solid body built. */
+  const solidWorksFile = async (bodyIds: number[], upY: boolean): Promise<{ name: string; bytes: Uint8Array; translation: SolidWorksTranslation }> => {
+    const re = useReverse.getState()
+    const labels = bodyIds.map((id) => {
+      const b = re.bodies.find((x) => x.id === id)
+      return { name: b?.name ?? `Body ${id}`, color: b?.color ?? bodyColor(id) }
+    })
+    const stem = exportStem('model')
+    const names = solidWorksNames(stem)
+    const { text } = await requireClient().exportStepChecked(bodyIds, labels, false, solidWorksMatrix(upY))
+    const solids = re.bodies.filter((b) => !b.surface)
+    const translation = solidWorksFeatures({
+      features: featuresToBuild(re),
+      ctx: resolveContext(),
+      regionsOf,
+      results: re.results,
+      upY,
+      stepName: names.step,
+      volume: solids.length > 0 ? solids.reduce((sum, b) => sum + b.volume, 0) : null,
+      bodies: solids.length,
+      title: `ScanRuler - ${stem}, the Reverse engineer feature tree`,
+    })
+    return { name: names.zip, bytes: solidWorksZip(stem, text, translation), translation }
+  }
+
   /** How two bodies stand to each other — the gap between them, or the
    *  volume they share — and the line the status bar says it in, in
    *  `units`. */
@@ -889,6 +920,7 @@ export function createReverseSession({
     held: () => holding !== null,
     syncScan,
     stepFile,
+    solidWorksFile,
     meshFile,
     clearance,
     overlaps,

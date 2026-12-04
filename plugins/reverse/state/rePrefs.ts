@@ -11,6 +11,7 @@ import { LIVE_MAP_MIN_RANGE_MM, LIVE_MAP_RANGE_MM } from '../core/liveMap'
 import { DEFAULT_DRAW_MODES, type DrawModes } from '../core/draw'
 import { POLYGON_MAX_SIDES } from '../core/sketch'
 import { meshResolution, type MeshResolution } from '../core/meshResolution'
+import { SOLIDWORKS_UP_Y_DEFAULT } from '../../../src/core/solidworks'
 
 const GRID_SNAP_KEY = 'scanruler.gridsnap'
 const SKETCH_RELATIONS_KEY = 'scanruler.sketchrelations'
@@ -23,6 +24,7 @@ const PLAYBACK_STEP_KEY = 'scanruler.playbackstep'
 const PLAYBACK_CAPTION_KEY = 'scanruler.playbackcaption'
 const PLAYBACK_SKIP_SKETCHES_KEY = 'scanruler.playbackskipsketches'
 const MESH_RESOLUTION_KEY = 'scanruler.meshresolution'
+const SOLIDWORKS_UP_Y_KEY = 'scanruler.solidworksupy'
 
 /** How long the playback holds each step, in milliseconds, once its build
  *  has landed — the choices the panel offers. */
@@ -119,6 +121,9 @@ interface RePrefsState {
   playbackSkipSketches: boolean
   /** How finely Export mesh meshes the bodies — see core/meshResolution. */
   meshResolution: MeshResolution['id']
+  /** Whether Export for SolidWorks stands the part Y up, as SolidWorks has
+   *  it — see src/core/solidworks.ts. */
+  solidWorksUpY: boolean
   setGridSnap: (on: boolean) => void
   setSketchRelations: (on: boolean) => void
   setFitOptions: (options: FitOptions) => void
@@ -130,6 +135,7 @@ interface RePrefsState {
   setPlaybackCaption: (on: boolean) => void
   setPlaybackSkipSketches: (on: boolean) => void
   setMeshResolution: (id: MeshResolution['id']) => void
+  setSolidWorksUpY: (on: boolean) => void
 }
 
 export const useRePrefs = create<RePrefsState>()((set) => ({
@@ -144,6 +150,7 @@ export const useRePrefs = create<RePrefsState>()((set) => ({
   playbackCaption: read(PLAYBACK_CAPTION_KEY) !== '0',
   playbackSkipSketches: read(PLAYBACK_SKIP_SKETCHES_KEY) === '1',
   meshResolution: meshResolution(read(MESH_RESOLUTION_KEY) ?? undefined).id,
+  solidWorksUpY: read(SOLIDWORKS_UP_Y_KEY) === null ? SOLIDWORKS_UP_Y_DEFAULT : read(SOLIDWORKS_UP_Y_KEY) === '1',
 
   setGridSnap: (gridSnap) => {
     write(GRID_SNAP_KEY, gridSnap ? '1' : '0')
@@ -195,5 +202,9 @@ export const useRePrefs = create<RePrefsState>()((set) => ({
     const res = meshResolution(id).id
     write(MESH_RESOLUTION_KEY, res)
     set({ meshResolution: res })
+  },
+  setSolidWorksUpY: (solidWorksUpY) => {
+    write(SOLIDWORKS_UP_Y_KEY, solidWorksUpY ? '1' : '0')
+    set({ solidWorksUpY })
   },
 }))

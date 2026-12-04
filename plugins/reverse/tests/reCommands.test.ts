@@ -385,6 +385,7 @@ describe('the commands hold to the panel’s rules', () => {
       'reverse.body.volume_compare',
       'reverse.build',
       'reverse.build.stop',
+      'reverse.export.solidworks',
       'reverse.export.step',
       'reverse.export.stl',
       'reverse.feature.add',
@@ -424,7 +425,7 @@ describe('the commands hold to the panel’s rules', () => {
       'reverse.thread.read',
     ])
     // An export runs as a job in an agent's server, its call answered at the limit.
-    for (const name of ['reverse.export.step', 'reverse.export.stl']) expect(listCommands().find((c) => c.name === name)).toMatchObject({ readOnly: true, long: true, returnsFile: true })
+    for (const name of ['reverse.export.solidworks', 'reverse.export.step', 'reverse.export.stl']) expect(listCommands().find((c) => c.name === name)).toMatchObject({ readOnly: true, long: true, returnsFile: true })
     await run('reverse.parameter.add', { name: 'l1', expression: '12' })
     await pin()
     expect((await refused('reverse.body.compare')).code).toBe('no_scan')

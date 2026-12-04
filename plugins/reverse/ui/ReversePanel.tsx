@@ -51,6 +51,25 @@ function exprNote(f: Feature): string {
   return exprs.length > 0 ? ` · ${exprs.map(([slot, e]) => `${slot} = ${e}`).join(', ')}` : ''
 }
 
+/** Export for SolidWorks, and whether the part is stood Y up for it: the
+ *  bodies as STEP and the feature list as a macro that rebuilds it in
+ *  SolidWorks, one ZIP. */
+function SolidWorksRow({ disabled, onExport }: { disabled: boolean; onExport: () => void }) {
+  const upY = useRePrefs((s) => s.solidWorksUpY)
+  return (
+    <div className="toolrow" data-test="export-solidworks-row">
+      <button className="withicon" data-test="export-solidworks" disabled={disabled} onClick={onExport} title="Write the visible bodies as STEP and the feature list as a SolidWorks macro (.swb) that rebuilds it — sketches with their relations and dimensions, extrudes, revolves, fillets, chamfers, holes — in one ZIP. Run the macro in SolidWorks with Tools > Macro > Run in an empty part; from the first feature it cannot translate on, it opens the STEP bodies instead">
+        <Icon name="exportStep" size={18} />
+        Export for SolidWorks
+      </button>
+      <label className="checkrow" title="Stand the part Y up, as SolidWorks has it: ScanRuler's Z becomes SolidWorks' Y and the front view stays the front view">
+        <input type="checkbox" data-test="export-solidworks-upy" checked={upY} onChange={(e) => useRePrefs.getState().setSolidWorksUpY(e.target.checked)} />
+        <span>Y up</span>
+      </label>
+    </div>
+  )
+}
+
 /** Export mesh, and how finely: the visible solid bodies as an STL or a
  *  3MF for a printer — which meshes a STEP to its own tolerance — at one of
  *  the named resolutions (core/meshResolution), the one chosen kept. */
@@ -79,7 +98,7 @@ function MeshExportRow({ disabled, onExport }: { disabled: boolean; onExport: (f
   )
 }
 
-export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare, chainsOf }: { onOpenScan: (file: File) => void; onExportStep: () => void; onExportMesh: (format: MeshFormat) => void; onCompare: () => void; chainsOf: () => SketchChains | null }) {
+export function ReversePanel({ onOpenScan, onExportStep, onExportSolidWorks, onExportMesh, onCompare, chainsOf }: { onOpenScan: (file: File) => void; onExportStep: () => void; onExportSolidWorks: () => void; onExportMesh: (format: MeshFormat) => void; onCompare: () => void; chainsOf: () => SketchChains | null }) {
   const fileName = useStore((s) => s.fileName)
   const triangleCount = useStore((s) => s.triangleCount)
   const busy = useStore((s) => s.busy)
@@ -596,6 +615,7 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
               Compare in Deviation
             </button>
           </div>
+          <SolidWorksRow disabled={!canExport} onExport={onExportSolidWorks} />
           <MeshExportRow disabled={!canExport} onExport={onExportMesh} />
         </>
       )}

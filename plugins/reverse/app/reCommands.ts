@@ -18,7 +18,7 @@ import { failuresOnce } from './reCommandAnswers'
 import { allFeatures, type Json, withHeldBuild } from './reCommandCore'
 import { add, build, clear, importStep, list, move, refit, remove, rollback, schema, sketchEdit, suppress, update } from './reFeatureCommands'
 import { buildStop } from './reBuildStop'
-import { bodySet, check, clearance, compare, compareInDeviationCommand, describe, step, stl } from './reBodyCommands'
+import { bodySet, check, clearance, compare, compareInDeviationCommand, describe, solidWorks, step, stl } from './reBodyCommands'
 import { volumeCompare } from './reVolumeCompare'
 import { bodyProbe, bodySection } from './reProbeCommands'
 import { review } from './reReview'
@@ -129,6 +129,7 @@ export const reverseCommands: Command<never>[] = ([
   { ...filletRead, name: 'body.fillet_read' },
   { ...filletTry, name: 'body.fillet_try' },
   { ...step, name: 'export.step' },
+  { ...solidWorks, name: 'export.solidworks' },
   { ...stl, name: 'export.stl' },
   importStep,
   { ...planeDescribe, name: 'plane.describe' },
