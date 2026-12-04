@@ -50,10 +50,10 @@ describe('the datums macro', () => {
     // and a centre; a sphere and a point a point.
     expect(datums).toBe(10)
     expect(calls(text, 'RefPlane3').map((c) => c.name)).toEqual(['Plane 1'])
-    expect(calls(text, 'RefAxis2').map((c) => c.name)).toEqual(['Line 1', 'Bore "A"', 'Cone 1', 'Circle 1', 'Torus 1'])
+    expect(calls(text, 'RefAxis2').map((c) => c.name)).toEqual(['Line 1', 'Bore -A-', 'Cone 1', 'Circle 1', 'Torus 1'])
     expect(calls(text, 'Point3D').map((c) => c.name)).toEqual(['Circle 1 centre', 'Torus 1 centre', 'Sphere 1', 'Point 1'])
-    // A quote in a name is doubled, as SolidWorks Basic wants it.
-    expect(text).toContain('ok = RefAxis2("Bore ""A""", ')
+    // SolidWorks refuses a quote in a feature's name: it becomes a dash.
+    expect(text).toContain('ok = RefAxis2("Bore -A-", ')
   })
 
   it('builds them through the SolidWorks API', () => {
@@ -69,7 +69,7 @@ describe('the datums macro', () => {
       expect(text.split(fn).length, fn).toBe(2)
     }
     // A sketch a failed step left open is closed before the next.
-    expect(text.match(/^Done\d+:\r\n {4}Part\.ClearSelection2 True\r\n {4}CloseSketch\r$/gm)).toHaveLength(datums)
+    expect(text.match(/^Done\d+:\r\n {4}On Error GoTo 0\r\n {4}Part\.ClearSelection2 True\r\n {4}CloseSketch\r$/gm)).toHaveLength(datums)
     expect(text.endsWith('\r\n')).toBe(true)
   })
 
@@ -105,7 +105,7 @@ describe('the datums macro', () => {
       stepPoint('Point 1').forEach((v, k) => expect(point.at[k] * 1000).toBeCloseTo(v, 9))
       // A cylinder's surface stands on its axis at its foot: the axis's
       // first end.
-      const bore = calls(macro, 'RefAxis2').find((c) => c.name === 'Bore "A"')!
+      const bore = calls(macro, 'RefAxis2').find((c) => c.name === 'Bore -A-')!
       const id = step.match(/RECTANGULAR_TRIMMED_SURFACE\('Bore "A"',#(\d+)/)![1]
       const surface = step.match(new RegExp(`^#${id}=CYLINDRICAL_SURFACE\\('',#(\\d+),`, 'm'))![1]
       const origin = step.match(new RegExp(`^#${surface}=AXIS2_PLACEMENT_3D\\('',#(\\d+),`, 'm'))![1]
@@ -130,7 +130,7 @@ describe('the datums macro', () => {
   it('a macro that asks for no clean-up is written as before', () => {
     const t = new SolidWorksMacro('Test').step('First', ['x = 1']).text()
     expect(t).not.toContain('CloseSketch')
-    expect(t).toMatch(/^Done0:\r\n {4}Part\.ClearSelection2 True\r\n\r\n {4}Part\.ViewZoomtofit2\r$/m)
+    expect(t).toMatch(/^Done0:\r\n {4}On Error GoTo 0\r\n {4}Part\.ClearSelection2 True\r\n\r\n {4}Part\.ViewZoomtofit2\r$/m)
   })
 
   it('goes to file in Windows-1252, as the Basic editor reads it', () => {

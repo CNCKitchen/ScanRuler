@@ -201,6 +201,9 @@ export class SolidWorksMacro {
         `    failed = failed & Chr(10) & "- " & ${str(s.label)} & " (" & Err.Description & ")"`,
         `    Resume Done${i}`,
         `Done${i}:`,
+        // Resume leaves the step's trap set; an error after it would come
+        // back to this step's handler, and the closing code round again.
+        `    On Error GoTo 0`,
         `    Part.ClearSelection2 True`,
         ...this.after.map((l) => `    ${l}`),
       )
@@ -255,8 +258,17 @@ End Function`
 
 const RENAME = `
 Sub Rename(f As Object, name As String)
+    ' A name SolidWorks refuses leaves the feature under its own: the
+    ' feature is made, and the step is not failed for its name.
+    On Error Resume Next
     If Not f Is Nothing Then f.Name = name
 End Sub`
+
+/** A name as SolidWorks takes it for a feature: it refuses @ / \\ : and
+ *  quotes, which become dashes. */
+export function featureName(name: string): string {
+  return name.replace(/[@/\\:"]/g, '-')
+}
 
 // Reference geometry. SolidWorks makes a reference plane or axis only from
 // something selected, and a datum measured on a scan has nothing in the part
@@ -272,6 +284,13 @@ End Sub`
 // *3DSkizze1*). Inference is off while the points go in (`AddToDB`), so a
 // point lands where it is put and not on the origin or an edge nearby.
 
+/** Registers `SelectSketchPoints(f)` alone on a macro: selects the points
+ *  of a closed sketch feature `f`, marks 0, 1, 2… in order. */
+export function useSketchPointSelection(macro: SolidWorksMacro): SolidWorksMacro {
+  const helper = REFERENCE_HELPERS.find(([name]) => name === 'SelectSketchPoints')!
+  return macro.helper(helper[0], helper[1])
+}
+
 /** Registers the 3D-sketch and reference-geometry helpers on a macro, and
  *  the clean-up that closes a sketch a failed step left open. Done for you
  *  by `refPlaneThrough`, `refAxisThrough` and `sketchPoint`. */
@@ -286,7 +305,7 @@ export function useReferenceHelpers(macro: SolidWorksMacro): SolidWorksMacro {
  *  (b − a) × (c − a) as far as SolidWorks keeps an order. */
 export function refPlaneThrough(macro: SolidWorksMacro, name: string, a: Vec3, b: Vec3, c: Vec3, upY: boolean): string {
   useReferenceHelpers(macro)
-  return `ok = RefPlane3(${str(name)}, ${pt(a, upY)}, ${pt(b, upY)}, ${pt(c, upY)})`
+  return `ok = RefPlane3(${str(featureName(name))}, ${pt(a, upY)}, ${pt(b, upY)}, ${pt(c, upY)})`
 }
 
 /** A step's statement for a reference axis named `name` from `a` to `b`
@@ -294,7 +313,7 @@ export function refPlaneThrough(macro: SolidWorksMacro, name: string, a: Vec3, b
  *  `name (line)`. */
 export function refAxisThrough(macro: SolidWorksMacro, name: string, a: Vec3, b: Vec3, upY: boolean): string {
   useReferenceHelpers(macro)
-  return `ok = RefAxis2(${str(name)}, ${pt(a, upY)}, ${pt(b, upY)})`
+  return `ok = RefAxis2(${str(featureName(name))}, ${pt(a, upY)}, ${pt(b, upY)})`
 }
 
 /** A step's statement for a point (millimetres, ScanRuler's frame) as a 3D
@@ -303,7 +322,7 @@ export function refAxisThrough(macro: SolidWorksMacro, name: string, a: Vec3, b:
  *  would need something to be made from. */
 export function sketchPoint(macro: SolidWorksMacro, name: string, p: Vec3, upY: boolean): string {
   useReferenceHelpers(macro)
-  return `ok = Point3D(${str(name)}, ${pt(p, upY)})`
+  return `ok = Point3D(${str(featureName(name))}, ${pt(p, upY)})`
 }
 
 const REFERENCE_HELPERS: [string, string][] = [
@@ -313,7 +332,12 @@ const REFERENCE_HELPERS: [string, string][] = [
 Sub CloseSketch()
     On Error Resume Next
     Part.SketchManager.AddToDB = False
-    If Not Part.SketchManager.ActiveSketch Is Nothing Then Part.SketchManager.Insert3DSketch True
+    If Part.SketchManager.ActiveSketch Is Nothing Then Exit Sub
+    If Part.SketchManager.ActiveSketch.Is3D Then
+        Part.SketchManager.Insert3DSketch True
+    Else
+        Part.SketchManager.InsertSketch True
+    End If
 End Sub`,
   ],
   [

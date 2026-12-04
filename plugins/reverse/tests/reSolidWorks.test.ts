@@ -46,7 +46,7 @@ function extrude(id: number, s: SketchFeature, extent: ExtrudeExtent, op: Extrud
 }
 
 function translate(features: Feature[], upY = true, more: Partial<SolidWorksInput> = {}) {
-  return solidWorksFeatures({ features, ctx, regionsOf, upY, stepName: 'part-bodies.step', volume: 1000, bodies: 1, ...more })
+  return solidWorksFeatures({ features, ctx, regionsOf, upY, stepName: 'part-bodies.step', volume: 1000, ...more })
 }
 
 /** The lines of the macro step labelled so. */
@@ -219,9 +219,9 @@ describe('the macro file', () => {
     const helper = t.macro.slice(t.macro.indexOf('Function SkLine('), t.macro.indexOf('End Function', t.macro.indexOf('Function SkLine(')))
     for (const part of [main, helper]) expect(part.replace(/\r\n/g, '')).not.toMatch(/\n/)
     expect(stepOf(t.macro, 'Extrude 2')).toContain('FeatureExtrusion3(True, False, False, 6, 0, 0.004, 0,')
-    // The steps that make something: Prepare and Finish are housekeeping,
-    // run and reported on failure but not in the closing count.
-    expect(t.macroSteps).toBe(t.macro.split('On Error GoTo Fail').length - 1 - 2)
+    // The steps that make something: Prepare, Finish and Show the notes are
+    // housekeeping, run and reported on failure but not counted.
+    expect(t.macroSteps).toBe(t.macro.split('On Error GoTo Fail').length - 1 - 3)
     expect(t.macroSteps).toBe(2)
     expect(t.macro).toContain('" of 2 steps built. Not built:"')
   })
@@ -293,5 +293,45 @@ describe('what the review found', () => {
     const end = m.slice(m.indexOf('Sub EndSketch()'), m.indexOf('End Sub', m.indexOf('Sub EndSketch()')))
     expect(end).toContain('ActiveSketch.Is3D')
     expect(end).toContain('Insert3DSketch True')
+  })
+})
+
+describe('what the second review found', () => {
+  const base = () => {
+    const rect = rectangle(1, [0, 0], [10, 10])
+    return sketch(1, 'Base', 'z', 0, rect.entities, rect.constraints)
+  }
+
+  it('selects a plane by its feature, and its points from the closed sketch', () => {
+    const t = translate([sketch(1, 'High', 'z', 20, [{ id: 1, kind: 'circle', c: [3, 4], r: 5 }])])
+    const plane = stepOf(t.macro, 'Plane for High')
+    expect(plane).toContain('Need SelectSketchPoints(feat)')
+    expect(plane).not.toContain('SelMark(q0')
+    expect(plane).toMatch(/Need Not Part\.FeatureManager\.InsertRefPlane\(4, 0, 4, 0, 4, 0\) Is Nothing/)
+    expect(plane).toMatch(/Set pl\d+ = Part\.FeatureByPositionReverse\(0\)/)
+    expect(t.macro).toContain('Function SelectSketchPoints(')
+  })
+
+  it('mirrors one body into a body of its own, whatever the finished part holds', () => {
+    const s = base()
+    const mirror: Feature = { id: 3, kind: 'mirror', name: 'Mirror 3', body: 2, plane: { kind: 'world', axis: 'x', offset: 0 }, join: false, visible: true }
+    const t = translate([s, extrude(2, s, { kind: 'distance', from: 0, to: 5 }, 'new'), mirror])
+    expect(t.fallbackAt).toBeNull()
+    expect(t.translated.map((r) => r.feature)).toContain('Mirror 3')
+    expect(stepOf(t.macro, 'Mirror 3')).toContain('InsertMirrorFeature2(True, False, False, False, 0)')
+  })
+
+  it('shows the notes in a step of their own, after a volume that may not be there', () => {
+    const m = translate([base(), extrude(2, base(), { kind: 'distance', from: 0, to: 5 }, 'new')]).macro
+    expect(stepOf(m, 'Show the notes')).toContain('MsgBox "ScanRuler:" & notes')
+    expect(stepOf(m, 'Finish and check the volume')).not.toContain('MsgBox')
+    expect(stepOf(m, 'Finish and check the volume')).toContain('If v < 0 Then')
+    const vol = m.slice(m.indexOf('Function VolumeOf('), m.indexOf('End Function', m.indexOf('Function VolumeOf(')))
+    expect(vol).toContain('On Error Resume Next')
+  })
+
+  it('names features as SolidWorks takes them', () => {
+    const t = translate([sketch(1, 'A/B: "x"@1', 'z', 0, [{ id: 1, kind: 'circle', c: [0, 0], r: 5 }])])
+    expect(t.macro).toContain('"A-B- -x--1"')
   })
 })

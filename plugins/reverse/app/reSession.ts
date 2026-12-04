@@ -807,7 +807,6 @@ export function createReverseSession({
         const inFile = solids.filter((b) => bodyIds.includes(b.id))
         return inFile.length > 0 ? inFile.reduce((sum, b) => sum + b.volume, 0) : null
       })(),
-      bodies: solids.length,
       title: `ScanRuler - ${stem}, the Reverse engineer feature tree`,
     })
     return { name: names.zip, bytes: solidWorksZip(stem, text, translation), translation }

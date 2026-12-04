@@ -27,7 +27,7 @@
 // to finish in SolidWorks; a sketch moved by a relation is a wrong part.
 
 import { strToU8, zipSync } from 'fflate'
-import { lit, m, macroBytes, type MacroStep, pt, rad, SolidWorksMacro, str, toSolidWorks } from '../../../src/core/solidworks'
+import { featureName, lit, useSketchPointSelection, m, macroBytes, type MacroStep, pt, rad, SolidWorksMacro, str, toSolidWorks } from '../../../src/core/solidworks'
 import type { Vec2 } from '../../../src/core/flat/types'
 import type { SectionFrame } from '../../../src/core/section/frame'
 import type { Vec3 } from '../../../src/core/types'
@@ -75,8 +75,6 @@ export interface SolidWorksInput {
    *  that is not all of them (hidden ones left out): what the bodies the
    *  macro opens on a fallback are held against. Absent: `volume`. */
   stepVolume?: number | null
-  /** How many solid bodies the build left. */
-  bodies?: number
   title?: string
 }
 
@@ -151,6 +149,7 @@ class Writer {
     this.macro = new SolidWorksMacro(input.title ?? 'ScanRuler - the Reverse engineer feature tree')
     // CRLF inside each helper too, as the rest of the file.
     for (const [name, code] of HELPERS) this.macro.helper(name, code.replace(/\r?\n/g, '\r\n'))
+    useSketchPointSelection(this.macro)
     this.macro.note('Every length is in metres and every angle in radians, as the SolidWorks API takes them.')
     this.macro.note(`Coordinates are ScanRuler's${this.upY ? ', turned Y up (ScanRuler Z is SolidWorks Y)' : ', not turned (ScanRuler Z is SolidWorks Z)'}.`)
   }
@@ -249,10 +248,8 @@ class Writer {
   }
 
   private name(n: string): string {
-    // SolidWorks refuses @ / \ : and quotes in a feature's name.
-    return str(n.replace(/[@/\\:"]/g, '-'))
+    return str(featureName(n))
   }
-
   // ---- planes --------------------------------------------------------------
 
   /** The plane a frame lies on, made in the macro when it is not one of
@@ -301,9 +298,13 @@ class Writer {
       'Set feat = Part.FeatureByPositionReverse(0)',
       `NameAs feat, ${this.name(`Points of ${label}`)}`,
       'Part.ClearSelection2 True',
-      'Need SelMark(q0, 0, False) And SelMark(q1, 1, True) And SelMark(q2, 2, True), "the points of the plane were not selected"',
-      `Set ${ref} = Part.FeatureManager.InsertRefPlane(4, 0, 4, 0, 4, 0) ' 4 = swRefPlaneReferenceConstraint_Coincident, for each point`,
-      `Need Not ${ref} Is Nothing, "the plane was not made"`,
+      // The points as the closed sketch holds them, not as they were made:
+      // those may no longer select once the sketch is shut.
+      'Need SelectSketchPoints(feat), "the points of the plane were not selected"',
+      `Need Not Part.FeatureManager.InsertRefPlane(4, 0, 4, 0, 4, 0) Is Nothing, "the plane was not made" ' 4 = swRefPlaneReferenceConstraint_Coincident, for each point`,
+      // InsertRefPlane answers a RefPlane, which has no Select2 or Name: the
+      // feature is what later steps select and name.
+      `Set ${ref} = Part.FeatureByPositionReverse(0)`,
       `NameAs ${ref}, ${this.name(`Plane of ${label}`)}`,
       'HideFeature feat',
       `Set feat = ${ref}`,
@@ -490,7 +491,11 @@ class Writer {
    *  part body there is — a cut there cuts every body, a selection takes
    *  the body there is. */
   private oneBody(): void {
-    if (this.makers.size > 1 || (this.input.bodies ?? 1) > 1) refuse('it works on one body of several, and SolidWorks would work on all of them')
+    // The bodies made so far, not the finished part's: a mirror that makes
+    // a body of its own, or a later feature that adds one, does not make
+    // an earlier hole or mirror one on several. The macro checks the count
+    // again in SolidWorks where it selects the body.
+    if (this.makers.size > 1) refuse('it works on one body of several, and SolidWorks would work on all of them')
   }
 
   private extrude(f: ExtrudeFeature, step: BuildStep | undefined): string {
@@ -727,13 +732,20 @@ class Writer {
       const what = fallbackAt === null ? 'The part' : 'The bodies opened'
       lines.push(
         `If Not ${of} Is Nothing Then`,
-        `    v = VolumeOf(${of}) * 1000000000`,
-        `    notes = notes & Chr(10) & "- ${what}: " & Format(v, "0.000") & " ${unit}, in ScanRuler ${lit(Math.round(want * 1000) / 1000)}: " & Format(Abs(v - ${lit(want)}) / ${lit(want)} * 100, "0.0000") & " % apart."`,
+        `    v = VolumeOf(${of})`,
+        '    If v < 0 Then',
+        `        notes = notes & Chr(10) & "- ${what}: no solid body to measure, against ${lit(Math.round(want * 1000) / 1000)} ${unit} in ScanRuler."`,
+        '    Else',
+        '        v = v * 1000000000',
+        `        notes = notes & Chr(10) & "- ${what}: " & Format(v, "0.000") & " ${unit}, in ScanRuler ${lit(Math.round(want * 1000) / 1000)}: " & Format(Abs(v - ${lit(want)}) / ${lit(want)} * 100, "0.0000") & " % apart."`,
+        '    End If',
         'End If',
       )
     }
-    lines.push('If notes <> "" Then MsgBox "ScanRuler:" & notes')
     this.step('Finish and check the volume', lines, true)
+    // A step of its own: whatever went wrong in the check, the notes
+    // gathered on the way — relations not added, the fallback — are shown.
+    this.step('Show the notes', ['If notes <> "" Then MsgBox "ScanRuler:" & notes'], true)
   }
 }
 
@@ -1348,8 +1360,13 @@ End Function`,
     'VolumeOf',
     `
 Function VolumeOf(doc As Object) As Double
+    ' -1 where there is nothing to measure — no solid body, the first
+    ' feature having failed — so the notes are still shown.
     Dim mp As Object
+    VolumeOf = -1
+    On Error Resume Next
     Set mp = doc.Extension.CreateMassProperty
+    If mp Is Nothing Then Exit Function
     VolumeOf = mp.Volume
 End Function`,
   ],
