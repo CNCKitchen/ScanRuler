@@ -71,6 +71,10 @@ export interface SolidWorksInput {
   stepName: string
   /** The bodies' volume, mm³ — what the macro holds the part against. */
   volume: number | null
+  /** The volume of the solid bodies written to the STEP file, mm³, where
+   *  that is not all of them (hidden ones left out): what the bodies the
+   *  macro opens on a fallback are held against. Absent: `volume`. */
+  stepVolume?: number | null
   /** How many solid bodies the build left. */
   bodies?: number
   title?: string
@@ -173,18 +177,23 @@ class Writer {
         const as = this.feature(f, step)
         this.translated.push({ feature: f.name, kind: f.kind, as })
       } catch (e) {
-        if (!(e instanceof Untranslatable)) throw e
+        // Anything else a feature throws — a degenerate direction, a region
+        // gone missing — is no reason to lose the export: the STEP bodies
+        // stand in for it as they do for a feature that is not written.
+        const why = e instanceof Untranslatable ? e.message : `it could not be written (${e instanceof Error ? e.message : String(e)})`
         this.drop(mark)
-        this.untranslated.push({ feature: f.name, kind: f.kind, why: e.message })
+        this.untranslated.push({ feature: f.name, kind: f.kind, why })
         // A sketch that cannot be drawn changes no body: what is made from
         // it stops the translation, if anything is.
         if (f.kind !== 'sketch') fallbackAt = f.name
       }
     }
-    if (fallbackAt !== null) this.fallback(fallbackAt)
+    // Before the fallback: opening the STEP makes it the active document,
+    // and the sketches to hide are in this part.
     this.hideLoose()
+    if (fallbackAt !== null) this.fallback(fallbackAt)
     this.check(fallbackAt)
-    for (const s of this.steps) this.macro.step(s.label, s.lines)
+    for (const s of this.steps) this.macro.step(s.label, s.lines, s.housekeeping)
     return {
       macro: this.macro.text(),
       translated: this.translated,
@@ -204,8 +213,8 @@ class Writer {
     for (const [key, p] of this.planes) if (p.at >= count) this.planes.delete(key)
   }
 
-  private step(label: string, lines: string[]): void {
-    this.steps.push({ label, lines })
+  private step(label: string, lines: string[], housekeeping = false): void {
+    this.steps.push(housekeeping ? { label, lines, housekeeping } : { label, lines })
   }
 
   private prepare(): void {
@@ -224,7 +233,7 @@ class Writer {
       // waits for a click; the setting is put back in Finish.
       'dimPref = swApp.GetUserPreferenceToggle(10) \' 10 = swInputDimValOnCreate',
       'swApp.SetUserPreferenceToggle 10, False',
-    ])
+    ], true)
   }
 
   /** A point of a sketch, sheet millimetres, as three metre literals in
@@ -317,7 +326,7 @@ class Writer {
    * apart that are one point — merged so the profile is closed. Returns
    * what the features on it select it by.
    */
-  private sketch(label: string, frame: SectionFrame, pieces: readonly Piece[], extra: (d: DrawnSketch) => string[] = () => [], joined: ReadonlySet<string> = new Set()): DrawnSketch {
+  private sketch(label: string, frame: SectionFrame, pieces: readonly Piece[], extra: (d: DrawnSketch) => string[] = () => [], joined: readonly Join[] = []): DrawnSketch {
     const plane = this.plane(frame, label)
     const k = ++this.serial
     const d: DrawnSketch = { feature: `sk${k}`, xf: `xf${k}`, entities: `e${k}`, frame, used: false }
@@ -356,7 +365,7 @@ class Writer {
     }
     lines.push('Part.SketchManager.AddToDB = False')
     // Ends that are one point, merged: a profile closes on its ends.
-    for (const [a, b] of endMerges(pieces).filter(([a, b]) => !joined.has(`${a.id}:${b.id}`) && !joined.has(`${b.id}:${a.id}`))) lines.push(`junk = RelOn("sgMERGEPOINTS", EndOf(${e(a.id)}, ${d.xf}, ${this.at(frame, a.p)}), EndOf(${e(b.id)}, ${d.xf}, ${this.at(frame, b.p)}), Nothing)`)
+    for (const [a, b] of endMerges(pieces).filter(([a, b]) => !isJoined(joined, a, b))) lines.push(`junk = RelOn("sgMERGEPOINTS", EndOf(${e(a.id)}, ${d.xf}, ${this.at(frame, a.p)}), EndOf(${e(b.id)}, ${d.xf}, ${this.at(frame, b.p)}), Nothing)`)
     lines.push(
       ...extra(d),
       'Part.ClearSelection2 True',
@@ -378,8 +387,15 @@ class Writer {
     if (pieces.length === 0) refuse('it has nothing SolidWorks draws')
     const drawn = new Map(f.sketch.entities.filter((e) => e.kind !== 'spline').map((e) => [e.id, e]))
     let total = 0
-    // The ends a coincidence joins are merged by it, not twice.
-    const joined = new Set(f.sketch.constraints.flatMap((c) => (c.kind === 'coincident' ? [`${c.p.entity}:${c.q.entity}`] : [])))
+    // The ends a coincidence joins are merged by it, not twice — by the
+    // corner it holds, not by the pair of pieces: a line and an arc that
+    // meet at both ends with a coincidence on one corner still have the
+    // other corner merged, or the profile stays open in SolidWorks.
+    const joined: Join[] = f.sketch.constraints.flatMap((c) => {
+      if (c.kind !== 'coincident') return []
+      const ep = drawn.get(c.p.entity)
+      return ep ? [{ ids: [c.p.entity, c.q.entity] as [number, number], p: anchorPoint(ep, c.p.at) }] : []
+    })
     const d = this.sketch(f.name, f.frame, pieces, (d) => {
       const out = relationLines(this, f.sketch, drawn, d)
       total = out.total
@@ -696,11 +712,13 @@ class Writer {
   private hideLoose(): void {
     const loose = [...this.sketches.values()].filter((d) => !d.used)
     if (loose.length === 0) return
-    this.step('Hide the sketches no feature took', ['EndSketch', ...loose.map((d) => `If Not ${d.feature} Is Nothing Then HideFeature ${d.feature}`)])
+    this.step('Hide the sketches no feature took', ['EndSketch', ...loose.map((d) => `If Not ${d.feature} Is Nothing Then HideFeature ${d.feature}`)], true)
   }
 
   private check(fallbackAt: string | null): void {
-    const want = this.input.volume
+    // The part rebuilt is every body; the file opened on a fallback holds
+    // only the bodies exported, so each is held against its own figure.
+    const want = fallbackAt === null ? this.input.volume : (this.input.stepVolume ?? this.input.volume)
     // units-ok: the macro's report, read in SolidWorks, gives the volume in the file's own unit
     const unit = 'cubic mm'
     const lines = ['EndSketch', 'swApp.SetUserPreferenceToggle 10, dimPref \' 10 = swInputDimValOnCreate, as it was']
@@ -715,7 +733,7 @@ class Writer {
       )
     }
     lines.push('If notes <> "" Then MsgBox "ScanRuler:" & notes')
-    this.step('Finish and check the volume', lines)
+    this.step('Finish and check the volume', lines, true)
   }
 }
 
@@ -780,6 +798,21 @@ function pieceOfProfile(g: ProfilePiece2, id: number): Piece {
     case 'spline':
       return refuse('its profile has a spline, which is not written yet')
   }
+}
+
+/** Two pieces held together by a coincidence, at the point it holds. */
+interface Join {
+  ids: [number, number]
+  p: Vec2
+}
+
+/** Whether a coincidence already joins these two ends, there. */
+function isJoined(joined: readonly Join[], a: { id: number; p: Vec2 }, b: { id: number; p: Vec2 }): boolean {
+  return joined.some(
+    (j) =>
+      ((j.ids[0] === a.id && j.ids[1] === b.id) || (j.ids[0] === b.id && j.ids[1] === a.id)) &&
+      Math.hypot(j.p[0] - a.p[0], j.p[1] - a.p[1]) <= SNAP_MM,
+  )
 }
 
 /** The pairs of ends, of two different pieces, that are one point: each
@@ -1042,7 +1075,13 @@ End Sub`,
     `
 Sub EndSketch()
     Part.SketchManager.AddToDB = False
-    If Not Part.SketchManager.ActiveSketch Is Nothing Then Part.SketchManager.InsertSketch True
+    If Part.SketchManager.ActiveSketch Is Nothing Then Exit Sub
+    ' A plane's points are a 3D sketch, closed by its own toggle.
+    If Part.SketchManager.ActiveSketch.Is3D Then
+        Part.SketchManager.Insert3DSketch True
+    Else
+        Part.SketchManager.InsertSketch True
+    End If
 End Sub`,
   ],
   [

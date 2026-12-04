@@ -24,7 +24,9 @@ const PLAYBACK_STEP_KEY = 'scanruler.playbackstep'
 const PLAYBACK_CAPTION_KEY = 'scanruler.playbackcaption'
 const PLAYBACK_SKIP_SKETCHES_KEY = 'scanruler.playbackskipsketches'
 const MESH_RESOLUTION_KEY = 'scanruler.meshresolution'
-const SOLIDWORKS_UP_Y_KEY = 'scanruler.solidworksupy'
+// Its own key: 3D Measure keeps its Y up under scanruler.solidworksupy, in
+// another encoding, and the two exports are set apart.
+const SOLIDWORKS_UP_Y_KEY = 'scanruler.reverse.solidworksupy'
 
 /** How long the playback holds each step, in milliseconds, once its build
  *  has landed — the choices the panel offers. */

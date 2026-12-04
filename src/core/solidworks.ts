@@ -92,6 +92,10 @@ const CP1252_HIGH = '€\0‚ƒ„…†‡ˆ‰Š‹Œ\0Ž\0\0‘’“”•�
 export interface MacroStep {
   label: string
   lines: string[]
+  /** Setting up or tidying rather than making something: a failure is
+   *  still reported, but the closing count is of the steps that make
+   *  something, which is what the report beside the macro lists. */
+  housekeeping?: boolean
 }
 
 /**
@@ -121,8 +125,8 @@ export class SolidWorksMacro {
   }
 
   /** Adds a step. */
-  step(label: string, lines: string[]): this {
-    this.steps.push({ label, lines })
+  step(label: string, lines: string[], housekeeping = false): this {
+    this.steps.push(housekeeping ? { label, lines, housekeeping } : { label, lines })
     return this
   }
 
@@ -148,8 +152,9 @@ export class SolidWorksMacro {
     return this
   }
 
+  /** The steps that make something, housekeeping left out. */
   get stepCount(): number {
-    return this.steps.length
+    return this.steps.filter((s) => !s.housekeeping).length
   }
 
   /** The macro text, CRLF-terminated as SolidWorks' editor writes it. */
@@ -188,7 +193,9 @@ export class SolidWorksMacro {
       for (const l of s.lines) out.push(`    ${l}`)
       out.push(
         `    On Error GoTo 0`,
-        `    If ok Then built = built + 1 Else failed = failed & Chr(10) & "- " & ${str(s.label)}`,
+        s.housekeeping
+          ? `    If Not ok Then failed = failed & Chr(10) & "- " & ${str(s.label)}`
+          : `    If ok Then built = built + 1 Else failed = failed & Chr(10) & "- " & ${str(s.label)}`,
         `    GoTo Done${i}`,
         `Fail${i}:`,
         `    failed = failed & Chr(10) & "- " & ${str(s.label)} & " (" & Err.Description & ")"`,
@@ -205,7 +212,7 @@ export class SolidWorksMacro {
       `    If failed = "" Then`,
       `        MsgBox "ScanRuler: all " & built & " steps built."`,
       '    Else',
-      `        MsgBox "ScanRuler: " & built & " of ${this.steps.length} steps built. Not built:" & failed`,
+      `        MsgBox "ScanRuler: " & built & " of ${this.stepCount} steps built. Not built:" & failed`,
       '    End If',
       'End Sub',
     )

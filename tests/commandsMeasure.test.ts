@@ -663,11 +663,11 @@ describe('session, report, files and history', () => {
     expect(step).toContain('Turned Y up for SolidWorks')
     expect(macro).toMatch(/ok = RefPlane3\("Plane 1", [-\d.]+, 0\.02, [-\d.]+, [-\d.]+, 0\.02, /)
     expect(out.status).toContain('Y up')
-    // Asked for Z up, the files keep the frame, and the panel remembers.
+    // Asked for Z up, the files keep the frame; the panel's box is left alone.
     const flat = unzipSync((await run<Out>('export.solidworks', { upY: false })).file.bytes)
     expect(new TextDecoder().decode(flat['box-elements.step'])).not.toContain('Turned Y up')
     expect(new TextDecoder().decode(flat['box-datums.swb'])).toMatch(/ok = RefPlane3\("Plane 1", [-\d.]+, [-\d.]+, 0\.02, /)
-    expect(useStore.getState().solidWorksUpY).toBe(false)
+    expect(useStore.getState().solidWorksUpY).toBe(true)
     expect((await refused('export.solidworks', { upY: 'sideways' })).code).toBe('invalid_input')
     expect(undoLabels()).toEqual(['Agent: fit plane'])
   })

@@ -219,6 +219,79 @@ describe('the macro file', () => {
     const helper = t.macro.slice(t.macro.indexOf('Function SkLine('), t.macro.indexOf('End Function', t.macro.indexOf('Function SkLine(')))
     for (const part of [main, helper]) expect(part.replace(/\r\n/g, '')).not.toMatch(/\n/)
     expect(stepOf(t.macro, 'Extrude 2')).toContain('FeatureExtrusion3(True, False, False, 6, 0, 0.004, 0,')
-    expect(t.macroSteps).toBe(t.macro.split('On Error GoTo Fail').length - 1)
+    // The steps that make something: Prepare and Finish are housekeeping,
+    // run and reported on failure but not in the closing count.
+    expect(t.macroSteps).toBe(t.macro.split('On Error GoTo Fail').length - 1 - 2)
+    expect(t.macroSteps).toBe(2)
+    expect(t.macro).toContain('" of 2 steps built. Not built:"')
+  })
+})
+
+/** Regions as the build finds them while the features are resolved, and a
+ *  TypeError once the translation asks again. */
+function throwsWhileWriting(): SolidWorksInput['regionsOf'] {
+  let calls = 0
+  return (s) => {
+    if (++calls > RESOLVE_CALLS) throw new TypeError('boom')
+    return regionsOf(s)
+  }
+}
+const RESOLVE_CALLS = 1
+
+describe('what the review found', () => {
+  it('merges the corner a coincidence does not hold, where two pieces meet at both ends', () => {
+    // A D: a line and a half circle meeting at both ends, a coincidence on
+    // one corner only. The other corner must still be merged, or the
+    // profile is open in SolidWorks.
+    const entities: SketchEntity[] = [
+      { id: 1, kind: 'line', a: [5, 0], b: [-5, 0] },
+      { id: 2, kind: 'arc', c: [0, 0], r: 5, start: 0, sweep: Math.PI },
+    ]
+    const constraints: Constraint[] = [{ id: 10, kind: 'coincident', p: { entity: 2, at: 'b' }, q: { entity: 1, at: 'b' } }]
+    const s = sketch(1, 'D', 'z', 0, entities, constraints)
+    const sk = stepOf(translate([s]).macro, 'Sketch D')
+    // The held corner (−5, 0) is merged by the coincidence, the other
+    // (5, 0) by the merge of ends: one each, not the held one alone.
+    expect(sk.split('junk = RelOn("sgMERGEPOINTS"').length - 1).toBe(1)
+    expect(sk).toMatch(/junk = RelOn\("sgMERGEPOINTS", EndOf\(e1\(1\), xf1, 0\.005, 0, 0\)/)
+    expect(sk).toMatch(/miss = miss \+ RelOn\("sgMERGEPOINTS", EndOf\(e1\(2\), xf1, -0\.005, 0, 0\)/)
+  })
+
+  it('falls back rather than failing the export when a feature throws', () => {
+    const rect = rectangle(1, [0, 0], [10, 10])
+    const s = sketch(1, 'Base', 'z', 0, rect.entities, rect.constraints)
+    // The regions are asked for again while the extrude is written; a
+    // TypeError there stands for any slip the translation did not foresee.
+    const t = translate([s, extrude(2, s, { kind: 'distance', from: 0, to: 5 }, 'new')], true, { regionsOf: throwsWhileWriting() })
+    expect(t.fallbackAt).toBe('Extrude 2')
+    expect(t.untranslated).toEqual([{ feature: 'Extrude 2', kind: 'extrude', why: 'it could not be written (boom)' }])
+    expect(t.macro).toContain('LoadFile4')
+  })
+
+  it('holds the bodies opened on a fallback against the bodies in the file', () => {
+    const rect = rectangle(1, [0, 0], [10, 10])
+    const s = sketch(1, 'Base', 'z', 0, rect.entities, rect.constraints)
+    const bad = { regionsOf: throwsWhileWriting() }
+    const finish = stepOf(translate([s, extrude(2, s, { kind: 'distance', from: 0, to: 5 }, 'new')], true, { volume: 1000, stepVolume: 400, ...bad }).macro, 'Finish and check the volume')
+    expect(finish).toContain('VolumeOf(fb)')
+    expect(finish).toContain('in ScanRuler 400:')
+    // Rebuilt whole, the part is held against every body.
+    const whole = stepOf(translate([s, extrude(2, s, { kind: 'distance', from: 0, to: 5 }, 'new')], true, { volume: 1000, stepVolume: 400 }).macro, 'Finish and check the volume')
+    expect(whole).toContain('in ScanRuler 1000:')
+  })
+
+  it('hides the loose sketches before the STEP file takes the focus', () => {
+    const rect = rectangle(1, [0, 0], [10, 10])
+    const s = sketch(1, 'Base', 'z', 0, rect.entities, rect.constraints)
+    const m = translate([s, extrude(2, s, { kind: 'distance', from: 0, to: 5 }, 'new')], true, { regionsOf: throwsWhileWriting() }).macro
+    expect(m.indexOf("' Hide the sketches no feature took")).toBeGreaterThan(0)
+    expect(m.indexOf("' Hide the sketches no feature took")).toBeLessThan(m.indexOf('LoadFile4'))
+  })
+
+  it('closes a 3D sketch with its own toggle', () => {
+    const m = translate([sketch(1, 'High', 'z', 20, [{ id: 1, kind: 'circle', c: [3, 4], r: 5 }])]).macro
+    const end = m.slice(m.indexOf('Sub EndSketch()'), m.indexOf('End Sub', m.indexOf('Sub EndSketch()')))
+    expect(end).toContain('ActiveSketch.Is3D')
+    expect(end).toContain('Insert3DSketch True')
   })
 })

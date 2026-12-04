@@ -188,11 +188,13 @@ export async function buildElementsStep(): Promise<BuiltFile | null> {
  *  from one click is one a browser may hold back. The macro is left out when
  *  it would make nothing — sections and shadows alone. Null with nothing to
  *  export. */
-export async function buildElementsSolidWorks(): Promise<BuiltFile | null> {
+export async function buildElementsSolidWorks(upYAsked?: boolean): Promise<BuiltFile | null> {
   const x = elementsToExport()
   const { store } = x
   if (x.drawn.length === 0 && x.onSections === 0 && x.blocks === 0) return null
-  const upY = store.solidWorksUpY
+  // An agent's choice holds for its export alone; the panel's box is the
+  // user's.
+  const upY = upYAsked ?? store.solidWorksUpY
   const stem = exportStem()
   const name = `${stem}-solidworks.zip`
   const [{ buildStepFile }, { buildDatumsMacro }] = await Promise.all([

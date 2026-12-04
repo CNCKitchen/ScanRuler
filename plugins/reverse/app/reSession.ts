@@ -803,6 +803,10 @@ export function createReverseSession({
       upY,
       stepName: names.step,
       volume: solids.length > 0 ? solids.reduce((sum, b) => sum + b.volume, 0) : null,
+      stepVolume: (() => {
+        const inFile = solids.filter((b) => bodyIds.includes(b.id))
+        return inFile.length > 0 ? inFile.reduce((sum, b) => sum + b.volume, 0) : null
+      })(),
       bodies: solids.length,
       title: `ScanRuler - ${stem}, the Reverse engineer feature tree`,
     })
