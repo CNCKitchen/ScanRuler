@@ -5,6 +5,20 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## Unreleased
+
+- **Paraboloid** (2026-12-05). A new element for a dish or a reflector: click
+  in the middle of it and the 3D Measure workspace fits a paraboloid of
+  revolution to the true (orthogonal) distance, and reads its focal length,
+  vertex and opening axis, and the diameter and depth of the region it was
+  fitted on. Its vertex is a point and its axis an axis wherever one is asked
+  for, a new construction, **Focus of a paraboloid**, makes the focus a point
+  of its own, and the deviation map can be measured against it. It can be
+  painted by hand like the others, and agents fit it with `element.fit` and
+  `element.fit_marked` as kind `paraboloid`. It is not written to the STEP
+  export, which has no paraboloid surface. Projects without paraboloids open
+  as before.
+
 ## 0.12.3 — 2026-12-03
 
 - **Known Ø on a cylinder, plain scan under the elements, grips that stand
