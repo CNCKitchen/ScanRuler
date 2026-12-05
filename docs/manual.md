@@ -512,6 +512,7 @@ choice of creation methods:
 | **Plane** | fit to the scan · through three points · offset from a plane · midplane of two planes · typed-in normal + point · **symmetry plane of the scan** |
 | **Sphere, Cylinder, Cone** | fit to the scan |
 | **Torus** | fit to the scan — one click on a round: a fillet, a bend, an O-ring seat. Reads the tube radius (the fillet's R) and the ring's; its axis is an axis wherever one is asked for |
+| **Paraboloid** | fit to the scan — one click on the surface of a paraboloid of revolution, for example an antenna reflector or a mirror. Reads the focal length (vertex → focus), the vertex radius of curvature R = 2f, the vertex and the opening axis, and the diameter and depth over the fitted region; its vertex is a point and its axis an axis wherever one is asked for, and **Focus of a paraboloid** makes the focus a point of its own |
 | **Circle** | through **3 or more picked points** (three give the exact circle, more refine a best fit — a hole rim, a boss edge) · intersection of a plane with a cylinder or a sphere · typed-in diameter + normal + center |
 
 A construction made of points alone — through three points, through two,
@@ -869,8 +870,8 @@ the two differ.
 
 A bore drilled square to the base fits at 89.7°, the top face at 0.2° to the
 bottom. That is the measurement and it stays reported, but CAD usually wants
-the relation that was designed. While a **plane, line, cylinder, cone, circle
-or torus** is being created or edited, the **Align** block turns it onto one:
+the relation that was designed. While a **plane, line, cylinder, cone, circle,
+torus or paraboloid** is being created or edited, the **Align** block turns it onto one:
 choose a **Reference** — the **XY, YZ or ZX plane**, or a measured plane — and
 whether the element is *parallel* or *perpendicular* to it. The element keeps
 its measured position and size and pivots about its own centre by the
@@ -1179,6 +1180,7 @@ AP214) as **analytic geometry, not tessellation**, in either of two forms —
 | **Cylinder** | a **closed solid body**: the fitted wall, capped at both ends by flat lids |
 | **Sphere** | a **closed solid ball**, two hemispheres meeting at an equator |
 | **Line, Point** | a trimmed line and a point, as they always were |
+| **Paraboloid** | not written: STEP has no paraboloid surface, and a swept parabola is trimmed by a parameter that CAD kernels scale differently, so the paraboloid would arrive at different sizes in different programs. Its vertex, focus and axis can be made into a point and a line, which are written |
 | **Section** | what was measured on its sheet — points, lines, circles, arcs and splines — as curves lying in the cutting plane, in a wireframe group named after the section; a spline goes out as a cubic `B_SPLINE_CURVE_WITH_KNOTS` in Bézier form, exactly the curve on the sheet |
 | **Extruded shadow** | a **closed solid block** named after the section, one per outer loop: a planar face at each end bounded by the outline and its holes, and one side face per piece of it — a plane per line, a cylinder per arc or round hole — so a rounded rectangle is eight side faces, not a facet per point |
 
@@ -1657,7 +1659,7 @@ longest edges, which the count then says.
 ## Deviation from a fitted element
 
 Choose **Fitted element** under *Measure against* and every plane, cylinder and
-sphere you measured in the 3D Measure workspace appears on the part, each in its own
+sphere, torus and paraboloid you measured in the 3D Measure workspace appears on the part, each in its own
 colour. **Click one on the model** — or pick it from the dropdown — and that is
 the whole setup: **no reference file and no alignment**, because the element was
 fitted on this scan and is already in its frame. There is no *Measure* button
@@ -1678,7 +1680,7 @@ and a body lying on it is the one thing that would still be covering it.
 them the clicking; an element hidden by its own eye in the 3D Measure workspace
 stays hidden here too.
 
-A point and a line are not offered. The distance to them is unsigned, so there is
+A paraboloid is measured out from its surface, away from its focus, over the region it was fitted on: out to the fitted radius about its axis, with no inner bound. A point and a line are not offered. The distance to them is unsigned, so there is
 no zero for a scale that runs warm one way and cool the other.
 
 Three things turn a raw closest distance into a measurement here.

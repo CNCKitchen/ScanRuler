@@ -5,6 +5,7 @@
 import type { RefObject } from 'react'
 import { drawnFit } from '../core/elements/assumed'
 import type { StepSection } from '../core/exportStep'
+import { hasStepForm } from '../core/elements/kinds'
 import { buildMeshFile, type MeshFormat } from '../core/exportMesh'
 import type { CloudFormat } from '../core/exportPointCloud'
 import { computeVertexNormals } from '../core/geometry/normals'
@@ -119,7 +120,8 @@ export const saveBuilt = (file: BuiltFile | null) => {
  *  to export. */
 export async function buildElementsStep(): Promise<BuiltFile | null> {
   const store = useStore.getState()
-  const els = store.elements.filter((e) => e.fit)
+  const els = store.elements.filter((e) => e.fit && hasStepForm(e.fit.kind))
+  const left = stepLeftOut()
   const groups = sectionStepGroups()
   const onSections = groups.reduce((n, g) => n + g.elements.length, 0)
   const blocks = groups.reduce((n, g) => n + (g.prisms?.length ?? 0), 0)
@@ -153,12 +155,24 @@ export async function buildElementsStep(): Promise<BuiltFile | null> {
     bytes: textBytes(text),
     status: `${what.join(' and ')} exported to ${name} as ${
       store.stepStyle === 'solids' ? 'solids and faces' : 'construction surfaces'
-    }${assumed ? ` — ${assumed} at ${assumed === 1 ? 'its' : 'their'} assumed Ø` : ''}.`,
+    }${assumed ? ` — ${assumed} at ${assumed === 1 ? 'its' : 'their'} assumed Ø` : ''}${left ? ` — ${leftOutText(left)}` : ''}.`,
   }
 }
 
-/** Hand the created elements over as analytic STEP geometry. */
-export const exportElementsStep = () => runExport(async () => saveBuilt(await buildElementsStep()))
+/** How many elements the STEP file leaves out: the paraboloids, which STEP
+ *  has no surface for. */
+export const stepLeftOut = (): number => useStore.getState().elements.filter((e) => e.fit && !hasStepForm(e.fit.kind)).length
+
+export const leftOutText = (n: number): string => `${n} paraboloid${n === 1 ? '' : 's'} not written (STEP has no paraboloid surface)`
+
+/** Hand the created elements over as analytic STEP geometry. With nothing
+ *  but paraboloids to write, say what was left out rather than nothing. */
+export const exportElementsStep = () =>
+  runExport(async () => {
+    const built = await buildElementsStep()
+    if (built) saveBuilt(built)
+    else if (stepLeftOut()) useStore.getState().setStatus(`Nothing to export — ${leftOutText(stepLeftOut())}.`)
+  })
 
 /** The scan as a mesh file — an STL or a 3MF — in the pose it is being
  *  shown in. Null with no scan on the viewport.

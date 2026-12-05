@@ -21,15 +21,15 @@ import { fresh, sources } from './projectKit'
  *  out strands every project that uses it — map such a name to its new one
  *  on load instead. */
 const SCHEMA_2_NAMES: Record<keyof typeof PROJECT_NAMES, string[]> = {
-  elementKinds: ['circle', 'cone', 'cylinder', 'line', 'plane', 'point', 'sphere', 'torus'],
+  elementKinds: ['circle', 'cone', 'cylinder', 'line', 'plane', 'point', 'sphere', 'torus', 'paraboloid'],
   creationMethods: [
     'circle:circle-coords', 'circle:circle-plane-cylinder', 'circle:circle-plane-sphere', 'circle:circle-points',
-    'cone:fit', 'cylinder:fit', 'plane:fit', 'sphere:fit', 'torus:fit',
+    'cone:fit', 'cylinder:fit', 'plane:fit', 'sphere:fit', 'torus:fit', 'paraboloid:fit',
     'line:line-axis', 'line:line-coords', 'line:line-plane-plane', 'line:line-plane-point', 'line:line-project', 'line:line-two-points',
     'plane:plane-angle', 'plane:plane-coords', 'plane:plane-line-plane', 'plane:plane-line-point', 'plane:plane-midplane',
     'plane:plane-offset', 'plane:plane-offset-point', 'plane:plane-symmetry', 'plane:plane-tangent-cylinder',
     'plane:plane-tangent-sphere', 'plane:plane-three-points', 'plane:plane-two-lines',
-    'point:pick', 'point:point-center', 'point:point-centroid', 'point:point-coords', 'point:point-line-line',
+    'point:pick', 'point:point-center', 'point:point-centroid', 'point:point-coords', 'point:point-focus', 'point:point-line-line',
     'point:point-line-plane', 'point:point-midpoint', 'point:point-project', 'point:point-three-planes',
   ],
   fitMethods: ['gaussian'],

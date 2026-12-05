@@ -44,7 +44,7 @@ All workspaces work on the same loaded scan.
 ### 3D Measure
 
 Click a feature on the scan and get a fitted **sphere, cylinder, cone,
-torus, plane or circle**: a Gaussian best fit with its σ and form error,
+torus, paraboloid, plane or circle**: a Gaussian best fit with its σ and form error,
 with the surface around your click picked automatically. You can also mark
 the surface by hand with a brush, a window or a lasso. Build **points, lines
 and planes** from the fits, then add the **distance and angle dimensions** you

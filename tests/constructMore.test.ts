@@ -5,7 +5,7 @@
 // a construction unlinked from its sources.
 import { describe, expect, it } from 'vitest'
 import { creationMethod, evaluateConstruction } from '../src/core/elements/construct'
-import type { CylinderFit, FitData, FitSettings, LineFit, PlaneFit, PointFit, SphereFit, TorusFit, Vec3 } from '../src/core/types'
+import type { CylinderFit, FitData, FitSettings, LineFit, ParaboloidFit, PlaneFit, PointFit, SphereFit, TorusFit, Vec3 } from '../src/core/types'
 import { freshDraft, unlinkedSource, type Element } from '../src/state/elementModel'
 
 const stats = { sigma: 0, usedPoints: 0, regionSize: 0 }
@@ -31,6 +31,17 @@ describe('points', () => {
     expect((build('point-center', [torus]) as PointFit).center).toEqual([1, 2, 3])
     expect((build('point-center', [sphere([4, 5, 6], 3)]) as PointFit).center).toEqual([4, 5, 6])
     expect(creationMethod('point', 'point-center').slots[0].kinds).toContain('torus')
+  })
+
+  it('takes the focus of a paraboloid, a focal length along its axis, and its vertex as a point', () => {
+    const para: ParaboloidFit = { kind: 'paraboloid', center: [1, 2, 3], axis: [0, 0.6, 0.8], focalLength: 10, diameter: 40, depth: 10, ...stats }
+    close((build('point-focus', [para]) as PointFit).center, [1, 8, 11])
+    // Only a paraboloid has one.
+    expect(() => build('point-focus', [sphere([0, 0, 0], 3)])).toThrow(/paraboloid/)
+    expect(creationMethod('point', 'point-focus').slots[0].kinds).toEqual(['paraboloid'])
+    // The vertex is the point it stands for anywhere a point is asked for, and its axis an axis.
+    close((build('point-project', [para, plane([0, 0, 0], [0, 0, 1])]) as PointFit).center, [1, 2, 0])
+    close((build('line-axis', [para]) as LineFit).dir, [0, 0.6, 0.8])
   })
 
   it('finds the corner of three planes, and says why there is none', () => {

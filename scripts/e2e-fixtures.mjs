@@ -89,6 +89,61 @@ export async function fitFilletTorus(page, { R = 25, r = 3 } = {}, { click, prev
   return ready
 }
 
+/** A paraboloid: z = ρ²/4f out to `radius` about Z, opening along +Z, as a
+ *  polar grid of triangles with a flat skirt round its rim, which the fit
+ *  has to stop at. Returns the STL's
+ *  path. */
+export function paraboloidScan({ f = 30, radius = 40, skirt = 15, rings = 48, segments = 120 } = {}) {
+  const rimZ = (radius * radius) / (4 * f)
+  const at = (rho, th) => [rho * Math.cos(th), rho * Math.sin(th), rho <= radius ? (rho * rho) / (4 * f) : rimZ]
+  const rhos = []
+  for (let i = 0; i <= rings; i++) rhos.push((radius * i) / rings)
+  for (let i = 1; i <= 6; i++) rhos.push(radius + (skirt * i) / 6)
+  const tris = []
+  for (let i = 0; i + 1 < rhos.length; i++) {
+    for (let k = 0; k < segments; k++) {
+      const t0 = (2 * Math.PI * k) / segments, t1 = (2 * Math.PI * (k + 1)) / segments
+      const a = at(rhos[i], t0), b = at(rhos[i], t1), c = at(rhos[i + 1], t1), d = at(rhos[i + 1], t0)
+      tris.push(a, b, c, a, c, d)
+    }
+  }
+  const path = join(mkdtempSync(join(tmpdir(), 'scanruler-paraboloid-')), 'paraboloid.stl')
+  writeFileSync(path, stl('ScanRuler e2e paraboloid', tris))
+  return path
+}
+
+/** Fit a paraboloid in Measure from one click on the surface of the paraboloid scan,
+ *  seen from the top, and create it. Returns whether the click gave a
+ *  preview. Needs the app's development hook, window.__scanruler. */
+export async function fitParaboloid(page, { f = 30 } = {}, { click, previewReady, sleep }) {
+  await click(page, '[data-test=fit-paraboloid]')
+  const rect = await page.$eval('.viewslot canvas', (el) => {
+    const b = el.getBoundingClientRect()
+    return { left: b.x, top: b.y, w: b.width, h: b.height }
+  })
+  await page.evaluate(() => window.__scanruler.scene().viewFrom?.('top'))
+  await sleep(800)
+  const rho = 15
+  const p = [rho * Math.cos(0.4), rho * Math.sin(0.4), (rho * rho) / (4 * f)]
+  const [x, y] = await page.evaluate(
+    (p, rect) => {
+      const cam = window.__scanruler.scene().viewport.camera
+      cam.updateMatrixWorld()
+      const v = cam.position.clone().set(p[0], p[1], p[2]).project(cam)
+      return [rect.left + ((v.x + 1) / 2) * rect.w, rect.top + ((1 - v.y) / 2) * rect.h]
+    },
+    p,
+    rect,
+  )
+  await page.mouse.click(x, y)
+  const ready = await previewReady(page)
+  if (ready) {
+    await click(page, '[data-test=create-element]')
+    await sleep(500)
+  }
+  return ready
+}
+
 /** A ball bar without its bar: two balls of radius `r`, their centres
  *  `distance` apart along Y — what the agent check measures where the real
  *  scan (ballbar.stl) is not at hand. Returns the STL's path. */

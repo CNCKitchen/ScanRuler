@@ -21,6 +21,7 @@ import {
   scale,
   sub,
 } from '../vec'
+import { focusOf, paraboloidOfFit } from '../fit/paraboloid'
 import { orthoBasis } from '../fit/linalg'
 import { fmtLen, type DisplayUnits } from '../units'
 import type { RefRole } from './refs'
@@ -147,6 +148,15 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     params: [],
   },
   {
+    id: 'point-focus',
+    kind: 'point',
+    mode: 'construct',
+    label: 'Focus of a paraboloid',
+    hint: 'The focus of a paraboloid, a focal length along its axis from the vertex, as a point of its own.',
+    slots: [{ role: 'point', label: 'Paraboloid', kinds: ['paraboloid'] }],
+    params: [],
+  },
+  {
     id: 'point-three-planes',
     kind: 'point',
     mode: 'construct',
@@ -176,7 +186,7 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     kind: 'point',
     mode: 'construct',
     label: 'Projected onto a plane',
-    hint: 'A point, or the centre of a sphere, circle or torus, dropped square onto a plane.',
+    hint: 'A point, or the centre of a sphere, circle or torus, or a paraboloid’s vertex, dropped square onto a plane.',
     slots: [
       { role: 'point', label: 'Point' },
       { role: 'plane', label: 'Onto plane' },
@@ -201,8 +211,8 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     kind: 'line',
     mode: 'construct',
     label: 'Axis of a feature',
-    hint: 'The axis of a cylinder, a cone or a torus, or a circle’s normal through its centre, as a line of its own.',
-    slots: [{ role: 'axis', label: 'Cylinder, cone, torus or circle' }],
+    hint: 'The axis of a cylinder, a cone, a torus or a paraboloid, or a circle’s normal through its centre, as a line of its own.',
+    slots: [{ role: 'axis', label: 'Cylinder, cone, torus, paraboloid or circle' }],
     params: [],
   },
   {
@@ -450,6 +460,15 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     mode: 'fit',
     label: 'Fit to scan',
     hint: 'Click a point on the middle of a round — a fillet, a bend, an O-ring seat — in the 3D view.',
+    slots: [],
+    params: [],
+  },
+  {
+    id: 'fit',
+    kind: 'paraboloid',
+    mode: 'fit',
+    label: 'Fit to scan',
+    hint: 'Click a point on the middle of the paraboloid in the 3D view.',
     slots: [],
     params: [],
   },
@@ -803,6 +822,12 @@ export function evaluateConstruction(
       return { kind: 'point', center: pointOf(refs[0], 'the feature'), ...NO_FIT_STATS } satisfies PointFit
     }
 
+    case 'point-focus': {
+      const p = refs[0]
+      if (p.kind !== 'paraboloid') throw new ConstructionError('The focus is a paraboloid’s: pick one.')
+      return { kind: 'point', center: focusOf(paraboloidOfFit(p)), ...NO_FIT_STATS } satisfies PointFit
+    }
+
     case 'point-three-planes': {
       const [a, b, c] = [0, 1, 2].map((i) => need(refPlane(refs[i]), `plane ${'ABC'[i]}`))
       for (const [x, y, nx, ny] of [[a, b, 'A', 'B'], [a, c, 'A', 'C'], [b, c, 'B', 'C']] as const) {
@@ -1082,6 +1107,8 @@ export function describeConstruction(
       return `midplane of ${a} and ${b}`
     case 'point-center':
       return `centre of ${a}`
+    case 'point-focus':
+      return `focus of ${a}`
     case 'point-three-planes':
       return `where ${a}, ${b} and ${c} meet`
     case 'point-line-line':

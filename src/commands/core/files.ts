@@ -2,7 +2,7 @@
 // Files out and in: the exports, each the bytes its button would download
 // under the name it would give them, and the project file.
 
-import { buildElementsStep, buildScanMesh, buildScanPointCloud, type BuiltFile } from '../../app/exports'
+import { buildElementsStep, buildScanMesh, buildScanPointCloud, leftOutText, stepLeftOut, type BuiltFile } from '../../app/exports'
 import { buildFlatCsvFile } from '../../app/flatReport'
 import { sessionHolds } from '../../app/project'
 import { hasSurface } from '../../app/surfaces'
@@ -44,13 +44,13 @@ const step: Command<{ style?: StepStyle }> = {
   name: 'step',
   title: 'Export the elements as STEP',
   description:
-    'The measured elements as analytic STEP geometry for CAD — as drawn, extensions and assumed diameters included — and, in a group per section, what was measured on the sections. style: solids (the default: solids and faces) or surfaces (construction surfaces), remembered as the panel’s choice. Returns the file’s bytes and the name the panel would save it under.',
+    'The measured elements as analytic STEP geometry for CAD — as drawn, extensions and assumed diameters included; a paraboloid is not written (STEP has no paraboloid surface) and the status says how many were left out — and, in a group per section, what was measured on the sections. style: solids (the default: solids and faces) or surfaces (construction surfaces), remembered as the panel’s choice. Returns the file’s bytes and the name the panel would save it under.',
   input: obj({ style: enumOf(['solids', 'surfaces'] as StepStyle[], 'solids or surfaces.') }),
   readOnly: true,
   returnsFile: true,
   run: async ({ style }) => {
     if (style && style !== useStore.getState().stepStyle) useStore.getState().setStepStyle(style)
-    return fileResult((await buildElementsStep()) ?? nothing('no element has geometry'))
+    return fileResult((await buildElementsStep()) ?? nothing(stepLeftOut() ? `${leftOutText(stepLeftOut())} and no other element has geometry` : 'no element has geometry'))
   },
 }
 
