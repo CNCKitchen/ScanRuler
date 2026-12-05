@@ -1659,7 +1659,7 @@ longest edges, which the count then says.
 ## Deviation from a fitted element
 
 Choose **Fitted element** under *Measure against* and every plane, cylinder and
-sphere (and torus and paraboloid) you measured in the 3D Measure workspace appears on the part, each in its own
+sphere, torus and paraboloid you measured in the 3D Measure workspace appears on the part, each in its own
 colour. **Click one on the model** — or pick it from the dropdown — and that is
 the whole setup: **no reference file and no alignment**, because the element was
 fitted on this scan and is already in its frame. There is no *Measure* button
@@ -1680,7 +1680,7 @@ and a body lying on it is the one thing that would still be covering it.
 them the clicking; an element hidden by its own eye in the 3D Measure workspace
 stays hidden here too.
 
-A paraboloid is measured out from its surface, away from its focus, over the region it was fitted on (its diameter as drawn). A point and a line are not offered. The distance to them is unsigned, so there is
+A paraboloid is measured out from its surface, away from its focus, over the region it was fitted on: out to the fitted radius about its axis, with no inner bound. A point and a line are not offered. The distance to them is unsigned, so there is
 no zero for a scale that runs warm one way and cool the other.
 
 Three things turn a raw closest distance into a measurement here.

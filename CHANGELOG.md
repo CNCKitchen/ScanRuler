@@ -13,8 +13,8 @@ saves carry the same number as `appVersion`. How a release is cut is in
   reads its focal length (vertex → focus), the radius of curvature at the
   vertex (R = 2f), its vertex and opening axis, and the diameter and depth
   over the fitted region. Its vertex is a point and its axis an axis wherever
-  one is asked for, a new construction, **Focus of a paraboloid**, makes the focus a point
-  of its own, and the deviation map can be measured against it. It can be
+  one is asked for, a new construction, **Focus of a paraboloid**, makes the
+  focus a point of its own, and the deviation map can be measured against it. It can be
   painted by hand like the others, and agents fit it with `element.fit` and
   `element.fit_marked` as kind `paraboloid`. It is not written to the STEP
   export, which has no paraboloid surface. Projects without paraboloids open

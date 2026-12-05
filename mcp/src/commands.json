@@ -1,6 +1,6 @@
 {
   "app": "0.12.3",
-  "saved": "2026-12-05T00:33:47.714Z",
+  "saved": "2026-12-05T02:53:43.476Z",
   "commands": [
     {
       "name": "align.auto",
@@ -1915,7 +1915,7 @@
     {
       "name": "export.step",
       "title": "Export the elements as STEP",
-      "description": "The measured elements as analytic STEP geometry for CAD — as drawn, extensions and assumed diameters included — and, in a group per section, what was measured on the sections. style: solids (the default: solids and faces) or surfaces (construction surfaces), remembered as the panel’s choice. Returns the file’s bytes and the name the panel would save it under.",
+      "description": "The measured elements as analytic STEP geometry for CAD — as drawn, extensions and assumed diameters included; a paraboloid is not written (STEP has no paraboloid surface) and the status says how many were left out — and, in a group per section, what was measured on the sections. style: solids (the default: solids and faces) or surfaces (construction surfaces), remembered as the panel’s choice. Returns the file’s bytes and the name the panel would save it under.",
       "input": {
         "type": "object",
         "properties": {

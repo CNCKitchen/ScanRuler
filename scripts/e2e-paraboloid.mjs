@@ -20,7 +20,8 @@ check((await page.$('[data-test=fit-paraboloid]')) !== null, 'Paraboloid is offe
 check(await fitParaboloid(page, { f }, { click, previewReady, sleep }), 'a click on the surface fits a paraboloid')
 const rowText = await page.$eval('[data-test=element-row]', (el) => el.textContent)
 console.log('row:', rowText)
-check(/f 30\.\d+ mm/.test(rowText), `the paraboloid row reads the focal length (${rowText})`)
+// The row's unit follows the display setting, so read the number only.
+check(Math.abs(parseFloat((/f\s+([\d.]+)/.exec(rowText) ?? [])[1]) - f) < 0.5, `the paraboloid row reads the focal length (${rowText})`)
 const fit = await page.evaluate(() => window.__scanruler.measure.getState().elements[0]?.fit ?? null)
 console.log('fit:', JSON.stringify(fit && { f: fit.focalLength, vertex: fit.center, axis: fit.axis, d: fit.diameter, depth: fit.depth, sigma: fit.sigma }))
 check(fit && Math.abs(fit.focalLength - f) < 0.1 && Math.hypot(...fit.center) < 0.1 && fit.axis[2] > 0.999, 'with the paraboloid’s focal length, vertex and axis')

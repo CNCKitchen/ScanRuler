@@ -18,6 +18,7 @@
 // All coordinates are millimetres, angles radians.
 
 import type { FitData, Vec3 } from './types'
+import { hasStepForm } from './elements/kinds'
 import { orthoBasis } from './fit/linalg'
 import { isFullTurn, type ArcGeometry, type SplineGeometry } from './section/lift'
 import { addScaled } from './vec'
@@ -123,7 +124,7 @@ function writeElement(w: StepWriter, name: string, fit: StepGeometry): number {
     // parameter, which ISO 10303-42 and Open CASCADE's reader scale
     // differently (2·f·t against ρ), so the paraboloid would arrive at one size
     // here and another there; and as a body it reads back invalid. The
-    // callers leave paraboloids out.
+    // buildStepFile leaves paraboloids out.
     case 'paraboloid':
       throw new Error('A paraboloid has no STEP form.')
 
@@ -342,6 +343,7 @@ export function buildStepFile(
   style: StepStyle = 'solids',
   sections: StepSection[] = [],
 ): string {
+  elements = elements.filter((e) => hasStepForm(e.fit.kind))
   const w = new StepWriter()
   const { shape, geomCtx } = writeContext(w, sourceName)
   const root =

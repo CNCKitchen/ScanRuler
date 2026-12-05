@@ -30,6 +30,12 @@ export const ELEMENT_KINDS: readonly ElementKindInfo[] = [
   { id: 'paraboloid', label: 'Paraboloid', noun: 'paraboloid' },
 ]
 
+/** Whether a kind can be written to a STEP file at all. STEP has no paraboloid
+ *  surface, so those are left out of every file. Here, with the other light
+ *  facts about kinds, so the export's caller can count them without loading
+ *  the writer. */
+export const hasStepForm = (kind: string): boolean => kind !== 'paraboloid'
+
 export function elementKindInfo(id: ElementKind): ElementKindInfo {
   const info = ELEMENT_KINDS.find((k) => k.id === id)
   if (!info) throw new Error(`Unknown element type "${id}".`)
