@@ -8,7 +8,7 @@ import { buildElementsStep } from '../src/app/exports'
 import { run, startHeadless, stlBytes, type Headless } from './commandKit'
 
 type Vec3 = [number, number, number]
-interface El { id: number; name: string; kind: string; fit: { center: Vec3; axis: Vec3; focalLength: number; diameter: number; depth: number; focus: Vec3; sigma: number } }
+interface El { id: number; name: string; kind: string; fit: { center: Vec3; axis: Vec3; focalLength: number; diameter: number; depth: number; focus: Vec3; vertexRadius: number; sigma: number } }
 
 let headless: Headless
 beforeAll(async () => {
@@ -42,6 +42,9 @@ describe('element.fit on a paraboloid', () => {
     expect(Math.hypot(...fit.center)).toBeLessThan(0.05)
     expect(fit.axis[2]).toBeGreaterThan(0.9999)
     expect(fit.focus[2]).toBeCloseTo(25, 1)
+    // R = 2f, at the vertex.
+    expect(fit.vertexRadius).toBeCloseTo(2 * fit.focalLength, 9)
+    expect(fit.vertexRadius).toBeCloseTo(50, 1)
     expect(fit.diameter).toBeGreaterThan(75)
     expect(fit.sigma).toBeLessThan(0.01)
 

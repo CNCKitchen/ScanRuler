@@ -29,6 +29,11 @@ import { ransacConsensus } from './ransac'
 /** The focus: the point a paraboloid concentrates what comes in along its axis. */
 export const focusOf = (p: Paraboloid): Vec3 => [p.vx + p.f * p.ax, p.vy + p.f * p.ay, p.vz + p.f * p.az]
 
+/** The radius of curvature at the vertex, R = 2f: how the surface reads
+ *  against a sphere's or a cylinder's radius, and with the conic constant −1
+ *  the optics convention for a conic. */
+export const vertexRadiusOf = (focalLength: number): number => 2 * focalLength
+
 /** The model of an element's fit — what the fit's own functions take. */
 export const paraboloidOfFit = (fit: ParaboloidFit): Paraboloid => ({
   vx: fit.center[0], vy: fit.center[1], vz: fit.center[2],

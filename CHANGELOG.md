@@ -7,12 +7,13 @@ saves carry the same number as `appVersion`. How a release is cut is in
 
 ## Unreleased
 
-- **Paraboloid** (2026-12-05). A new element, the paraboloid of revolution (for example an antenna
-  reflector or a mirror): click on its surface and the 3D Measure workspace
-  fits it to the true (orthogonal) distance, and reads its focal length,
-  vertex and opening axis, and the diameter and depth of the region it was
-  fitted on. Its vertex is a point and its axis an axis wherever one is asked
-  for, a new construction, **Focus of a paraboloid**, makes the focus a point
+- **Paraboloid** (2026-12-05). A new element, the paraboloid of revolution
+  (for example an antenna reflector or a mirror): click on its surface and
+  the 3D Measure workspace fits it to the true (orthogonal) distance, and
+  reads its focal length (vertex → focus), the radius of curvature at the
+  vertex (R = 2f), its vertex and opening axis, and the diameter and depth
+  over the fitted region. Its vertex is a point and its axis an axis wherever
+  one is asked for, a new construction, **Focus of a paraboloid**, makes the focus a point
   of its own, and the deviation map can be measured against it. It can be
   painted by hand like the others, and agents fit it with `element.fit` and
   `element.fit_marked` as kind `paraboloid`. It is not written to the STEP

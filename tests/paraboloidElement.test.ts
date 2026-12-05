@@ -9,7 +9,7 @@ import { isOrientable } from '../src/core/elements/orient'
 import { focusOf, paraboloidOfFit } from '../src/core/fit/paraboloid'
 import { seedOff } from '../src/core/fit/seedOff'
 import { scaleFit } from '../src/core/scanScale'
-import { formatDetail, formatPrimary } from '../src/core/summary'
+import { buildSummary, formatDetail, formatPrimary } from '../src/core/summary'
 import type { ParaboloidFit } from '../src/core/types'
 
 const para: ParaboloidFit = {
@@ -20,8 +20,17 @@ const para: ParaboloidFit = {
 describe('a paraboloid element', () => {
   it('reads out its focal length and the size of the region fitted, in the display units', () => {
     expect(formatPrimary(para)).toBe('f 10.000 mm')
-    expect(formatDetail(para)).toMatch(/Ø 40\.000 mm × 10\.000 mm deep · 900 of 1,000 points/)
+    expect(formatDetail(para)).toMatch(/vertex R 20\.000 mm · over the fitted region Ø 40\.000 mm × 10\.000 mm deep · 900 of 1,000 points/)
+    expect(formatDetail(para, 'in')).toMatch(/vertex R 0\.7874 in/)
     expect(formatPrimary(para, 'in')).toBe('f 0.3937 in')
+  })
+
+  it('is summarised with f, the vertex radius R = 2f and the extent over the fitted region', () => {
+    const text = buildSummary('scan.stl', [{ id: 1, name: 'Paraboloid 1', kind: 'paraboloid', source: { type: 'fitted', seeds: [], settings: { method: 'gaussian', sigma: 3 } }, fit: para }], [])
+    expect(text).toContain('focal length (vertex → focus): 10.0000 mm')
+    expect(text).toContain('vertex radius of curvature, R = 2f: 20.0000 mm')
+    expect(text).toContain('focus: (1.0000, 2.0000, 13.0000)')
+    expect(text).toContain('over the fitted region: diameter 40.0000 mm, depth 10.0000 mm')
   })
 
   it('is its vertex as a point and its axis as an axis, and can be aligned by it', () => {

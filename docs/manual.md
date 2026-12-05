@@ -512,7 +512,7 @@ choice of creation methods:
 | **Plane** | fit to the scan · through three points · offset from a plane · midplane of two planes · typed-in normal + point · **symmetry plane of the scan** |
 | **Sphere, Cylinder, Cone** | fit to the scan |
 | **Torus** | fit to the scan — one click on a round: a fillet, a bend, an O-ring seat. Reads the tube radius (the fillet's R) and the ring's; its axis is an axis wherever one is asked for |
-| **Paraboloid** | fit to the scan — one click on the surface of a paraboloid of revolution, for example an antenna reflector or a mirror. Reads the focal length, the vertex and the opening axis, and the diameter and depth of the region fitted; its vertex is a point and its axis an axis wherever one is asked for, and **Focus of a paraboloid** makes the focus a point of its own |
+| **Paraboloid** | fit to the scan — one click on the surface of a paraboloid of revolution, for example an antenna reflector or a mirror. Reads the focal length (vertex → focus), the vertex radius of curvature R = 2f, the vertex and the opening axis, and the diameter and depth over the fitted region; its vertex is a point and its axis an axis wherever one is asked for, and **Focus of a paraboloid** makes the focus a point of its own |
 | **Circle** | through **3 or more picked points** (three give the exact circle, more refine a best fit — a hole rim, a boss edge) · intersection of a plane with a cylinder or a sphere · typed-in diameter + normal + center |
 
 A construction made of points alone — through three points, through two,
