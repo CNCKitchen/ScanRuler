@@ -11,7 +11,8 @@
 // The estimate tries more than one axis, because no single guess is good
 // everywhere: the axis every normal line meets (any surface of revolution's
 // normals cross its axis — Plücker coordinates make that a linear problem),
-// the points' least-spread direction and their mean normal. On each a
+// the normal of the best plane through the points (the direction they spread
+// least in) and their mean normal. On each a
 // paraboloid is a linear fit, h = k(u² + v²) + b·u + c·v + e, which places
 // the vertex and f at once; the one leaving the smallest median miss is
 // polished. A patch well off the vertex — an offset paraboloid — is the case
@@ -77,40 +78,54 @@ function meridian(p: Paraboloid, x: number, y: number, z: number) {
   return { h, rho, rx, ry, rz, t }
 }
 
-/** Signed distance to the surface: positive on its convex side, away from
- *  the focus — behind its reflecting face. */
+type Meridian = ReturnType<typeof meridian>
+
+/** The signed distance of a point from its meridian foot: positive on the
+ *  convex side, away from the focus, which is a reflecting surface's back. */
+function signedDistance(p: Paraboloid, m: Meridian): number {
+  const d = Math.hypot(m.t - m.rho, (m.t * m.t) / (4 * p.f) - m.h)
+  return m.h < (m.rho * m.rho) / (4 * p.f) ? d : -d
+}
+
+/** The unit normal at the foot, on the residual's positive side, written
+ *  into `out`; false where it is degenerate. The gradient of ρ²/4f − h at
+ *  the foot is (t/2f)·ê − a, ê the radial direction (zero on the axis). */
+function footNormal(p: Paraboloid, m: Meridian, out: Float64Array): boolean {
+  const s = m.rho > 1e-15 ? m.t / (2 * p.f) / m.rho : 0
+  const gx = s * m.rx - p.ax, gy = s * m.ry - p.ay, gz = s * m.rz - p.az
+  const g = Math.hypot(gx, gy, gz)
+  if (g < 1e-15) return false
+  out[0] = gx / g
+  out[1] = gy / g
+  out[2] = gz / g
+  return true
+}
+
+const scratchNormal = new Float64Array(3)
+
+/** Signed distance to the surface; the hot path of every fit, so no more
+ *  than the foot and the distance. */
 export function paraboloidResidual(p: Paraboloid, x: number, y: number, z: number): number {
-  const { h, rho, t } = meridian(p, x, y, z)
-  const d = Math.hypot(t - rho, (t * t) / (4 * p.f) - h)
-  return h < (rho * rho) / (4 * p.f) ? d : -d
+  return signedDistance(p, meridian(p, x, y, z))
 }
 
 /** |cos| between a vertex normal and the surface's normal at its foot. */
 export function paraboloidNormalAlign(p: Paraboloid, x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
-  const { rho, rx, ry, rz, t } = meridian(p, x, y, z)
-  // Gradient of ρ²/4f − h at the foot: (t/2f)·ê − a.
-  const s = rho > 1e-15 ? t / (2 * p.f) / rho : 0
-  const gx = s * rx - p.ax, gy = s * ry - p.ay, gz = s * rz - p.az
-  const g = Math.hypot(gx, gy, gz)
   const n = Math.hypot(nx, ny, nz)
-  if (g < 1e-15 || n < 1e-15) return 0
-  return Math.abs((gx * nx + gy * ny + gz * nz) / (g * n))
+  if (n < 1e-15 || !footNormal(p, meridian(p, x, y, z), scratchNormal)) return 0
+  return Math.abs((scratchNormal[0] * nx + scratchNormal[1] * ny + scratchNormal[2] * nz) / n)
 }
 
 /** Where a point stands against the surface: its signed distance (as
  *  paraboloidResidual), the unit normal at the foot on the positive side —
  *  away from the focus — and how far off the axis the foot lies. `normal`
- *  is null on the axis above the focus's side, where two feet are as near
- *  and the surface has no one normal to say. */
+ *  is null on the axis beyond the focus's height of 2f, where two feet are
+ *  as near and the surface has no one normal to say. */
 export function paraboloidFoot(p: Paraboloid, x: number, y: number, z: number): { offset: number; normal: Vec3 | null; footRho: number } {
-  const { h, rho, rx, ry, rz, t } = meridian(p, x, y, z)
-  const d = Math.hypot(t - rho, (t * t) / (4 * p.f) - h)
-  const offset = h < (rho * rho) / (4 * p.f) ? d : -d
-  if (rho < 1e-12 && h > 2 * p.f) return { offset, normal: null, footRho: t }
-  const s = rho > 1e-15 ? t / (2 * p.f) / rho : 0
-  const gx = s * rx - p.ax, gy = s * ry - p.ay, gz = s * rz - p.az
-  const g = Math.hypot(gx, gy, gz)
-  return { offset, normal: g > 1e-15 ? [gx / g, gy / g, gz / g] : null, footRho: t }
+  const m = meridian(p, x, y, z)
+  const offset = signedDistance(p, m)
+  const ok = !(m.rho < 1e-12 && m.h > 2 * p.f) && footNormal(p, m, scratchNormal)
+  return { offset, normal: ok ? [scratchNormal[0], scratchNormal[1], scratchNormal[2]] : null, footRho: m.t }
 }
 
 /** Every `step`th index, for the estimates that need no more. */
@@ -299,43 +314,42 @@ export function jacobianNumeric(positions: Float32Array, idx: ArrayLike<number>,
   return J
 }
 
-/** The same Jacobian in closed form. A distance to a surface moves, to first
- *  order, by minus the foot's normal dotted with how the foot moves:
- *  ∂d/∂θ = −n̂·∂S/∂θ, n̂ the unit normal at the foot on the residual's
+/** One residual's row of the Jacobian in closed form. A distance to a surface
+ *  moves, to first order, by minus the foot's normal dotted with how the foot
+ *  moves: ∂d/∂θ = −n̂·∂S/∂θ, n̂ the unit normal at the foot on the residual's
  *  positive side. With the foot at (U, V) in the frame e1, e2 and h = ρ²/4f
  *  along a: the vertex moves it as itself; a tilt by α towards e1 turns a
  *  to a + α·e1 and e1 to e1 − α·a, so ∂S/∂α = h·e1 − U·a (β likewise with
  *  e2, V); f·e^γ moves it by −h·a. One residual's worth of work a point,
  *  where the differences take twelve. */
+function jacobianRow(p: Paraboloid, e1: Vec3, e2: Vec3, x: number, y: number, z: number, row: Float64Array, at = 0): void {
+  const m = meridian(p, x, y, z)
+  // ê, the radial direction; on the axis the tilt terms vanish anyway.
+  const inv = m.rho > 1e-15 ? 1 / m.rho : 0
+  const ex = m.rx * inv, ey = m.ry * inv, ez = m.rz * inv
+  if (!footNormal(p, m, scratchNormal)) scratchNormal.fill(0)
+  const nx = scratchNormal[0], ny = scratchNormal[1], nz = scratchNormal[2]
+  const U = m.t * (ex * e1[0] + ey * e1[1] + ez * e1[2])
+  const V = m.t * (ex * e2[0] + ey * e2[1] + ez * e2[2])
+  const h = (m.t * m.t) / (4 * p.f)
+  const na = nx * p.ax + ny * p.ay + nz * p.az
+  row[at] = -nx
+  row[at + 1] = -ny
+  row[at + 2] = -nz
+  row[at + 3] = -(h * (nx * e1[0] + ny * e1[1] + nz * e1[2]) - U * na)
+  row[at + 4] = -(h * (nx * e2[0] + ny * e2[1] + nz * e2[2]) - V * na)
+  row[at + 5] = h * na
+}
+
+/** The whole Jacobian, n rows of six, for the tests that check it against
+ *  differences. The fit itself never builds it: polish and the clip fold
+ *  each row into JᵀJ and Jᵀr as it goes, as the cylinder, cone and torus
+ *  do. */
 export function jacobian(positions: Float32Array, idx: ArrayLike<number>, p: Paraboloid, e1: Vec3, e2: Vec3): Float64Array {
-  const n = idx.length
-  const J = new Float64Array(n * 6)
-  const { ax, ay, az, f } = p
-  for (let i = 0; i < n; i++) {
+  const J = new Float64Array(idx.length * 6)
+  for (let i = 0; i < idx.length; i++) {
     const j = idx[i] * 3
-    const { rho, rx, ry, rz, t } = meridian(p, positions[j], positions[j + 1], positions[j + 2])
-    // ê, the radial direction; on the axis the tilt terms vanish anyway.
-    const inv = rho > 1e-15 ? 1 / rho : 0
-    const ex = rx * inv, ey = ry * inv, ez = rz * inv
-    const k = t / (2 * f)
-    let nx = k * ex - ax, ny = k * ey - ay, nz = k * ez - az
-    const nl = Math.hypot(nx, ny, nz)
-    nx /= nl
-    ny /= nl
-    nz /= nl
-    const U = t * (ex * e1[0] + ey * e1[1] + ez * e1[2])
-    const V = t * (ex * e2[0] + ey * e2[1] + ez * e2[2])
-    const h = (t * t) / (4 * f)
-    const na = nx * ax + ny * ay + nz * az
-    const ne1 = nx * e1[0] + ny * e1[1] + nz * e1[2]
-    const ne2 = nx * e2[0] + ny * e2[1] + nz * e2[2]
-    const o = i * 6
-    J[o] = -nx
-    J[o + 1] = -ny
-    J[o + 2] = -nz
-    J[o + 3] = -(h * ne1 - U * na)
-    J[o + 4] = -(h * ne2 - V * na)
-    J[o + 5] = h * na
+    jacobianRow(p, e1, e2, positions[j], positions[j + 1], positions[j + 2], J, i * 6)
   }
   return J
 }
@@ -361,14 +375,15 @@ export function polish(positions: Float32Array, idx: ArrayLike<number>, start: P
   let lambda = 1e-3
   for (let iter = 0; iter < maxIter; iter++) {
     const [e1, e2] = orthoBasis([p.ax, p.ay, p.az])
-    const J = jacobian(positions, idx, p, e1, e2)
     const jtj = new Float64Array(36)
     const jtr = new Float64Array(6)
+    const row = new Float64Array(6)
     for (let i = 0; i < idx.length; i++) {
+      const j = idx[i] * 3
+      jacobianRow(p, e1, e2, positions[j], positions[j + 1], positions[j + 2], row)
       for (let a = 0; a < 6; a++) {
-        const ja = J[i * 6 + a]
-        jtr[a] += ja * r[i]
-        for (let b = a; b < 6; b++) jtj[a * 6 + b] += ja * J[i * 6 + b]
+        jtr[a] += row[a] * r[i]
+        for (let b = a; b < 6; b++) jtj[a * 6 + b] += row[a] * row[b]
       }
     }
     for (let a = 0; a < 6; a++) for (let b = 0; b < a; b++) jtj[a * 6 + b] = jtj[b * 6 + a]
@@ -437,10 +452,32 @@ export function paraboloidExtent(positions: Float32Array, idx: ArrayLike<number>
   return { diameter: 2 * hi, depth: (hi * hi) / (4 * p.f) }
 }
 
-/** The largest focal length, and the farthest vertex, in scan diagonals,
- *  that a fit may have and still say anything: past them the patch is too
- *  flat for either to be more than the noise. */
+/** The most a focal length may be, in scan diagonals. Past it the surface
+ *  bends too little over the whole scan for f to be more than noise. */
 export const PARABOLOID_MAX_F_DIAGS = 10
+
+/** The farthest the vertex may lie from the fitted region's centroid, in the
+ *  region's own diagonals. An offset patch legitimately has its vertex off
+ *  it, but each diagonal further out leaves the vertex a longer
+ *  extrapolation from a patch that curves less in the way that places it:
+ *  a cylinder or a saddle fitted as a paraboloid puts its vertex metres off,
+ *  tens of diagonals, while a patch three diagonals out is still a
+ *  well-determined paraboloid. */
+export const PARABOLOID_MAX_VERTEX_DIAGS = 5
+
+/** The deepest the paraboloid may be over the region it was fitted on, as a
+ *  share of its aperture: depth = ρ²/4f at the widest reach ρ, so a depth of
+ *  the whole diameter is f = ρ/8. A narrower focal length is a spike
+ *  or a tube more than a dish, which the cylinder and cone describe better;
+ *  the bound is geometry, not any antenna's f/D. */
+export const PARABOLOID_MAX_DEPTH_PER_DIAMETER = 1
+
+/** The most scatter the fit may leave, as a share of the used points' own
+ *  bounding-box diagonal: past it the points are not one smooth surface of
+ *  this shape (a corner, a cylinder, roughness) however the fit places
+ *  itself. Taken from the region and not from the paraboloid, whose own
+ *  diameter inflates when the vertex lies far off. */
+export const PARABOLOID_MAX_SIGMA_OF_REGION = 0.01
 
 export interface ParaboloidRansac {
   paraboloid: Paraboloid
@@ -462,8 +499,11 @@ export function ransacParaboloid(positions: Float32Array, normals: Float32Array,
     // vertices are the surface the click was on; a stride across the whole
     // patch would take whatever lies beside it along.
     const local = Math.min(n, Math.max(subset * 2, 300))
+    // Only what is numerically meaningful is kept here, a focal length well
+    // inside a thousand patch diagonals; whether a fit is one to believe is
+    // the caller's to say, with a reason (see fitParaboloidFromSeed).
     const sane = (p: Paraboloid | null): Paraboloid | null =>
-      p && p.f > 1e-9 * diag && p.f < PARABOLOID_MAX_F_DIAGS * diag && Number.isFinite(p.vx + p.vy + p.vz) ? p : null
+      p && p.f > 1e-9 * diag && p.f < 1e3 * diag && Number.isFinite(p.vx + p.vy + p.vz) ? p : null
     return {
       initial: sane(estimateParaboloid(positions, normals, patch)),
       generate: () => {

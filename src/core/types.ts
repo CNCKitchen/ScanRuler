@@ -136,10 +136,10 @@ export interface Torus {
   r: number
 }
 
-/** A paraboloid of revolution — for example an antenna reflector or a mirror: the points p with
- *  h = ρ²/4f, h the height above the vertex along the axis and ρ the
- *  distance off it. The axis is unit and points the way the paraboloid opens,
- *  towards its focus at v + f·a. */
+/** A paraboloid of revolution, for example an antenna reflector or a mirror:
+ *  the points p with h = ρ²/4f, h their height above the vertex along the
+ *  axis and ρ their distance off it. The axis is a unit vector pointing the
+ *  way the paraboloid opens, towards its focus at v + f·a. */
 export interface Paraboloid {
   vx: number
   vy: number

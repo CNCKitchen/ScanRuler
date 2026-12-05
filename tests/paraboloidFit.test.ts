@@ -12,6 +12,7 @@ import {
   focusOf,
   jacobian,
   jacobianNumeric,
+  normalLineAxis,
   paraboloidExtent,
   paraboloidFoot,
   paraboloidNormalAlign,
@@ -20,7 +21,12 @@ import {
 } from '../src/core/fit/paraboloid'
 import { mulberry32 } from '../src/core/fit/ransac'
 import type { Paraboloid, Vec3 } from '../src/core/types'
-import { allIndices, gaussian } from './helpers'
+import { allIndices, gaussian, heightFieldSoup, paraboloidSoup } from './helpers'
+
+/** The reasons a surface is refused, as the message names them. */
+const FAR_VERTEX = /the vertex lies [\d.]+ × the fitted region's diagonal from it \(\d+ mm\), past the limit of 5 — the surface is too nearly flat, or curves one way only/
+const SCATTER = /the points scatter σ [\d.]+ mm about it, over 1 % of the fitted region's diagonal \(\d+ mm\) — they are not one smooth paraboloid/
+const FOCAL_LIMIT = /the focal length 200 mm is past the limit of 10 × the scan's diagonal \(141 mm\) — the surface bends too little to place a focus/
 
 const SETTINGS = { method: 'gaussian', sigma: 3 } as const
 
@@ -206,28 +212,9 @@ describe('the paraboloid fit', () => {
   })
 })
 
-/** A paraboloid as a triangle grid (z = ρ²/4f, the vertex at the origin, opening
- *  along +Z) with a flat skirt round its rim at the rim's height. */
-function paraboloidWithSkirt(f: number, radius: number, skirt: number, rings = 40, segments = 96): Float32Array {
-  const rimZ = (radius * radius) / (4 * f)
-  const at = (rho: number, th: number): [number, number, number] => [rho * Math.cos(th), rho * Math.sin(th), rho <= radius ? (rho * rho) / (4 * f) : rimZ]
-  const rhos: number[] = []
-  for (let i = 0; i <= rings; i++) rhos.push((radius * i) / rings)
-  for (let i = 1; i <= 6; i++) rhos.push(radius + (skirt * i) / 6)
-  const tris: number[] = []
-  for (let i = 0; i + 1 < rhos.length; i++) {
-    for (let k = 0; k < segments; k++) {
-      const t0 = (2 * Math.PI * k) / segments, t1 = (2 * Math.PI * (k + 1)) / segments
-      const a = at(rhos[i], t0), b = at(rhos[i], t1), c = at(rhos[i + 1], t1), d = at(rhos[i + 1], t0)
-      tris.push(...a, ...b, ...c, ...a, ...c, ...d)
-    }
-  }
-  return Float32Array.from(tris)
-}
-
 describe('the seed-to-paraboloid pipeline on a paraboloid mesh', () => {
   const f = 30, radius = 40
-  const graph = buildMeshGraph({ kind: 'soup', positions: paraboloidWithSkirt(f, radius, 15) })
+  const graph = buildMeshGraph({ kind: 'soup', positions: paraboloidSoup(f, radius, { skirt: 15 }) })
   const seedAt = (x: number, y: number) => {
     let best = 0, bestD = Infinity
     for (let v = 0; v < graph.vertexCount; v++) {
@@ -259,13 +246,76 @@ describe('the seed-to-paraboloid pipeline on a paraboloid mesh', () => {
   })
 
   it('fails on the skirt instead of inventing a paraboloid', () => {
-    expect(() => fitParaboloidFromSeed(graph, [seedAt(50, 0)], SETTINGS)).toThrow(/paraboloid/i)
+    expect(() => fitParaboloidFromSeed(graph, [seedAt(50, 0)], SETTINGS)).toThrow(/^Couldn.t fit a paraboloid at this point/)
+  })
+})
+
+describe('what is not a paraboloid is refused, by the click and the selection alike', () => {
+  const R = 50
+  const everything = (g: ReturnType<typeof buildMeshGraph>) => allIndices(g.vertexCount)
+  const click = (g: ReturnType<typeof buildMeshGraph>) => {
+    let best = 0, bestD = Infinity
+    for (let v = 0; v < g.vertexCount; v++) {
+      const d = (g.positions[v * 3] - 0.2 * R) ** 2 + (g.positions[v * 3 + 1] - 0.1 * R) ** 2
+      if (d < bestD) {
+        bestD = d
+        best = v
+      }
+    }
+    return best
+  }
+  const graphOf = (fn: (x: number, y: number) => number, noise = 0) => buildMeshGraph({ kind: 'soup', positions: heightFieldSoup(fn, R, 60, noise) })
+
+  it('turns down a cylinder: the click finds its vertex metres off, the selection the scatter', () => {
+    const g = graphOf((x) => 100 - Math.sqrt(100 * 100 - x * x))
+    expect(() => fitParaboloidFromSeed(g, [click(g)], SETTINGS)).toThrow(FAR_VERTEX)
+    expect(() => fitParaboloidOnSelection(g, everything(g), SETTINGS)).toThrow(SCATTER)
   })
 
-  it('names the limit on a surface too flat to place a focus', () => {
-    // A patch of a very long-focus paraboloid across a few millimetres.
-    const flat = buildMeshGraph({ kind: 'soup', positions: paraboloidWithSkirt(1e6, 5, 5, 8, 24) })
-    const all = allIndices(flat.vertexCount)
-    expect(() => fitParaboloidOnSelection(flat, all, SETTINGS)).toThrow(/paraboloid/i)
+  it('turns down a saddle', () => {
+    const g = graphOf((x, y) => (x * x - y * y) / 400)
+    expect(() => fitParaboloidFromSeed(g, [click(g)], SETTINGS)).toThrow(FAR_VERTEX)
+    expect(() => fitParaboloidOnSelection(g, everything(g), SETTINGS)).toThrow(FAR_VERTEX)
   })
+
+  it('turns down a noisy plane, which a paraboloid fits with a focus far off', () => {
+    const g = graphOf(() => 0, 0.3)
+    expect(() => fitParaboloidFromSeed(g, [click(g)], SETTINGS)).toThrow(FAR_VERTEX)
+    expect(() => fitParaboloidOnSelection(g, everything(g), SETTINGS)).toThrow(FAR_VERTEX)
+  })
+
+  it('takes a sphere cap, which is a paraboloid to within the cap’s own depth', () => {
+    const g = graphOf((x, y) => 100 - Math.sqrt(100 * 100 - x * x - y * y))
+    const out = fitParaboloidFromSeed(g, [click(g)], SETTINGS)
+    // R100 at the vertex is f = 50; the cap's edge bends a little away from it.
+    expect(out.focalLength).toBeGreaterThan(44)
+    expect(out.focalLength).toBeLessThan(51)
+    expect(fitParaboloidOnSelection(g, everything(g), SETTINGS).focalLength).toBeGreaterThan(44)
+  })
+
+  it('names the focal-length limit on a patch too flat to place a focus', () => {
+    // f = 200 on a patch 14 mm across: a sagitta of 0.03 mm, a focal length
+    // past 10 × the scan's diagonal, with everything else in order.
+    const g = buildMeshGraph({ kind: 'soup', positions: paraboloidSoup(200, 5, { rings: 20, segments: 48 }) })
+    expect(() => fitParaboloidOnSelection(g, everything(g), SETTINGS)).toThrow(FOCAL_LIMIT)
+    expect(() => fitParaboloidFromSeed(g, [0], SETTINGS)).toThrow(FOCAL_LIMIT)
+  })
+
+  it('accepts an offset patch well off its vertex, three times its own radius', () => {
+    const { positions, normals } = sampleParaboloid({ f: 60, offset: 120, radius: 40, count: 6000, noise: 0.03 })
+    const r = fitParaboloidClipped(positions, normals, allIndices(6000), 3)!
+    expect(dist(focusOf(r.model), focusOf(truth(60)))).toBeLessThan(0.5)
+  })
+})
+
+describe('the axis every normal line meets', () => {
+  // The normals of a paraboloid all cross its axis, on a patch round the
+  // vertex or well off it, whichever way they face: the axis comes back up to sign.
+  for (const [offset, normalsIn] of [[0, true], [0, false], [30, true], [60, false]] as const) {
+    it(`finds the axis from a patch ${offset} off it, normals ${normalsIn ? 'towards' : 'away from'} the focus`, () => {
+      const { positions, normals } = sampleParaboloid({ f: 40, offset, radius: 25, count: 3000, normalsIn })
+      const found = normalLineAxis(positions, normals, allIndices(3000))!
+      expect(angleDeg(found, AXIS)).toBeLessThan(0.01)
+    })
+  }
 })

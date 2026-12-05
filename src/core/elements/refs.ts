@@ -77,9 +77,11 @@ export function refAxis(fit: FitData): AxisRef | null {
   // A torus's axis is the ring's; the tube radius stands in for its reach
   // along the axis, as the circle's radius does.
   if (fit.kind === 'torus') return { origin: fit.center, dir: fit.axis, halfLength: fit.minorRadius }
-  // A paraboloid's axis runs through its vertex; the depth stands in for its
-  // reach along it.
-  if (fit.kind === 'paraboloid') return { origin: fit.center, dir: fit.axis, halfLength: fit.depth / 2 }
+  // A paraboloid's axis starts at its vertex and runs out past the focus, and
+  // a measurement is as likely to be taken at the focus as at the rim plane,
+  // so the half-length covers both: the depth alone is tiny on a shallow
+  // patch and would warn of every foot beyond it.
+  if (fit.kind === 'paraboloid') return { origin: fit.center, dir: fit.axis, halfLength: Math.max(fit.depth, fit.focalLength) }
   // A circle's axis is its normal through the center. The radius stands in for
   // the measured extent — the circle was measured in its own plane, so a foot
   // landing much further out than that along the axis deserves the warning.

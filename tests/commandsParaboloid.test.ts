@@ -4,6 +4,7 @@
 // the same paraboloid, and the STEP export that leaves it out. In the in-process
 // worker (commandKit.ts).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { paraboloidSoup } from './helpers'
 import { buildElementsStep } from '../src/app/exports'
 import { run, startHeadless, stlBytes, type Headless } from './commandKit'
 
@@ -16,24 +17,9 @@ beforeAll(async () => {
 })
 afterAll(() => headless.stop())
 
-/** A paraboloid z = ρ²/4f as a polar grid of triangles, 40 mm out. */
-function paraboloidMesh(f: number, radius: number, rings = 40, segments = 120): Float32Array {
-  const at = (rho: number, th: number): Vec3 => [rho * Math.cos(th), rho * Math.sin(th), (rho * rho) / (4 * f)]
-  const tris: number[] = []
-  for (let i = 0; i < rings; i++) {
-    for (let k = 0; k < segments; k++) {
-      const r0 = (radius * i) / rings, r1 = (radius * (i + 1)) / rings
-      const t0 = (2 * Math.PI * k) / segments, t1 = (2 * Math.PI * (k + 1)) / segments
-      const a = at(r0, t0), b = at(r0, t1), c = at(r1, t1), d = at(r1, t0)
-      tris.push(...a, ...b, ...c, ...a, ...c, ...d)
-    }
-  }
-  return Float32Array.from(tris)
-}
-
 describe('element.fit on a paraboloid', () => {
   it('fits a paraboloid, answers its focus, and makes the focus a point', async () => {
-    await run('scan.open', { bytes: stlBytes(paraboloidMesh(25, 40)), name: 'paraboloid.stl', discard: true })
+    await run('scan.open', { bytes: stlBytes(paraboloidSoup(25, 40, { rings: 40, segments: 120 })), name: 'paraboloid.stl', discard: true })
     const out = await run<{ element: El }>('element.fit', { kind: 'paraboloid', at: { point: [14, 8, 3] } })
     const fit = out.element.fit
     expect(out.element.kind).toBe('paraboloid')

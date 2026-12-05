@@ -2,10 +2,10 @@
 // The paraboloid as an element rather than a fit: how it is read out, moved,
 // scaled, referenced from, and what a click's seed reads against it.
 import { describe, expect, it } from 'vitest'
-import { transformFit } from '../src/core/alignment'
+import { computeDatumAlignment, transformFit } from '../src/core/alignment'
 import { rigidFromAxisAngle } from '../src/core/deviation/rigid'
 import { providesRole, refAxis, refPoint, roleOf } from '../src/core/elements/refs'
-import { isOrientable } from '../src/core/elements/orient'
+import { isOrientable, orientFit } from '../src/core/elements/orient'
 import { focusOf, paraboloidOfFit } from '../src/core/fit/paraboloid'
 import { seedOff } from '../src/core/fit/seedOff'
 import { scaleFit } from '../src/core/scanScale'
@@ -38,7 +38,7 @@ describe('a paraboloid element', () => {
     expect(providesRole('paraboloid', 'axis')).toBe(true)
     expect(roleOf('paraboloid')).toBe('axis')
     expect(refPoint(para)).toEqual([1, 2, 3])
-    expect(refAxis(para)).toEqual({ origin: [1, 2, 3], dir: [0, 0, 1], halfLength: 5 })
+    expect(refAxis(para)).toEqual({ origin: [1, 2, 3], dir: [0, 0, 1], halfLength: 10 })
     expect(isOrientable(para)).toBe(true)
   })
 
@@ -60,5 +60,29 @@ describe('a paraboloid element', () => {
     expect(on.deg).toBeCloseTo(0, 3)
     // The same point with a normal square to the axis.
     expect(seedOff(para, [16, 2, 3 + 5.625], [1, 0, 0])!.deg).toBeCloseTo(53.13, 1)
+  })
+})
+
+describe('a paraboloid as a datum and as something to orient', () => {
+  const tilted: ParaboloidFit = { ...para, axis: [0, 0.6, -0.8] }
+
+  it('gives its opening axis as a datum direction, whichever way it points', () => {
+    for (const axis of [[0, 0, 1], [0, 0, -1], [0.6, 0, 0.8], [1, 0, 0]] as const) {
+      const rigid = computeDatumAlignment({ fit: { ...para, axis: [...axis] }, axis: 'z+' }, null, null)
+      const m = rigid.r
+      // The rigid carries the axis onto +Z.
+      const z = m[6] * axis[0] + m[7] * axis[1] + m[8] * axis[2]
+      expect(z).toBeCloseTo(1, 9)
+    }
+  })
+
+  it('is turned onto a reference direction about its vertex, nothing measured changing', () => {
+    const out = orientFit(tilted, { normal: [0, 0, 1] }, 'normal')
+    expect(out.deviationDeg).toBeCloseTo(36.87, 1)
+    const f = out.fit as ParaboloidFit
+    expect(f.center).toEqual(tilted.center)
+    expect(Math.abs(f.axis[2])).toBeCloseTo(1, 9)
+    expect(f.focalLength).toBe(tilted.focalLength)
+    expect(f.sigma).toBe(tilted.sigma)
   })
 })

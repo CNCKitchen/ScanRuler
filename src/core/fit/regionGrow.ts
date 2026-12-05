@@ -466,10 +466,10 @@ export function growTorusRegion(
   }, guide)
 }
 
-/** Grow the paraboloid's surface around the seed. The
- *  band floor hangs off the focal length, the scale the curvature is read
- *  at, capped at the scan's diagonal so a shallow paraboloid does not take a
- *  floor wider than the part. */
+/** Grow the paraboloid's surface around the seed. The band floor hangs off
+ *  the focal length, the scale its curvature is read at, capped at the
+ *  scan's diagonal so that a shallow paraboloid, whose f is large, does not
+ *  get a floor wider than the part. */
 export function growParaboloidRegion(
   g: MeshGraph,
   seeds: ArrayLike<number>,
