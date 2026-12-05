@@ -12,44 +12,44 @@ import { scaleFit } from '../src/core/scanScale'
 import { formatDetail, formatPrimary } from '../src/core/summary'
 import type { ParaboloidFit } from '../src/core/types'
 
-const dish: ParaboloidFit = {
+const para: ParaboloidFit = {
   kind: 'paraboloid', center: [1, 2, 3], axis: [0, 0, 1], focalLength: 10, diameter: 40, depth: 10,
   sigma: 0.02, usedPoints: 900, regionSize: 1000, formError: 0.2,
 }
 
 describe('a paraboloid element', () => {
   it('reads out its focal length and the size of the region fitted, in the display units', () => {
-    expect(formatPrimary(dish)).toBe('f 10.000 mm')
-    expect(formatDetail(dish)).toMatch(/Ø 40\.000 mm × 10\.000 mm deep · 900 of 1,000 points/)
-    expect(formatPrimary(dish, 'in')).toBe('f 0.3937 in')
+    expect(formatPrimary(para)).toBe('f 10.000 mm')
+    expect(formatDetail(para)).toMatch(/Ø 40\.000 mm × 10\.000 mm deep · 900 of 1,000 points/)
+    expect(formatPrimary(para, 'in')).toBe('f 0.3937 in')
   })
 
   it('is its vertex as a point and its axis as an axis, and can be aligned by it', () => {
     expect(providesRole('paraboloid', 'point')).toBe(true)
     expect(providesRole('paraboloid', 'axis')).toBe(true)
     expect(roleOf('paraboloid')).toBe('axis')
-    expect(refPoint(dish)).toEqual([1, 2, 3])
-    expect(refAxis(dish)).toEqual({ origin: [1, 2, 3], dir: [0, 0, 1], halfLength: 5 })
-    expect(isOrientable(dish)).toBe(true)
+    expect(refPoint(para)).toEqual([1, 2, 3])
+    expect(refAxis(para)).toEqual({ origin: [1, 2, 3], dir: [0, 0, 1], halfLength: 5 })
+    expect(isOrientable(para)).toBe(true)
   })
 
   it('turns with a rigid motion and grows with the scan, its focus with it', () => {
-    const turned = transformFit(dish, rigidFromAxisAngle([1, 0, 0], Math.PI / 2)) as ParaboloidFit
+    const turned = transformFit(para, rigidFromAxisAngle([1, 0, 0], Math.PI / 2)) as ParaboloidFit
     expect(turned.focalLength).toBe(10)
     expect(turned.axis[1]).toBeCloseTo(-1, 9)
     expect(focusOf(paraboloidOfFit(turned))[1]).toBeCloseTo(-3 - 10 + 0, 9) // vertex y = −3, then f along −Y
-    const big = scaleFit(dish, 2) as ParaboloidFit
+    const big = scaleFit(para, 2) as ParaboloidFit
     expect([big.focalLength, big.diameter, big.depth, big.sigma]).toEqual([20, 80, 20, 0.04])
     expect(big.center).toEqual([2, 4, 6])
   })
 
-  it('reads a seed off the dish: how far, and how far its normal turns', () => {
-    // On the bowl at ρ = 15, z = 5.625 above the vertex: off by nothing,
+  it('reads a seed off the paraboloid: how far, and how far its normal turns', () => {
+    // On the surface at ρ = 15, z = 5.625 above the vertex: off by nothing,
     // with the surface's own normal there (0.6, 0, −0.8) turned by nothing.
-    const on = seedOff(dish, [16, 2, 3 + 5.625], [0.6, 0, -0.8])!
+    const on = seedOff(para, [16, 2, 3 + 5.625], [0.6, 0, -0.8])!
     expect(on.offMm).toBeCloseTo(0, 6)
     expect(on.deg).toBeCloseTo(0, 3)
     // The same point with a normal square to the axis.
-    expect(seedOff(dish, [16, 2, 3 + 5.625], [1, 0, 0])!.deg).toBeCloseTo(53.13, 1)
+    expect(seedOff(para, [16, 2, 3 + 5.625], [1, 0, 0])!.deg).toBeCloseTo(53.13, 1)
   })
 })

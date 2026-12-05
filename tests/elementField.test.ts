@@ -213,15 +213,15 @@ describe('deviation from a torus', () => {
 })
 
 describe('deviation from a paraboloid', () => {
-  /** A dish of focal length 10 opening along +Z, vertex at the origin, fitted out to a 40 wide rim. */
-  const dish: ParaboloidFit = { kind: 'paraboloid', ...NO_RESIDUALS, center: [0, 0, 0], axis: [0, 0, 1], focalLength: 10, diameter: 40, depth: 10 }
+  /** A paraboloid of focal length 10 opening along +Z, vertex at the origin, fitted out to a 40 wide rim. */
+  const para: ParaboloidFit = { kind: 'paraboloid', ...NO_RESIDUALS, center: [0, 0, 0], axis: [0, 0, 1], focalLength: 10, diameter: 40, depth: 10 }
 
-  it('reads the distance off the bowl, positive away from the focus, within the rim as fitted', () => {
+  it('reads the distance off the surface, positive away from the focus, within the rim as fitted', () => {
     const down: Vec3 = [0, 0, -1]
     const { positions, normals } = scan([
-      // On the axis, 0.1 below the vertex: outside the bowl.
+      // On the axis, 0.1 below the vertex: outside the surface.
       [[0, 0, -0.1], down],
-      // On the bowl at ρ = 15 (z = 5.625), pushed 0.2 along its normal away
+      // On the surface at ρ = 15 (z = 5.625), pushed 0.2 along its normal away
       // from the focus: (ρ/2f, −1) over its length, (0.6, −0.8).
       [[15 + 0.2 * 0.6, 0, 5.625 - 0.2 * 0.8], [0.6, 0, -0.8]],
       // And 0.2 the other way, towards the focus.
@@ -229,13 +229,13 @@ describe('deviation from a paraboloid', () => {
       // Past the rim: not measured.
       [[30, 0, 22.5], [0.8, 0, -0.6]],
     ])
-    const v = computeElementDeviation(dish, positions, normals, ANY_FACING)
+    const v = computeElementDeviation(para, positions, normals, ANY_FACING)
     expect(v[0]).toBeCloseTo(0.1, 5)
     expect(v[1]).toBeCloseTo(0.2, 4)
     expect(v[2]).toBeCloseTo(-0.2, 4)
     expect(v[3]).toBeNaN()
-    expect(isDeviationTarget(dish)).toBe(true)
-    expect(describeTarget(dish)).toMatch(/paraboloid, f 10.000 mm, ⌀40.000 mm as drawn/)
+    expect(isDeviationTarget(para)).toBe(true)
+    expect(describeTarget(para)).toMatch(/paraboloid, f 10.000 mm, ⌀40.000 mm as drawn/)
   })
 
   it('reads which side the material is on from the scan, as for the other kinds', () => {
@@ -244,7 +244,7 @@ describe('deviation from a paraboloid', () => {
       [[10, 0, 2.5], [-0.447, 0, 0.894]],
       [[0, 10, 2.5], [0, -0.447, 0.894]],
     ])
-    expect(detectMaterialSide(dish, positions, normals, 5)).toBe(-1)
+    expect(detectMaterialSide(para, positions, normals, 5)).toBe(-1)
   })
 })
 

@@ -468,7 +468,7 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     kind: 'paraboloid',
     mode: 'fit',
     label: 'Fit to scan',
-    hint: 'Click a point on the middle of a dish or a reflector in the 3D view.',
+    hint: 'Click a point on the middle of the paraboloid in the 3D view.',
     slots: [],
     params: [],
   },

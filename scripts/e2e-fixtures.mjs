@@ -89,15 +89,16 @@ export async function fitFilletTorus(page, { R = 25, r = 3 } = {}, { click, prev
   return ready
 }
 
-/** A dish: z = ρ²/4f out to `radius` about Z, opening along +Z, as a polar
- *  grid of triangles with a flat flange round its rim. Returns the STL's
+/** A paraboloid: z = ρ²/4f out to `radius` about Z, opening along +Z, as a
+ *  polar grid of triangles with a flat skirt round its rim, which the fit
+ *  has to stop at. Returns the STL's
  *  path. */
-export function dishScan({ f = 30, radius = 40, flange = 15, rings = 48, segments = 120 } = {}) {
+export function paraboloidScan({ f = 30, radius = 40, skirt = 15, rings = 48, segments = 120 } = {}) {
   const rimZ = (radius * radius) / (4 * f)
   const at = (rho, th) => [rho * Math.cos(th), rho * Math.sin(th), rho <= radius ? (rho * rho) / (4 * f) : rimZ]
   const rhos = []
   for (let i = 0; i <= rings; i++) rhos.push((radius * i) / rings)
-  for (let i = 1; i <= 6; i++) rhos.push(radius + (flange * i) / 6)
+  for (let i = 1; i <= 6; i++) rhos.push(radius + (skirt * i) / 6)
   const tris = []
   for (let i = 0; i + 1 < rhos.length; i++) {
     for (let k = 0; k < segments; k++) {
@@ -106,15 +107,15 @@ export function dishScan({ f = 30, radius = 40, flange = 15, rings = 48, segment
       tris.push(a, b, c, a, c, d)
     }
   }
-  const path = join(mkdtempSync(join(tmpdir(), 'scanruler-dish-')), 'dish.stl')
-  writeFileSync(path, stl('ScanRuler e2e dish', tris))
+  const path = join(mkdtempSync(join(tmpdir(), 'scanruler-paraboloid-')), 'paraboloid.stl')
+  writeFileSync(path, stl('ScanRuler e2e paraboloid', tris))
   return path
 }
 
-/** Fit a paraboloid in Measure from one click on the bowl of the dish scan,
+/** Fit a paraboloid in Measure from one click on the surface of the paraboloid scan,
  *  seen from the top, and create it. Returns whether the click gave a
  *  preview. Needs the app's development hook, window.__scanruler. */
-export async function fitDish(page, { f = 30 } = {}, { click, previewReady, sleep }) {
+export async function fitParaboloid(page, { f = 30 } = {}, { click, previewReady, sleep }) {
   await click(page, '[data-test=fit-paraboloid]')
   const rect = await page.$eval('.viewslot canvas', (el) => {
     const b = el.getBoundingClientRect()

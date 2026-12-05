@@ -34,14 +34,14 @@ describe('points', () => {
   })
 
   it('takes the focus of a paraboloid, a focal length along its axis, and its vertex as a point', () => {
-    const dish: ParaboloidFit = { kind: 'paraboloid', center: [1, 2, 3], axis: [0, 0.6, 0.8], focalLength: 10, diameter: 40, depth: 10, ...stats }
-    close((build('point-focus', [dish]) as PointFit).center, [1, 8, 11])
+    const para: ParaboloidFit = { kind: 'paraboloid', center: [1, 2, 3], axis: [0, 0.6, 0.8], focalLength: 10, diameter: 40, depth: 10, ...stats }
+    close((build('point-focus', [para]) as PointFit).center, [1, 8, 11])
     // Only a paraboloid has one.
     expect(() => build('point-focus', [sphere([0, 0, 0], 3)])).toThrow(/paraboloid/)
     expect(creationMethod('point', 'point-focus').slots[0].kinds).toEqual(['paraboloid'])
     // The vertex is the point it stands for anywhere a point is asked for, and its axis an axis.
-    close((build('point-project', [dish, plane([0, 0, 0], [0, 0, 1])]) as PointFit).center, [1, 2, 0])
-    close((build('line-axis', [dish]) as LineFit).dir, [0, 0.6, 0.8])
+    close((build('point-project', [para, plane([0, 0, 0], [0, 0, 1])]) as PointFit).center, [1, 2, 0])
+    close((build('line-axis', [para]) as LineFit).dir, [0, 0.6, 0.8])
   })
 
   it('finds the corner of three planes, and says why there is none', () => {

@@ -164,7 +164,7 @@ function probeElement(fit: ElementTarget, x: number, y: number, z: number, out: 
   }
 
   if (fit.kind === 'paraboloid') {
-    // Out of the bowl, away from the focus, from the nearest point of the
+    // Out of the surface, away from the focus, from the nearest point of the
     // surface — and only where that point is within the rim the fit reached,
     // as a cylinder's is within its length.
     const foot = paraboloidFoot(paraboloidOfFit(fit), x, y, z)

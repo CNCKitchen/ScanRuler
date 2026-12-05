@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// A paraboloid of revolution from a click on a dish or from a painted
+// A paraboloid of revolution from a click on its surface or from a painted
 // selection, ready to be an element. As with the torus, fit quality alone is
-// not enough: a click on the flat beside a dish finds the dish in its patch,
+// not enough: a click on the flat beside a paraboloid finds it in its patch,
 // and a paraboloid that leans on the flat's first rows passes on residual —
 // the click itself has to lie on it and face the way the surface does there.
-// A surface too flat to place a focus on is not taken for a dish.
+// A surface too flat to place a focus on is not taken for a paraboloid.
 
 import type { AxialWindow, FitSettings, MeshGraph, Paraboloid, ParaboloidFitOutput } from '../types'
 import { FitError } from './errors'
@@ -44,7 +44,7 @@ function output(g: MeshGraph, p: Paraboloid, fin: { sigma: number; span: number;
 
 const round = (x: number) => (Math.abs(x) >= 100 ? Math.round(x) : Math.round(x * 100) / 100)
 
-/** Why a paraboloid is not taken for a scanned dish, or null when it may be:
+/** Why a paraboloid is not taken for a scanned paraboloid, or null when it may be:
  *  a focal length many scan diagonals long is a surface too flat to place
  *  a focus on. `size` marks the refusal that names a limit. */
 function implausible(p: Paraboloid, g: MeshGraph): { why: string; size: boolean } | null {
@@ -73,10 +73,10 @@ function onIt(g: MeshGraph, seeds: number[], p: Paraboloid, sigma: number): bool
 }
 
 /** Noisier than this share of the used points' own reach and it is not the
- *  dish the click was on — a corner, a cylinder, a rough casting. */
+ *  paraboloid the click was on — a corner, a cylinder, a rough casting. */
 const MAX_SIGMA_OF_REACH = 0.02
 
-/** Full auto-fit pipeline from a click on a dish: a local patch, the robust
+/** Full auto-fit pipeline from a click on a paraboloid: a local patch, the robust
  *  paraboloid estimate on it, model-guided growing across the whole surface,
  *  the clipped best fit. The patch grows when the local neighbourhood is too
  *  small or too flat to place the focus. */
@@ -108,19 +108,19 @@ export function fitParaboloidFromSeed(g: MeshGraph, seeds: number[], settings: F
   })
   if (fit) return fit
   if (refused) throw new FitError(`Couldn't fit a paraboloid at this point: the one found was turned down — ${refused}.`)
-  throw new FitError("Couldn't fit a paraboloid at this point — try clicking on the middle of a dish or a reflector.")
+  throw new FitError("Couldn't fit a paraboloid at this point — try clicking on the middle of the surface.")
 }
 
 /** Best-fit paraboloid on a hand-painted selection: the marked points as
  *  given, the robust estimate on them for a start, then the clipped fit. */
 export function fitParaboloidOnSelection(g: MeshGraph, selection: Uint32Array, settings: FitSettings): ParaboloidFitOutput {
-  requireSelection(selection, 'dish')
+  requireSelection(selection, 'paraboloid')
   const cand = ransacParaboloid(g.positions, g.normals, selection, { seed: selection[0] ?? 1 })
   const fin = cand ? fitParaboloidClipped(g.positions, g.normals, selection, settings.sigma, cand.paraboloid) : null
   const no = fin ? implausible(fin.model, g) : null
   if (no?.size) throw new FitError(`Couldn't fit a paraboloid to the marked surface: ${no.why}.`)
   if (!fin || no) {
-    throw new FitError("Couldn't fit a paraboloid to the marked surface — it has to curve two ways, like a dish or a reflector. Mark more of it.")
+    throw new FitError("Couldn't fit a paraboloid to the marked surface — it has to curve two ways, like a mirror or an antenna reflector. Mark more of it.")
   }
   return output(g, fin.model, fin, selection)
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A paraboloid through the commands, as an agent drives it: element.fit on a
-// dish scan, its answer with the focus, the focus made a point, fit_marked on
-// the same dish, and the STEP export that leaves it out. In the in-process
+// paraboloid scan, its answer with the focus, the focus made a point, fit_marked on
+// the same paraboloid, and the STEP export that leaves it out. In the in-process
 // worker (commandKit.ts).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildElementsStep } from '../src/app/exports'
@@ -16,8 +16,8 @@ beforeAll(async () => {
 })
 afterAll(() => headless.stop())
 
-/** A dish z = ρ²/4f as a polar grid of triangles, 40 mm out. */
-function dish(f: number, radius: number, rings = 40, segments = 120): Float32Array {
+/** A paraboloid z = ρ²/4f as a polar grid of triangles, 40 mm out. */
+function paraboloidMesh(f: number, radius: number, rings = 40, segments = 120): Float32Array {
   const at = (rho: number, th: number): Vec3 => [rho * Math.cos(th), rho * Math.sin(th), (rho * rho) / (4 * f)]
   const tris: number[] = []
   for (let i = 0; i < rings; i++) {
@@ -31,9 +31,9 @@ function dish(f: number, radius: number, rings = 40, segments = 120): Float32Arr
   return Float32Array.from(tris)
 }
 
-describe('element.fit on a dish', () => {
+describe('element.fit on a paraboloid', () => {
   it('fits a paraboloid, answers its focus, and makes the focus a point', async () => {
-    await run('scan.open', { bytes: stlBytes(dish(25, 40)), name: 'dish.stl', discard: true })
+    await run('scan.open', { bytes: stlBytes(paraboloidMesh(25, 40)), name: 'paraboloid.stl', discard: true })
     const out = await run<{ element: El }>('element.fit', { kind: 'paraboloid', at: { point: [14, 8, 3] } })
     const fit = out.element.fit
     expect(out.element.kind).toBe('paraboloid')
@@ -51,12 +51,12 @@ describe('element.fit on a dish', () => {
     const axis = (await run<{ element: El }>('element.construct', { kind: 'line', method: 'line-axis', refs: [out.element.id] })).element
     expect((axis.fit as unknown as { dir: Vec3 }).dir[2]).toBeGreaterThan(0.9999)
 
-    // The same dish painted: every vertex marked.
+    // The same paraboloid painted: every vertex marked.
     const vertices = Array.from({ length: 200 }, (_, i) => i * 9)
     const marked = await run<{ element: El }>('element.fit_marked', { kind: 'paraboloid', vertices })
     expect(marked.element.fit.focalLength).toBeCloseTo(25, 0)
 
-    // STEP has no paraboloid: the file holds its focus and axis, not the dish.
+    // STEP has no paraboloid: the file holds its focus and axis, not the paraboloid itself.
     const step = new TextDecoder().decode((await buildElementsStep())!.bytes)
     expect(step).not.toMatch(/Paraboloid/)
     expect(step).toContain(`'${focus.name}'`)

@@ -148,7 +148,7 @@ function ownedGeometry(mesh: THREE.Mesh): THREE.BufferGeometry | undefined {
   return mesh.userData.ownedGeometry as THREE.BufferGeometry | undefined
 }
 
-/** The bowl of a paraboloid fit about +Y, from its vertex at the origin to
+/** The surface of a paraboloid fit about +Y, from its vertex at the origin to
  *  the fitted region's rim, moved `grow` off the surface along its normal —
  *  the way away from the focus — for the stroke round it. */
 function paraboloidLathe(fit: { focalLength: number; diameter: number }, grow: number): THREE.LatheGeometry {
@@ -695,7 +695,7 @@ export class Overlays {
 
     if (fit.kind === 'paraboloid') {
       // Grown along the profile's normals, as the torus's tube is: a scale of
-      // the dish would move its rim and its vertex by different margins.
+      // the paraboloid would move its rim and its vertex by different margins.
       const geo = paraboloidLathe(fit, t)
       const mesh = new THREE.Mesh(geo, mat)
       mesh.position.set(...fit.center)
@@ -877,7 +877,7 @@ export class Overlays {
       return mesh
     }
     if (fit.kind === 'paraboloid') {
-      // The bowl out to the fitted region's rim, as the cylinder is drawn
+      // The surface out to the fitted region's rim, as the cylinder is drawn
       // whole; its own geometry, the mesh carrying it for disposal.
       const geo = paraboloidLathe(fit, 0)
       const mesh = new THREE.Mesh(geo, material)
@@ -1013,7 +1013,7 @@ export class Overlays {
       b = center.clone().addScaledVector(dir, half)
     } else if (fit.kind === 'paraboloid') {
       // From a little behind the vertex to past the rim's plane, along the
-      // way the dish opens.
+      // way the paraboloid opens.
       const dir = new THREE.Vector3(...fit.axis).normalize()
       a = center.clone().addScaledVector(dir, -fit.depth * 0.15)
       b = center.clone().addScaledVector(dir, fit.depth * 1.3)

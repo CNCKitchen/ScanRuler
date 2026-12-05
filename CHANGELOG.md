@@ -7,9 +7,9 @@ saves carry the same number as `appVersion`. How a release is cut is in
 
 ## Unreleased
 
-- **Paraboloid** (2026-12-05). A new element for a dish or a reflector: click
-  in the middle of it and the 3D Measure workspace fits a paraboloid of
-  revolution to the true (orthogonal) distance, and reads its focal length,
+- **Paraboloid** (2026-12-05). A new element, the paraboloid of revolution (for example an antenna
+  reflector or a mirror): click on its surface and the 3D Measure workspace
+  fits it to the true (orthogonal) distance, and reads its focal length,
   vertex and opening axis, and the diameter and depth of the region it was
   fitted on. Its vertex is a point and its axis an axis wherever one is asked
   for, a new construction, **Focus of a paraboloid**, makes the focus a point

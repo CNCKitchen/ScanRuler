@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The paraboloid fit: the residual as a true distance, the fit against
-// synthetic dishes with known vertex, axis and focal length (noise, an offset
+// synthetic paraboloids with known vertex, axis and focal length (noise, an offset
 // patch, outliers, no normals), the analytic Jacobian against differences, and
-// the seed-to-paraboloid pipeline on a dish mesh with a flange round it.
+// the seed-to-paraboloid pipeline on a paraboloid mesh with a flat skirt round it.
 import { describe, expect, it } from 'vitest'
 import { buildMeshGraph } from '../src/core/geometry/buildGraph'
 import { fitParaboloidFromSeed, fitParaboloidOnSelection } from '../src/core/fit/fitParaboloidFromSeed'
@@ -35,22 +35,22 @@ const truth = (f: number): Paraboloid => ({ vx: VERTEX[0], vy: VERTEX[1], vz: VE
 const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 const angleDeg = (a: Vec3, b: Vec3) => (Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180) / Math.PI
 
-interface DishSpec {
+interface ParaboloidSpec {
   f: number
   /** The sampled disk of the aperture plane: its centre off the axis and its
-   *  radius. Past the radius it is an offset reflector with no vertex in it. */
+   *  radius. Past the radius it is an offset patch with no vertex in it. */
   offset: number
   radius: number
   count: number
   noise?: number
   outliers?: number
   seed?: number
-  /** Normals face the focus when true (a dish scanned from the front). */
+  /** Normals face the focus when true (scanned from the focus side). */
   normalsIn?: boolean
 }
 
 /** Points on a paraboloid with exact normals, noisy along the normal. */
-function sampleDish(s: DishSpec): { positions: Float32Array; normals: Float32Array } {
+function sampleParaboloid(s: ParaboloidSpec): { positions: Float32Array; normals: Float32Array } {
   const [u, v] = orthoBasis(AXIS)
   const rand = mulberry32(s.seed ?? 7)
   const positions = new Float32Array(s.count * 3)
@@ -75,8 +75,8 @@ function sampleDish(s: DishSpec): { positions: Float32Array; normals: Float32Arr
   return { positions, normals }
 }
 
-function fit(spec: DishSpec, k = 3) {
-  const { positions, normals } = sampleDish(spec)
+function fit(spec: ParaboloidSpec, k = 3) {
+  const { positions, normals } = sampleParaboloid(spec)
   const r = fitParaboloidClipped(positions, normals, allIndices(spec.count), k)
   expect(r).not.toBeNull()
   return { r: r!, positions, normals }
@@ -91,7 +91,7 @@ describe('the paraboloid residual', () => {
     }
     // From the focus the nearest point is the vertex, f away, on the concave side.
     expect(paraboloidResidual(p, ...focusOf(p))).toBeCloseTo(-40, 6)
-    const { positions } = sampleDish({ f: 40, offset: 0, radius: 50, count: 50 })
+    const { positions } = sampleParaboloid({ f: 40, offset: 0, radius: 50, count: 50 })
     for (let i = 0; i < 50; i++) expect(Math.abs(paraboloidResidual(p, positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]))).toBeLessThan(1e-4)
   })
 
@@ -105,7 +105,7 @@ describe('the paraboloid residual', () => {
   })
 
   it('aligns with the exact normals, and says which side a foot normal faces', () => {
-    const { positions, normals } = sampleDish({ f: 40, offset: 0, radius: 50, count: 200 })
+    const { positions, normals } = sampleParaboloid({ f: 40, offset: 0, radius: 50, count: 200 })
     for (let i = 0; i < 200; i++) {
       const j = i * 3
       expect(paraboloidNormalAlign(p, positions[j], positions[j + 1], positions[j + 2], normals[j], normals[j + 1], normals[j + 2])).toBeGreaterThan(1 - 1e-6)
@@ -119,7 +119,7 @@ describe('the paraboloid residual', () => {
 })
 
 describe('the paraboloid fit', () => {
-  it('recovers a prime-focus dish exactly without noise', () => {
+  it('recovers a prime-focus paraboloid exactly without noise', () => {
     const { r } = fit({ f: 45, offset: 0, radius: 60, count: 3000 })
     expect(dist([r.model.vx, r.model.vy, r.model.vz], VERTEX)).toBeLessThan(1e-4)
     expect(dist(focusOf(r.model), focusOf(truth(45)))).toBeLessThan(1e-4)
@@ -127,13 +127,13 @@ describe('the paraboloid fit', () => {
     expect(r.sigma).toBeLessThan(1e-4)
   })
 
-  it('places vertex, axis and focus within the noise on a noisy deep dish', () => {
-    // f/D 0.25: a deep dish, the focus in the aperture plane.
+  it('places vertex, axis and focus within the noise on a noisy deep paraboloid', () => {
+    // f/D 0.25: a deep paraboloid, the focus in the aperture plane.
     const { r, positions } = fit({ f: 30, offset: 0, radius: 60, count: 8000, noise: 0.05 })
     expect(dist([r.model.vx, r.model.vy, r.model.vz], VERTEX)).toBeLessThan(0.02)
     expect(dist(focusOf(r.model), focusOf(truth(30)))).toBeLessThan(0.02)
     expect(angleDeg([r.model.ax, r.model.ay, r.model.az], AXIS)).toBeLessThan(0.05)
-    // The axis points the way the dish opens, towards the focus.
+    // The axis points the way the paraboloid opens, towards the focus.
     expect(r.model.ax * AXIS[0] + r.model.ay * AXIS[1] + r.model.az * AXIS[2]).toBeGreaterThan(0.999)
     expect(r.sigma).toBeGreaterThan(0.04)
     expect(r.sigma).toBeLessThan(0.06)
@@ -143,8 +143,8 @@ describe('the paraboloid fit', () => {
     expect(ext.depth).toBeCloseTo(60 ** 2 / (4 * 30), 0)
   })
 
-  it('finds an offset reflector whose patch holds no vertex', () => {
-    // An offset-fed dish: the patch centred 1.4 radii off the axis.
+  it('finds an offset paraboloid whose patch holds no vertex', () => {
+    // An offset patch: the patch centred 1.4 radii off the axis.
     const { r } = fit({ f: 50, offset: 56, radius: 40, count: 6000, noise: 0.03 })
     expect(dist(focusOf(r.model), focusOf(truth(50)))).toBeLessThan(0.1)
     expect(dist([r.model.vx, r.model.vy, r.model.vz], VERTEX)).toBeLessThan(0.2)
@@ -157,21 +157,21 @@ describe('the paraboloid fit', () => {
     expect(r.used.length).toBeLessThan(6000 * 0.98)
   })
 
-  it('does not care which way the normals point, and fits a shallow dish without any', () => {
+  it('does not care which way the normals point, and fits a shallow paraboloid without any', () => {
     const spec = { f: 40, offset: 0, radius: 50, count: 3000, noise: 0.02 }
-    const a = sampleDish(spec)
-    const b = sampleDish({ ...spec, normalsIn: false })
+    const a = sampleParaboloid(spec)
+    const b = sampleParaboloid({ ...spec, normalsIn: false })
     const fa = fitParaboloidClipped(a.positions, a.normals, allIndices(3000), 3)!
     const fb = fitParaboloidClipped(b.positions, b.normals, allIndices(3000), 3)!
     expect(dist(focusOf(fa.model), focusOf(fb.model))).toBeLessThan(1e-6)
     // f/D 0.6, and no normals to lean on.
-    const { positions } = sampleDish({ f: 72, offset: 0, radius: 60, count: 4000, noise: 0.02 })
+    const { positions } = sampleParaboloid({ f: 72, offset: 0, radius: 60, count: 4000, noise: 0.02 })
     const bare = fitParaboloidClipped(positions, null, allIndices(4000), 3)!
     expect(dist(focusOf(bare.model), focusOf(truth(72)))).toBeLessThan(0.1)
   })
 
   it('has an analytic Jacobian that matches central differences', () => {
-    const { positions } = sampleDish({ f: 40, offset: 20, radius: 60, count: 300, noise: 2, seed: 9 })
+    const { positions } = sampleParaboloid({ f: 40, offset: 20, radius: 60, count: 300, noise: 2, seed: 9 })
     // Off the truth a little, so the residuals are not all zero.
     const p = { ...truth(40), vx: VERTEX[0] + 0.7, f: 41.3 }
     const [e1, e2] = orthoBasis([p.ax, p.ay, p.az])
@@ -184,13 +184,13 @@ describe('the paraboloid fit', () => {
   })
 
   it('needs no start: the robust estimate on a patch, with a flat beside it', () => {
-    const dish = sampleDish({ f: 40, offset: 0, radius: 50, count: 3000, noise: 0.03 })
+    const para = sampleParaboloid({ f: 40, offset: 0, radius: 50, count: 3000, noise: 0.03 })
     // A third as many points on a plane at the rim's height, thrown in.
     const flat = 1000
     const positions = new Float32Array((3000 + flat) * 3)
     const normals = new Float32Array((3000 + flat) * 3)
-    positions.set(dish.positions)
-    normals.set(dish.normals)
+    positions.set(para.positions)
+    normals.set(para.normals)
     const [u, v] = orthoBasis(AXIS)
     const rand = mulberry32(4)
     for (let i = 0; i < flat; i++) {
@@ -206,14 +206,14 @@ describe('the paraboloid fit', () => {
   })
 })
 
-/** A dish as a triangle grid (z = ρ²/4f, the vertex at the origin, opening
- *  along +Z) with a flat flange round its rim at the rim's height. */
-function dishWithFlange(f: number, radius: number, flange: number, rings = 40, segments = 96): Float32Array {
+/** A paraboloid as a triangle grid (z = ρ²/4f, the vertex at the origin, opening
+ *  along +Z) with a flat skirt round its rim at the rim's height. */
+function paraboloidWithSkirt(f: number, radius: number, skirt: number, rings = 40, segments = 96): Float32Array {
   const rimZ = (radius * radius) / (4 * f)
   const at = (rho: number, th: number): [number, number, number] => [rho * Math.cos(th), rho * Math.sin(th), rho <= radius ? (rho * rho) / (4 * f) : rimZ]
   const rhos: number[] = []
   for (let i = 0; i <= rings; i++) rhos.push((radius * i) / rings)
-  for (let i = 1; i <= 6; i++) rhos.push(radius + (flange * i) / 6)
+  for (let i = 1; i <= 6; i++) rhos.push(radius + (skirt * i) / 6)
   const tris: number[] = []
   for (let i = 0; i + 1 < rhos.length; i++) {
     for (let k = 0; k < segments; k++) {
@@ -225,9 +225,9 @@ function dishWithFlange(f: number, radius: number, flange: number, rings = 40, s
   return Float32Array.from(tris)
 }
 
-describe('the seed-to-paraboloid pipeline on a dish mesh', () => {
+describe('the seed-to-paraboloid pipeline on a paraboloid mesh', () => {
   const f = 30, radius = 40
-  const graph = buildMeshGraph({ kind: 'soup', positions: dishWithFlange(f, radius, 15) })
+  const graph = buildMeshGraph({ kind: 'soup', positions: paraboloidWithSkirt(f, radius, 15) })
   const seedAt = (x: number, y: number) => {
     let best = 0, bestD = Infinity
     for (let v = 0; v < graph.vertexCount; v++) {
@@ -240,7 +240,7 @@ describe('the seed-to-paraboloid pipeline on a dish mesh', () => {
     return best
   }
 
-  it('grows over the whole bowl from a click on it, and stops at the flange', () => {
+  it('grows over the whole surface from a click on it, and stops at the skirt', () => {
     const out = fitParaboloidFromSeed(graph, [seedAt(15, 9)], SETTINGS)
     expect(out.kind).toBe('paraboloid')
     expect(out.focalLength).toBeCloseTo(f, 1)
@@ -253,18 +253,18 @@ describe('the seed-to-paraboloid pipeline on a dish mesh', () => {
     expect(out.diameter).toBeLessThan(2 * radius + 0.5)
     expect(out.depth).toBeCloseTo((out.diameter / 2) ** 2 / (4 * f), 3)
     for (const v of out.region) expect(Math.hypot(graph.positions[v * 3], graph.positions[v * 3 + 1])).toBeLessThanOrEqual(radius + 0.5)
-    // A marked selection of the same bowl gives the same paraboloid.
+    // A marked selection of the same surface gives the same paraboloid.
     const sel = fitParaboloidOnSelection(graph, out.region, SETTINGS)
     expect(sel.focalLength).toBeCloseTo(f, 1)
   })
 
-  it('fails on the flange instead of inventing a dish', () => {
+  it('fails on the skirt instead of inventing a paraboloid', () => {
     expect(() => fitParaboloidFromSeed(graph, [seedAt(50, 0)], SETTINGS)).toThrow(/paraboloid/i)
   })
 
   it('names the limit on a surface too flat to place a focus', () => {
-    // A patch of a very long-focus dish across a few millimetres.
-    const flat = buildMeshGraph({ kind: 'soup', positions: dishWithFlange(1e6, 5, 5, 8, 24) })
+    // A patch of a very long-focus paraboloid across a few millimetres.
+    const flat = buildMeshGraph({ kind: 'soup', positions: paraboloidWithSkirt(1e6, 5, 5, 8, 24) })
     const all = allIndices(flat.vertexCount)
     expect(() => fitParaboloidOnSelection(flat, all, SETTINGS)).toThrow(/paraboloid/i)
   })

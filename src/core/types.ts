@@ -136,9 +136,9 @@ export interface Torus {
   r: number
 }
 
-/** A paraboloid of revolution — a dish, a reflector: the points p with
+/** A paraboloid of revolution — for example an antenna reflector or a mirror: the points p with
  *  h = ρ²/4f, h the height above the vertex along the axis and ρ the
- *  distance off it. The axis is unit and points the way the dish opens,
+ *  distance off it. The axis is unit and points the way the paraboloid opens,
  *  towards its focus at v + f·a. */
 export interface Paraboloid {
   vx: number
@@ -266,7 +266,7 @@ export interface ParaboloidFit extends FitBase {
   kind: 'paraboloid'
   /** The vertex: where the axis meets the surface. */
   center: Vec3
-  /** Unit axis, pointing the way the dish opens. */
+  /** Unit axis, pointing the way the paraboloid opens. */
   axis: Vec3
   focalLength: number
   /** Across the region's widest reach off the axis, and the depth of the

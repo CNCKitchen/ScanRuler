@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The paraboloid of revolution: a dish, a reflector, a lamp's mirror. Six
+// The paraboloid of revolution: an antenna reflector, a mirror. Six
 // parameters — the vertex, the axis it opens along, the focal length.
 //
 // The residual is the true distance to the surface, not the height along
-// the axis: a deep dish's rim is steep, and a height residual there both
+// the axis: a deep paraboloid's rim is steep, and a height residual there both
 // overstates the misfit and pulls the fit. In the meridian half-plane the
 // foot of a point (ρ, h) on h = t²/4f solves a cubic in t, taken in closed
 // form and polished by Newton.
@@ -14,7 +14,7 @@
 // the points' least-spread direction and their mean normal. On each a
 // paraboloid is a linear fit, h = k(u² + v²) + b·u + c·v + e, which places
 // the vertex and f at once; the one leaving the smallest median miss is
-// polished. A patch well off the vertex — an offset reflector — is the case
+// polished. A patch well off the vertex — an offset paraboloid — is the case
 // the normal-line axis is there for: its patch normal is not the axis at all.
 //
 // The polish is damped Gauss–Newton over all six parameters, the axis
@@ -26,7 +26,7 @@ import { clippedRefit, type ClippedRefit } from './clip'
 import { centroidOf, orthoBasis, solveLinear, symmetricEigen3, symmetricEigenN } from './linalg'
 import { ransacConsensus } from './ransac'
 
-/** The focus: the point a dish concentrates what comes in along its axis. */
+/** The focus: the point a paraboloid concentrates what comes in along its axis. */
 export const focusOf = (p: Paraboloid): Vec3 => [p.vx + p.f * p.ax, p.vy + p.f * p.ay, p.vz + p.f * p.az]
 
 /** The model of an element's fit — what the fit's own functions take. */
@@ -73,7 +73,7 @@ function meridian(p: Paraboloid, x: number, y: number, z: number) {
 }
 
 /** Signed distance to the surface: positive on its convex side, away from
- *  the focus — behind a dish's reflecting face. */
+ *  the focus — behind its reflecting face. */
 export function paraboloidResidual(p: Paraboloid, x: number, y: number, z: number): number {
   const { h, rho, t } = meridian(p, x, y, z)
   const d = Math.hypot(t - rho, (t * t) / (4 * p.f) - h)
@@ -420,8 +420,8 @@ export function fitParaboloidClipped(positions: Float32Array, normals: Float32Ar
 /** How wide the points reach off the axis, and what the paraboloid's depth
  *  is out to there: the diameter of the circle round the axis through the
  *  region's farthest point, and the height of that circle above the vertex
- *  (ρ²/4f). Of the whole dish when the vertex was scanned; a patch off the
- *  vertex reads the dish it would belong to. */
+ *  (ρ²/4f). Of the whole paraboloid when the vertex was scanned; a patch off the
+ *  vertex reads the paraboloid it would belong to. */
 export function paraboloidExtent(positions: Float32Array, idx: ArrayLike<number>, p: Paraboloid): { diameter: number; depth: number } {
   let hi = 0
   for (let i = 0; i < idx.length; i++) {
@@ -446,7 +446,7 @@ export interface ParaboloidRansac {
 /** Robust paraboloid estimate on a local patch: the estimate on the whole
  *  patch, and on random subsets of its first vertices — the surface the
  *  click was on — each scored by median residual; the winner refined on its
- *  consensus set. The whole-patch estimate is the one a clean dish wins
+ *  consensus set. The whole-patch estimate is the one a clean paraboloid wins
  *  with, the subsets the ones that find it when a neighbouring face has
  *  been taken into the patch. */
 export function ransacParaboloid(positions: Float32Array, normals: Float32Array, patch: Uint32Array, opts: { iterations?: number; seed?: number } = {}): ParaboloidRansac | null {

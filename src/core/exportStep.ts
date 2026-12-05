@@ -121,7 +121,7 @@ function writeElement(w: StepWriter, name: string, fit: StepGeometry): number {
     // STEP has no paraboloid surface. A surface of revolution sweeping a
     // PARABOLA would do, but the surface is trimmed by the parabola's
     // parameter, which ISO 10303-42 and Open CASCADE's reader scale
-    // differently (2·f·t against ρ), so the dish would arrive at one size
+    // differently (2·f·t against ρ), so the paraboloid would arrive at one size
     // here and another there; and as a body it reads back invalid. The
     // callers leave paraboloids out.
     case 'paraboloid':
