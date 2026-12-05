@@ -73,11 +73,11 @@ export interface AxialWindow {
   end: number
 }
 
-export type ElementKind = 'point' | 'line' | 'plane' | 'sphere' | 'cylinder' | 'cone' | 'circle' | 'torus'
+export type ElementKind = 'point' | 'line' | 'plane' | 'sphere' | 'cylinder' | 'cone' | 'circle' | 'torus' | 'paraboloid'
 
 /** The kinds that are measured by fitting to the scan surface. Points are
- *  picked, lines only constructed; these five run the worker pipeline. */
-export type FittedElementKind = 'sphere' | 'cylinder' | 'cone' | 'plane' | 'torus'
+ *  picked, lines only constructed; these six run the worker pipeline. */
+export type FittedElementKind = 'sphere' | 'cylinder' | 'cone' | 'plane' | 'torus' | 'paraboloid'
 
 export interface Sphere {
   cx: number
@@ -134,6 +134,21 @@ export interface Torus {
   R: number
   /** The tube's radius. */
   r: number
+}
+
+/** A paraboloid of revolution — a dish, a reflector: the points p with
+ *  h = ρ²/4f, h the height above the vertex along the axis and ρ the
+ *  distance off it. The axis is unit and points the way the dish opens,
+ *  towards its focus at v + f·a. */
+export interface Paraboloid {
+  vx: number
+  vy: number
+  vz: number
+  ax: number
+  ay: number
+  az: number
+  /** Focal length, > 0. */
+  f: number
 }
 
 /** What every fit reports regardless of geometry: the RMS form deviation and
@@ -247,6 +262,19 @@ export interface TorusFit extends FitBase {
   spineCoverage: number
 }
 
+export interface ParaboloidFit extends FitBase {
+  kind: 'paraboloid'
+  /** The vertex: where the axis meets the surface. */
+  center: Vec3
+  /** Unit axis, pointing the way the dish opens. */
+  axis: Vec3
+  focalLength: number
+  /** Across the region's widest reach off the axis, and the depth of the
+   *  paraboloid out to there (ρ²/4f). */
+  diameter: number
+  depth: number
+}
+
 export interface PlaneFit extends FitBase {
   kind: 'plane'
   /** Middle of the fitted patch (lies in the plane). */
@@ -271,7 +299,7 @@ export interface CircleFit extends FitBase {
 
 /** The geometry of one element — everything except the (large) list of mesh
  *  vertices a fitted one was measured on. */
-export type FitData = SphereFit | CylinderFit | ConeFit | PlaneFit | PointFit | LineFit | CircleFit | TorusFit
+export type FitData = SphereFit | CylinderFit | ConeFit | PlaneFit | PointFit | LineFit | CircleFit | TorusFit | ParaboloidFit
 
 /** How an element came to be, and what is needed to rebuild it: fitted
  *  elements re-fit from their seeds with their own fit settings, picked
@@ -332,3 +360,4 @@ export type FitOutput = FitData & WithRegion
 
 export type SphereFitOutput = SphereFit & WithRegion
 export type TorusFitOutput = TorusFit & WithRegion
+export type ParaboloidFitOutput = ParaboloidFit & WithRegion

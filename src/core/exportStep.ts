@@ -118,6 +118,15 @@ function writeElement(w: StepWriter, name: string, fit: StepGeometry): number {
       return w.add(`RECTANGULAR_TRIMMED_SURFACE('${label}',#${surf},0.,${num(TWO_PI)},0.,${num(TWO_PI)},.T.,.T.)`)
     }
 
+    // STEP has no paraboloid surface. A surface of revolution sweeping a
+    // PARABOLA would do, but the surface is trimmed by the parabola's
+    // parameter, which ISO 10303-42 and Open CASCADE's reader scale
+    // differently (2·f·t against ρ), so the dish would arrive at one size
+    // here and another there; and as a body it reads back invalid. The
+    // callers leave paraboloids out.
+    case 'paraboloid':
+      throw new Error('A paraboloid has no STEP form.')
+
     // A circle is a curve in either form, the way a line is: reference
     // geometry to sketch against, not a body.
     case 'circle': {

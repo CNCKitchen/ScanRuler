@@ -6,6 +6,7 @@
 
 import type { MeshUnits } from '../core/meshUnits'
 import { useStore } from '../state/store'
+import { freshCounters } from '../state/elementModel'
 import { useDeviation } from '../state/deviationStore'
 import { useThickness } from '../state/thicknessStore'
 import { sheetKeyOf, sheetOf, useFlat, type FlatSubject, type SheetState } from '../state/flatStore'
@@ -372,7 +373,8 @@ function scanPartState(p: ScanPart): Partial<ReturnType<typeof useStore.getState
     alignDraft: null,
     nextId: p.nextId,
     nextNumber: p.nextNumber,
-    nextOfKind: p.nextOfKind as ReturnType<typeof useStore.getState>['nextOfKind'],
+    // A project from before a kind existed has no counter for it: start one.
+    nextOfKind: { ...freshCounters(), ...p.nextOfKind },
     nextDimensionId: p.nextDimensionId,
     nextOfDimGroup: p.nextOfDimGroup,
     settings: p.settings,

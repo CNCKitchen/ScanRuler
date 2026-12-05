@@ -119,7 +119,8 @@ export const saveBuilt = (file: BuiltFile | null) => {
  *  to export. */
 export async function buildElementsStep(): Promise<BuiltFile | null> {
   const store = useStore.getState()
-  const els = store.elements.filter((e) => e.fit)
+  // A paraboloid has no sound STEP form (see core/exportStep), so it stays out.
+  const els = store.elements.filter((e) => e.fit && e.fit.kind !== 'paraboloid')
   const groups = sectionStepGroups()
   const onSections = groups.reduce((n, g) => n + g.elements.length, 0)
   const blocks = groups.reduce((n, g) => n + (g.prisms?.length ?? 0), 0)

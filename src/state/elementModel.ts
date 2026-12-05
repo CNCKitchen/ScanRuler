@@ -575,4 +575,5 @@ export const freshCounters = (): Record<ElementKind, number> => ({
   cone: 1,
   circle: 1,
   torus: 1,
+  paraboloid: 1,
 })

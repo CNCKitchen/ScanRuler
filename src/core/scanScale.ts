@@ -133,6 +133,8 @@ export function scaleFit(fit: FitData, s: number): FitData {
       return { ...fit, ...base, center, radius: fit.radius * s, radius1: fit.radius1 * s, radius2: fit.radius2 * s, length: fit.length * s }
     case 'torus':
       return { ...fit, ...base, center, majorRadius: fit.majorRadius * s, minorRadius: fit.minorRadius * s }
+    case 'paraboloid':
+      return { ...fit, ...base, center, focalLength: fit.focalLength * s, diameter: fit.diameter * s, depth: fit.depth * s }
     case 'plane':
       return { ...fit, ...base, center, extentU: fit.extentU * s, extentV: fit.extentV * s }
     case 'circle':

@@ -15,7 +15,7 @@ import {
 import { buildElementReport } from '../src/core/deviation/report'
 import { deviationStats } from '../src/core/deviation/deviation'
 import { applyExtension } from '../src/core/elements/extend'
-import type { CylinderFit, PlaneFit, PointFit, SphereFit, TorusFit, Vec3 } from '../src/core/types'
+import type { CylinderFit, ParaboloidFit, PlaneFit, PointFit, SphereFit, TorusFit, Vec3 } from '../src/core/types'
 
 const NO_RESIDUALS = { sigma: 0, usedPoints: 0, regionSize: 0 }
 const FACING = { side: 1 as const, maxNormalDeviation: (DEFAULT_FACING_DEG * Math.PI) / 180 }
@@ -209,6 +209,42 @@ describe('deviation from a torus', () => {
   it('leaves a point on the axis unmeasured', () => {
     const { positions, normals } = scan([[[0, 0, 0], [1, 0, 0]]])
     expect(computeElementDeviation(ring, positions, normals, ANY_FACING)[0]).toBeNaN()
+  })
+})
+
+describe('deviation from a paraboloid', () => {
+  /** A dish of focal length 10 opening along +Z, vertex at the origin, fitted out to a 40 wide rim. */
+  const dish: ParaboloidFit = { kind: 'paraboloid', ...NO_RESIDUALS, center: [0, 0, 0], axis: [0, 0, 1], focalLength: 10, diameter: 40, depth: 10 }
+
+  it('reads the distance off the bowl, positive away from the focus, within the rim as fitted', () => {
+    const down: Vec3 = [0, 0, -1]
+    const { positions, normals } = scan([
+      // On the axis, 0.1 below the vertex: outside the bowl.
+      [[0, 0, -0.1], down],
+      // On the bowl at ρ = 15 (z = 5.625), pushed 0.2 along its normal away
+      // from the focus: (ρ/2f, −1) over its length, (0.6, −0.8).
+      [[15 + 0.2 * 0.6, 0, 5.625 - 0.2 * 0.8], [0.6, 0, -0.8]],
+      // And 0.2 the other way, towards the focus.
+      [[15 - 0.2 * 0.6, 0, 5.625 + 0.2 * 0.8], [0.6, 0, -0.8]],
+      // Past the rim: not measured.
+      [[30, 0, 22.5], [0.8, 0, -0.6]],
+    ])
+    const v = computeElementDeviation(dish, positions, normals, ANY_FACING)
+    expect(v[0]).toBeCloseTo(0.1, 5)
+    expect(v[1]).toBeCloseTo(0.2, 4)
+    expect(v[2]).toBeCloseTo(-0.2, 4)
+    expect(v[3]).toBeNaN()
+    expect(isDeviationTarget(dish)).toBe(true)
+    expect(describeTarget(dish)).toMatch(/paraboloid, f 10.000 mm, ⌀40.000 mm as drawn/)
+  })
+
+  it('reads which side the material is on from the scan, as for the other kinds', () => {
+    // A shell scanned from the front: its normals face the focus, against the element's outward side.
+    const { positions, normals } = scan([
+      [[10, 0, 2.5], [-0.447, 0, 0.894]],
+      [[0, 10, 2.5], [0, -0.447, 0.894]],
+    ])
+    expect(detectMaterialSide(dish, positions, normals, 5)).toBe(-1)
   })
 })
 

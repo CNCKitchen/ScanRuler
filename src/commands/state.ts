@@ -39,6 +39,7 @@ import { useCommandActivity } from './activity'
 import { readStateBriefs, readStateSections } from './stateSections'
 import { guideRead, listGuides } from './guides'
 import { describeView } from './core/view'
+import { focusOf, paraboloidOfFit } from '../core/fit/paraboloid'
 import { serverTooOld } from './agentLink'
 import { pageStale, STALE_PAGE } from './stalePage'
 
@@ -93,7 +94,8 @@ export function describeElement(el: Element) {
     kind: el.kind,
     status: el.status === 'fitting' ? 'fitting' : el.fit ? 'done' : 'failed',
     visible: el.visible,
-    fit: el.fit ?? null,
+    // A paraboloid's focus is derived, but what an agent reads it for.
+    fit: el.fit?.kind === 'paraboloid' ? { ...el.fit, focus: focusOf(paraboloidOfFit(el.fit)) } : (el.fit ?? null),
     ...(el.measured ? { measured: el.measured } : {}),
     source:
       src.type === 'fitted'

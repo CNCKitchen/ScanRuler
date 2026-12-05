@@ -148,6 +148,25 @@ function ownedGeometry(mesh: THREE.Mesh): THREE.BufferGeometry | undefined {
   return mesh.userData.ownedGeometry as THREE.BufferGeometry | undefined
 }
 
+/** The bowl of a paraboloid fit about +Y, from its vertex at the origin to
+ *  the fitted region's rim, moved `grow` off the surface along its normal —
+ *  the way away from the focus — for the stroke round it. */
+function paraboloidLathe(fit: { focalLength: number; diameter: number }, grow: number): THREE.LatheGeometry {
+  const f = Math.max(fit.focalLength, 1e-9)
+  const rim = Math.max(fit.diameter / 2, 1e-5)
+  const pts: THREE.Vector2[] = []
+  const steps = 40
+  for (let i = 0; i <= steps; i++) {
+    const rho = (rim * i) / steps
+    const h = (rho * rho) / (4 * f)
+    // The unit normal there, (ρ/2f, −1) over its length.
+    const k = rho / (2 * f)
+    const len = Math.hypot(k, 1)
+    pts.push(new THREE.Vector2(rho + (grow * k) / len, h - grow / len))
+  }
+  return new THREE.LatheGeometry(pts, 64)
+}
+
 /** What one element's marks are drawn with, kept for as long as the element
  *  exists, drawn or not. A material let go takes its shader program with it
  *  once nothing else holds that program, and the next one drawn compiles it
@@ -674,6 +693,18 @@ export class Overlays {
       return
     }
 
+    if (fit.kind === 'paraboloid') {
+      // Grown along the profile's normals, as the torus's tube is: a scale of
+      // the dish would move its rim and its vertex by different margins.
+      const geo = paraboloidLathe(fit, t)
+      const mesh = new THREE.Mesh(geo, mat)
+      mesh.position.set(...fit.center)
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...fit.axis).normalize())
+      this.selectionGroup.add(mesh)
+      this.selectionCleanup.push(() => geo.dispose())
+      return
+    }
+
     const mesh = this.buildShape(fit, mat)
     if (fit.kind === 'sphere' || fit.kind === 'circle') {
       mesh.scale.setScalar(Math.max(fit.radius, 1e-5) + t)
@@ -845,6 +876,16 @@ export class Overlays {
       mesh.userData.ownedGeometry = geo
       return mesh
     }
+    if (fit.kind === 'paraboloid') {
+      // The bowl out to the fitted region's rim, as the cylinder is drawn
+      // whole; its own geometry, the mesh carrying it for disposal.
+      const geo = paraboloidLathe(fit, 0)
+      const mesh = new THREE.Mesh(geo, material)
+      mesh.position.set(...fit.center)
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...fit.axis).normalize())
+      mesh.userData.ownedGeometry = geo
+      return mesh
+    }
     if (fit.kind === 'circle') {
       const geo = this.ringOf(fit.radius, CIRCLE_TUBE_PX, 12, 96)
       const mesh = new THREE.Mesh(geo, material)
@@ -929,6 +970,11 @@ export class Overlays {
       const lift = (fit.majorRadius + fit.minorRadius) * 1.1
       return [out.x * lift, out.y * lift, out.z * lift]
     }
+    if (fit.kind === 'paraboloid') {
+      const out = this.acrossAxis(fit.axis)
+      const lift = (fit.diameter / 2) * 1.1
+      return [out.x * lift, out.y * lift, out.z * lift]
+    }
     // A point's and a line's pin goes up the screen instead (placeLabel).
     if (fit.kind === 'point' || fit.kind === 'line') return [0, 0, 0]
     const lift = Math.max(fit.extentU, fit.extentV) * 0.12
@@ -965,6 +1011,12 @@ export class Overlays {
       const half = fit.minorRadius * 1.6
       a = center.clone().addScaledVector(dir, -half)
       b = center.clone().addScaledVector(dir, half)
+    } else if (fit.kind === 'paraboloid') {
+      // From a little behind the vertex to past the rim's plane, along the
+      // way the dish opens.
+      const dir = new THREE.Vector3(...fit.axis).normalize()
+      a = center.clone().addScaledVector(dir, -fit.depth * 0.15)
+      b = center.clone().addScaledVector(dir, fit.depth * 1.3)
     } else if (fit.kind === 'circle') {
       const dir = new THREE.Vector3(...fit.normal).normalize()
       a = center

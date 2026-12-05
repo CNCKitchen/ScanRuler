@@ -11,6 +11,7 @@ import type { ElementKind, ElementSource, FitData, SigmaPreset, Vec3 } from './t
 import { diameterRange, verdictLines, type EvaluatedDimension } from './dimensions'
 import { hasDiameter } from './elements/assumed'
 import { describeConstruction } from './elements/construct'
+import { focusOf, paraboloidOfFit } from './fit/paraboloid'
 import { basePlaneOf } from './basePlanes'
 import {
   extendedSpans,
@@ -71,6 +72,8 @@ export function formatPrimary(fit: FitData, units: DisplayUnits = 'mm'): string 
       return `∠ ${(fit.halfAngle * 2).toFixed(2)}°`
     case 'torus':
       return `R ${fmtLen(fit.minorRadius, units, 3)}`
+    case 'paraboloid':
+      return `f ${fmtLen(fit.focalLength, units, 3)}`
     case 'plane':
       return isFitted(fit) ? `σ ${fmtLen(fit.sigma, units, 4)}` : ''
     case 'point':
@@ -128,6 +131,8 @@ export function formatDetail(fit: FitData, units: DisplayUnits = 'mm'): string {
       return `σ ${len(fit.sigma, 4)}${form} · Ø ${bare(fit.radius1 * 2, 3)}–${len(fit.radius2 * 2, 3)} · arc ${Math.round(fit.coverage)}° · ${points}`
     case 'torus':
       return `σ ${len(fit.sigma, 4)}${form} · ring Ø ${len(fit.majorRadius * 2, 3)} · tube ${Math.round(fit.tubeCoverage)}° · round ${Math.round(fit.spineCoverage)}° · ${points}`
+    case 'paraboloid':
+      return `σ ${len(fit.sigma, 4)}${form} · Ø ${len(fit.diameter, 3)} × ${len(fit.depth, 3)} deep · ${points}`
     case 'plane':
       return isFitted(fit)
         ? `${bare(fit.extentU * 2, 2)} × ${len(fit.extentV * 2, 2)} patch${form} · ${points}`
@@ -222,6 +227,13 @@ export function buildSummary(
       lines.push(`  centre: ${pos(f.center)}`)
       lines.push(`  axis direction: ${formatVec(f.axis)}`)
       lines.push(`  tube arc: ${Math.round(f.tubeCoverage)}°, round the ring: ${Math.round(f.spineCoverage)}°`)
+    } else if (f.kind === 'paraboloid') {
+      const focus = focusOf(paraboloidOfFit(f))
+      lines.push(`  focal length: ${len(f.focalLength)}`)
+      lines.push(`  vertex: ${pos(f.center)}`)
+      lines.push(`  focus: ${pos(focus)}`)
+      lines.push(`  axis direction (opening): ${formatVec(f.axis)}`)
+      lines.push(`  over the fitted region: diameter ${len(f.diameter)}, depth ${len(f.depth)}`)
     } else if (f.kind === 'plane') {
       lines.push(`  point: ${pos(f.center)}`)
       lines.push(`  normal: ${formatVec(f.normal)}`)

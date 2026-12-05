@@ -8,12 +8,13 @@
 // that still get in are peeled off the rim afterwards. A plain flood bounded
 // by the turn between neighbouring normals sits beside it, fitting nothing.
 
-import type { Cone, Cylinder, MeshGraph, Plane, Sphere, Torus } from '../types'
+import type { Cone, Cylinder, MeshGraph, Paraboloid, Plane, Sphere, Torus } from '../types'
 import { acquireStamps } from '../geometry/scratch'
 import { coneNormalAlign, coneNormalSigned, coneResidual, fitConeClipped } from './cone'
 import { cylinderResidual, fitCylinderClipped } from './cylinder'
 import { fitPlaneClipped, planeResidual } from './plane'
 import { fitSphereClipped } from './sphere'
+import { fitParaboloidClipped, paraboloidNormalAlign, paraboloidResidual } from './paraboloid'
 import { fitTorusClipped, torusNormalAlign, torusResidual } from './torus'
 import { inBox, type FitGuide } from './guide'
 
@@ -461,6 +462,30 @@ export function growTorusRegion(
     refit: (positions, idx, t) => {
       const fit = fitTorusClipped(positions, idx, 3, t)
       return fit && { model: fit.torus, sigma: fit.sigma }
+    },
+  }, guide)
+}
+
+/** Grow the paraboloid's surface around the seed — a dish, a reflector. The
+ *  band floor hangs off the focal length, the scale the curvature is read
+ *  at, capped at the scan's diagonal so a shallow dish does not take a
+ *  floor wider than the part. */
+export function growParaboloidRegion(
+  g: MeshGraph,
+  seeds: ArrayLike<number>,
+  init: Paraboloid,
+  initSigma: number,
+  initCount: number,
+  guide?: FitGuide,
+): GrowResult<Paraboloid> | null {
+  return growRegion(g, seeds, init, initSigma, initCount, {
+    cosMax: COS_CYLINDER_MAX,
+    band: (p, sigma) => Math.max(3.5 * sigma, 0.004 * Math.min(p.f, g.bboxDiag)),
+    residual: paraboloidResidual,
+    align: paraboloidNormalAlign,
+    refit: (positions, idx, p) => {
+      const fit = fitParaboloidClipped(positions, g.normals, idx, 3, p)
+      return fit && { model: fit.model, sigma: fit.sigma }
     },
   }, guide)
 }

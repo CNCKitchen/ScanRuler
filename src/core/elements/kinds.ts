@@ -27,6 +27,7 @@ export const ELEMENT_KINDS: readonly ElementKindInfo[] = [
   { id: 'cone', label: 'Cone', noun: 'cone' },
   { id: 'circle', label: 'Circle', noun: 'circle' },
   { id: 'torus', label: 'Torus', noun: 'round' },
+  { id: 'paraboloid', label: 'Paraboloid', noun: 'dish' },
 ]
 
 export function elementKindInfo(id: ElementKind): ElementKindInfo {
