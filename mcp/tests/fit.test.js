@@ -403,3 +403,20 @@ test('a spilled answer goes to the folder of the scan open now — never to the 
   assert.equal(opened.error, false, opened.text)
   assert.equal(await spillFolder(), join(part, 'scanruler-work'))
 })
+
+test('a project saved into a folder is one scanruler_write writes a report into, beside it', async () => {
+  const part = join(dir, 'reverseengineer', '33_underRider')
+  await mkdir(join(part, 'scan'), { recursive: true })
+  await writeFile(join(part, 'scan', 'rider.stl'), Buffer.alloc(84))
+  assert.equal((await call('scan_open', { path: join(part, 'scan', 'rider.stl') })).error, false)
+  const saved = join(dir, 'Documents', 'underRider')
+  await mkdir(saved, { recursive: true })
+  // Not a folder of this server's yet: refused.
+  const before = await call('scanruler_write', { path: join(saved, 'early.md'), text: 'x' })
+  assert.equal(before.error, true, before.text)
+  assert.equal((await call('project_save', { path: join(saved, 'UnderRider_CAD.scanruler') })).error, false)
+  assert.equal((await call('scanruler_status')).json.folders[0], saved)
+  const written = await call('scanruler_write', { path: join(saved, 'report.md'), text: '# Report\n' })
+  assert.equal(written.error, false, written.text)
+  assert.equal(await readFile(join(saved, 'report.md'), 'utf8'), '# Report\n')
+})

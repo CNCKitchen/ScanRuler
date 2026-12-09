@@ -20,7 +20,7 @@ import { emptyHit } from '../../../src/core/deviation/surface'
 import type { Vec3 } from '../../../src/core/types'
 import { addScaled, cross, dot, len, normalize, scale, sub } from '../../../src/core/vec'
 import { frameKey, sketchFrameOn } from '../../../src/core/section/frame'
-import { bodyMaker, farReach, frameMap, ISLAND_IDS, islandId, liftPoint, liftRegions, loftProfile, moveProfiles, profileMiddle, profilesMeetAxis, profileSpan, routeSweepGeometry, sketchPieces, sweepPath, toolsOf, type BuildStep, type VariableEdge, type FaceProfile, type PlaneGeometry, type TrimPrimitive } from './features'
+import { bodyMaker, farReach, frameMap, ISLAND_IDS, islandId, liftPoint, liftRegions, loftProfile, moveProfiles, profileMiddle, profilesMeetAxis, profileSpan, routeSweepGeometry, sketchChains, sweepPath, toolsOf, type BuildStep, type VariableEdge, type FaceProfile, type PlaneGeometry, type TrimPrimitive } from './features'
 import { grazingJoinsWords, lostPickWords, mendNearTangent, mendPoles, mendWords, type NearTangentJoin, openEndsWords, poleWords, profileAcrossAxis } from './profiles'
 import { foldWords, loftFoldRefusal, sectionsNormal } from './loftFold'
 import { composeHistory, rectangleLoop, type FaceHistory, type KernelMesh, type LoopPiece, type ReKernel, type Shape, type StepCheck, type StepLabel, type StepMend, type StepPart, type Tracked } from './kernel'
@@ -761,7 +761,7 @@ export class Builder {
     const pieces: LoopPiece[] = patch.full
       ? [{ kind: 'circle', center: fit.origin, normal: fit.axis, radius: fit.radius }]
       : [{ kind: 'arc', a: on(patch.start), m: on(patch.start + patch.sweep / 2), b: on(patch.start + patch.sweep) }]
-    const face = k.sheet(pieces, fit.axis, patch.from, patch.to)
+    const face = k.sheet([pieces], fit.axis, patch.from, patch.to)
     return {
       face,
       report: { rms: fit.rms, max: fit.max, net: { u: 0, v: 0 }, points, shape: 'cylinder', radius: fit.radius, rmsFree: fit.rmsFree, relations: fit.relations },
@@ -2004,7 +2004,7 @@ export class Builder {
   private sheetPlaced(step: Extract<BuildStep, { kind: 'sheet' }>): Extract<BuildStep, { kind: 'sheet' }> {
     const placed = this.placed.get(step.sketchId)
     if (!placed?.changed) return step
-    return { ...step, pieces: sketchPieces(placed), dir: placed.frame.normal }
+    return { ...step, chains: sketchChains(placed), dir: placed.frame.normal }
   }
 
   /** A loft's profiles from its sketches as the build placed them. */
@@ -2312,6 +2312,11 @@ export class Builder {
       case 'shell': {
         const found = this.findFaces(step.body, step.faces, step.id, { asked: step.facesWhere })
         if ('lost' in found) throw new Error(`The face this shell opens is gone (was: ${found.lost}).`)
+        // Faces asked for and none found — optional picks all missed on the
+        // body as it stands now: shelled, the body would come out closed
+        // and hollow, and the cuts after it take it whole (33_underRider).
+        if (found.hashes.length === 0 && (step.faces.length > 0 || (step.facesWhere?.length ?? 0) > 0))
+          throw new Error(`None of the faces this shell opens is found on ${body.name} now — every pick is optional and missed. Shelled so, it would be closed and hollow: pick the faces to open again, or give no faces for a closed hollow body.`)
         return k.shellTracked(body.shape, found.hashes, step.thickness)
       }
       case 'fillet':
@@ -4335,7 +4340,12 @@ export class Builder {
         const settled = this.settle(c.id, c.body.name, c.shape, c.origins, stepId, false, [], true)
         this.saySplit('The cut', c.body.name, settled, stepId)
         ids.push(...settled)
-      } else this.bodies.delete(c.id)
+      } else {
+        // Said, not left to be found: the features after it that work on
+        // the body fail as on one gone (33_underRider).
+        this.stepWarnings.push(`The cut takes the whole of ${c.body.name}: nothing of it is left, and a feature after this one that works on it fails.`)
+        this.bodies.delete(c.id)
+      }
     }
     return ids
   }
@@ -4472,7 +4482,7 @@ export class Builder {
   /** A sheet of a sketch's pieces, from the sketch as the build placed it. */
   private sheetOf(step: Extract<BuildStep, { kind: 'sheet' }>): Shape {
     const placed = this.sheetPlaced(step)
-    return this.kernel.sheet(placed.pieces, placed.dir, placed.from, placed.to)
+    return this.kernel.sheet(placed.chains, placed.dir, placed.from, placed.to)
   }
 
   /** A loft through sketches' profiles, from the sketches as the build
@@ -4567,23 +4577,39 @@ export class Builder {
     if (!toFace && typeof step.from === 'number' && typeof step.to === 'number' && Math.abs(step.to - step.from) < 1e-9) {
       throw new Error('The extrusion has no length.')
     }
-    if (Math.abs(step.draftDeg) > 1e-9) return trimByPlanes(this.kernel, taperedPrism(this.kernel, step, faces, toFace), planes, step.origin)
+    /** The profile's middle, and where the line through it along the
+     *  extrusion meets a plane, as an offset along it from the sketch. */
+    const middle = (): Vec3 => {
+      const middles = faces.flatMap((f) => k.faces(f).map((x) => x.centroid))
+      return middles.length > 0 ? scale(middles.reduce((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]), 1 / middles.length) : step.origin
+    }
+    const meetsAt = (plane: PlaneGeometry, at: Vec3): number => {
+      const c = dot(step.dir, plane.normal)
+      if (Math.abs(c) < 1e-9) throw new Error('A plane this extrusion reaches to runs along it, so it never ends it.')
+      return dot(sub(at, step.origin), step.dir) + dot(sub(plane.origin, at), plane.normal) / c
+    }
+    // Between two planes, what lies between them is kept wherever the sketch
+    // is — on one of them, or to one side of both: each plane trims what is
+    // past it seen from midway between the two, not from the sketch
+    // (CNCKitchen/scanruler#153).
+    let seenFrom = step.origin
+    if (!toFace && typeof step.from !== 'number' && typeof step.to !== 'number') {
+      const at = middle()
+      const a = meetsAt(step.from, at)
+      const b = meetsAt(step.to, at)
+      if (Math.abs(a - b) < 1e-9) throw new Error('The extrusion has no length.')
+      seenFrom = addScaled(at, step.dir, (a + b) / 2 - dot(sub(at, step.origin), step.dir))
+    }
+    if (Math.abs(step.draftDeg) > 1e-9) return trimByPlanes(this.kernel, taperedPrism(this.kernel, step, faces, toFace), planes, seenFrom)
     const far = planes.length > 0 ? farReach(step.origin, step.dir, sketch ?? { entities: [], constraints: [], nextId: 1 }, planes) : 0
     const lo = typeof step.from === 'number' ? step.from : -far
     let hi = typeof step.to === 'number' ? step.to : far
     // Towards the plane or face it reaches to, whichever side of the sketch
     // it lies on — where the line through the profile's middle meets it.
     const end = toFace ?? (typeof step.from === 'number' && typeof step.to !== 'number' ? step.to : null)
-    if (end) {
-      const c = dot(step.dir, end.normal)
-      if (Math.abs(c) < 1e-9) throw new Error('A plane this extrusion reaches to runs along it, so it never ends it.')
-      const middles = faces.flatMap((f) => k.faces(f).map((x) => x.centroid))
-      const at = middles.length > 0 ? scale(middles.reduce((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]), 1 / middles.length) : step.origin
-      const meets = dot(sub(at, step.origin), step.dir) + dot(sub(end.origin, at), end.normal) / c
-      hi = meets >= lo ? far : -far
-    }
+    if (end) hi = meetsAt(end, middle()) >= lo ? far : -far
     const parts = faces.map((f) => k.extrude(f, step.dir, Math.min(lo, hi), Math.max(lo, hi)))
-    return trimByPlanes(this.kernel, fuseAll(this.kernel, parts), planes, step.origin)
+    return trimByPlanes(this.kernel, fuseAll(this.kernel, parts), planes, seenFrom)
   }
 
   /** An extrude up to a curved face of a body (`face`), or up to the body

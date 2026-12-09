@@ -34,7 +34,7 @@ import { dimensionKind } from '../core/parameters'
 import { curveMoved, projectEdge, projectFaceOutline, projectSketchEntity, retakeMoved } from '../core/project'
 import { arcsOfChain, chainsOfEdges, segmentChain } from '../core/segment'
 import { splineCurve, splineSamples } from '../core/sketchSpline'
-import { type BoxSide, deviationsAt, type HeldAlong, overshootOf } from '../core/pointsFit'
+import { type BoxSide, deviationsAt, type HeldAlong, overshootOf, pointsTolerance } from '../core/pointsFit'
 import { fitPointsChain } from '../state/reSketchDraft'
 import { addConstraint, addEntity, addPolygon, anchorPoint, arcPoint, arcThrough, addRectangle, addRectangleCentre, addTurnedRectangle, type AnchorAt, anchorsOf, cloneSketch, type Constraint, constraintEntities, type ConstraintInput, type ConstraintKind, DIMENSION_KINDS, emptySketch, endsOf, type EntityInput, entityOf, inferRelations, patternPieces, POLYGON_MAX_SIDES, type PolygonFit, QUADRANTS, relationTakes, renumbered, type Sketch, type SketchArc, type SketchEntity, type SketchPatternSpec, type SketchSpline, splineJoint, splinePointIndex, TOUCH_MM } from '../core/sketch'
 import { insetChains, insetKeeps, likeStation, runFactsWords, STATION_FOLD_HELP, stationFaults, type StationLoop, stationLoop } from '../core/stations'
@@ -921,8 +921,9 @@ export interface FitDraftOut {
   through?: ThroughOut
   /** The chains of typed points, by their place in fitted: the points and
    *  the pieces — what givenOut reads them again on once the sketch is
-   *  solved for good. Not for the answer. */
-  given?: { fitted: number; points: Vec2[]; pieces: number[] }[]
+   *  solved for good, and the tolerance the chain was cut at. Not for the
+   *  answer. */
+  given?: { fitted: number; points: Vec2[]; pieces: number[]; tolerance: number }[]
 }
 
 const fitOptionsOf = (fit: FitIn): FitOptions => ({
@@ -1253,6 +1254,15 @@ export function fitDraftShared(p: PreparedFit): FitDraftOut {
  *  first. */
 const DEVIATIONS_LISTED = 20
 
+/** How many of its cut tolerances a chain of typed points may miss one of
+ *  them by before its answer warns: the points are exact, and fitted
+ *  pieces that run millimetres off them are another outline — two lines
+ *  13 mm off a shallow R3063 arc came back ok (33_underRider). */
+const GIVEN_MISS_TOLERANCES = 10
+/** The miss each fitted chain was warned of, to take back when it is read
+ *  again. */
+const missSaid = new WeakMap<FittedOut, string>()
+
 /** A chain of typed points read on its pieces as they lie in `sketch`: the
  *  most any point misses them by, each point's miss worst first, and
  *  whether they run past the box round the points. */
@@ -1295,7 +1305,7 @@ function fitGiven(p: PreparedFit, given: readonly GivenChain[]): FitDraftOut {
       const lines = entityOf(sketch, l.piece)?.kind === 'line' && entityOf(sketch, l.on)?.kind === 'line'
       junctions.push({ run: fitted.length, end: { piece: l.piece, at: l.at }, on: l.on, at: [round4(l.point[0]) + 0, round4(l.point[1]) + 0], held: 'end', ...(l.tangent ? (lines ? { collinear: true as const } : { tangent: true as const }) : {}), constraints: l.constraints })
     }
-    reads.push({ fitted: fitted.length, points: g.points, pieces: ids })
+    reads.push({ fitted: fitted.length, points: g.points, pieces: ids, tolerance: p.fit.tolerance ?? pointsTolerance(g.points) })
     fitted.push({ chain: i, closed: g.closed, points: g.points.length, pieces: ids.map((id) => ({ id, kind: entityOf(sketch, id)?.kind ?? 'gone' })), ...(made.held.length > 0 ? { heldAlong: made.held } : {}) })
   })
   re().setSketch(sketch)
@@ -1316,6 +1326,19 @@ export function givenOut(fit: FitDraftOut | undefined, sketch: Pick<Sketch, 'ent
     const f = fit.fitted[g.fitted]
     if (!f) continue
     Object.assign(f, givenReading(sketch, g.points, g.pieces))
+    // Read again once solved for good: the miss said before goes.
+    const before = missSaid.get(f)
+    const rest = before && f.warning ? f.warning.replace(before, '').trim() : f.warning
+    missSaid.delete(f)
+    if (rest) f.warning = rest
+    else delete f.warning
+    const worst = f.deviations?.[0]
+    if (worst && worst.mm > GIVEN_MISS_TOLERANCES * g.tolerance) {
+      // units-ok: an answer for the agent — in millimetres always.
+      const miss = `The pieces miss point ${worst.point} by ${worst.mm} mm, more than ${GIVEN_MISS_TOLERANCES} times the tolerance the points were cut at (${round4(g.tolerance)} mm): they do not follow the points there. A long shallow curve fits as arcs: 1 — read the pieces before building on them.`
+      f.warning = f.warning ? `${f.warning} ${miss}` : miss
+      missSaid.set(f, miss)
+    }
     f.pieces = (f.pieces ?? []).map((x) => {
       const e = entityOf(sketch, x.id)
       return e && (e.kind === 'arc' || e.kind === 'circle') ? { ...x, r: round4(e.r) } : x

@@ -5,6 +5,72 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.13.0 — 2026-12-09
+
+- **A cone fits a chamfer** (2026-12-07). Fitting a cone found the centre of
+  its circles first and the taper after, putting one circle through rings of
+  different radii: on a short arc of a chamfer the centre went far off, and
+  the fit with it. On coarse meshes a third of the cones came out off their
+  own points. The centre, radius and taper are now solved together, and a
+  chamfer meshed as one strip between its two edges is fitted through its
+  two rings.
+- **An extrusion between two planes keeps what lies between them**
+  (2026-12-06, Reverse engineer, issue 153). With the extent *Between two
+  planes*, each plane cut away what lay past it as seen from the sketch. That
+  only works with the sketch between the two: a sketch drawn on one of them,
+  which is the usual case, kept the right side or ran off the other way
+  without end, depending on which way that plane faced, and with both planes
+  to one side of the sketch the body ran from the nearer one back past the
+  sketch. Each plane now trims as seen from midway between the two, with a
+  taper as well. Two planes that meet the extrusion at the same place are
+  refused as having no length. Thanks to tomfarnham for following up.
+- **A sheet gets a face for every piece of its sketch** (2026-12-04). In the
+  Reverse engineer, pieces that did not follow on from the ones before them
+  in the order the sketch stores them (an arc refitted or retyped, say) were
+  left out without a word, and the sheet still said ok: a side profile of
+  nine pieces came out with four faces. The pieces are now run end to end
+  before the sheet is made. Pieces apart from each other, or branching, each
+  make faces of their own on the one sheet. Any profile whose pieces do not
+  meet end to end is now refused, naming the pieces.
+- **A shell that would open nothing is refused** (2026-12-04). When every
+  face pick was optional and none named a face, the shell came out closed
+  and hollow, and the next cut took the whole body away. Now the shell is
+  refused when it is added, and fails with the reason when its picks stop
+  naming a face after an edit further up the list. A cut that takes the
+  whole of a body now says so.
+- **A long shallow curve fits as the arcs asked for** (2026-12-04).
+  `arcs: 1` was refused for a curve sweeping under 6°, such as an R3063 side
+  of a moulding over 131 mm. When the number of arcs is given, the fit now
+  takes them. Fitted from typed points without `arcs`, the same curve came
+  out as two lines 90 mm off the points, because the first line was laid
+  along the 0.7 mm end of the box round them; a line's end is now only held
+  on its point there. A chain of typed points whose pieces miss a point by
+  more than ten times the tolerance now carries a warning.
+- **A failed shell names the creases and slivers first** (2026-12-04). A
+  wall's offset fails most often where two faces meet a few degrees off
+  tangent, at an edge far shorter than the wall, or on a face far narrower
+  than it. The kernel's check passes all of them. A housing's shell failed
+  six times while its diagnosis blamed thin spots; the cause was a 0.09 mm
+  edge the rounds left where a round met an arc joined but not tangent. The
+  diagnosis now reads these off the body before trying any shell: faces
+  meeting at 0.02° to 5°, edges under a tenth of the wall, faces under a
+  tenth of it wide. It names them first, outlined red on the part, with the
+  repair, and then what the shell's tries found.
+- **A sketch's answer names joins a hair off tangent** (2026-12-04). Joins
+  that turn a little were said (`kinks`) only from 0.2°. Two arcs fitted
+  apart meet at whatever angle their fits left, often a tenth of a degree,
+  and a round there leaves the short edge a shell fails at. Joins where an
+  arc meets are now said from 0.01°, and two lines from 0.06°, where
+  `collinearPieces` leaves off. Under a degree the fix says to hold the join
+  tangent first.
+- **A change's answer lists 40 faces and 40 edges in all** (2026-12-04). It
+  used to list 20 of each per body, so an extrude of six solids listed every
+  face and edge of each. Bodies past the limit are counted only.
+- **scanruler-mcp: a report can be written beside a saved project**
+  (2026-12-04). `scanruler_write` now writes into the folder `project_save`
+  saved into, as its description said, and not only into folders a scan or
+  project was opened from.
+
 ## 0.12.3 — 2026-12-03
 
 - **Known Ø on a cylinder, plain scan under the elements, grips that stand

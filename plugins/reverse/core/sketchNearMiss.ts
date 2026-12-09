@@ -214,9 +214,16 @@ export function collinearPieces(sketch: Sketch): { pieces: [number, number]; at:
   return out
 }
 
-/** Under this turn, degrees, a join is a line drawn straight; over it, up
- *  to KINK_MAX_DEG, a crease the fit left. */
-const KINK_MIN_DEG = 0.2
+/** Under this turn, degrees, two lines are one drawn straight — where
+ *  collinearPieces takes them (ONE_LINE_SIN); over it, up to KINK_MAX_DEG,
+ *  a crease the fit left. */
+const KINK_MIN_DEG = (Math.asin(ONE_LINE_SIN) * 180) / Math.PI
+/** — and where an arc meets the join: under this, degrees, it runs on
+ *  tangent as near as a solve puts it. Two arcs fitted apart meet at
+ *  whatever angle their fits left, a tenth of a degree as soon as three:
+ *  rounded, the crease left a 0.09 mm edge a shell then failed at
+ *  (33_underRider). */
+const KINK_MIN_ARC_DEG = 0.01
 /** Over this, a corner someone meant, degrees — as far as a round's failure
  *  names a shallow crease (diagnose.ts). */
 const KINK_MAX_DEG = 5
@@ -262,9 +269,10 @@ export function kinkedJoins(sketch: Sketch): Kink[] {
           const [u, v] = [awayFrom(a, ea), awayFrom(b, eb)]
           // Straight on, the two leave the join opposite ways.
           const deg = (Math.atan2(Math.abs(u[0] * v[1] - u[1] * v[0]), -(u[0] * v[0] + u[1] * v[1])) * 180) / Math.PI
-          if (deg < KINK_MIN_DEG || deg > KINK_MAX_DEG || meant(a.id, b.id)) continue
+          const least = a.kind === 'line' && b.kind === 'line' ? KINK_MIN_DEG : KINK_MIN_ARC_DEG
+          if (deg < least || deg > KINK_MAX_DEG || meant(a.id, b.id)) continue
           if (drawn.some((e) => e.id !== a.id && e.id !== b.id && meets(e, p))) continue
-          out.push({ pieces: [a.id, b.id], deg: Math.round(deg * 100) / 100, at: [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4] })
+          out.push({ pieces: [a.id, b.id], deg: deg >= 0.1 ? Math.round(deg * 100) / 100 : Number(deg.toPrecision(2)), at: [Math.round(p[0] * 1e4) / 1e4 + 0, Math.round(p[1] * 1e4) / 1e4 + 0] })
         }
       }
     }
@@ -272,11 +280,17 @@ export function kinkedJoins(sketch: Sketch): Kink[] {
   return out
 }
 
+/** Under this turn, degrees, a kink's fix holds the join tangent first. */
+const HELD_FIRST_DEG = 1
+
 /** What a kink does and the fix, in one line, by the first of them. */
 export function kinkFix(sketch: SketchFeature, kinks: readonly Kink[]): string {
   const [a, b] = kinks[0].pieces
   const line = (id: number) => entityKind(sketch, id) === 'line'
   const straight = line(a) && line(b) ? `{ kind: "collinear", line: ${a}, on: { line: ${b} } }` : `{ kind: "tangent", a: ${a}, b: ${b} }`
+  // Under a degree the join was meant to run on: held so first.
+  if (kinks[0].deg < HELD_FIRST_DEG)
+    return `A join that turns this little (${kinks[0].deg}°) was meant to run on: hold it — reverse.sketch.edit { sketch: ${JSON.stringify(sketch.name)}, add: { constraints: [${straight}] } }. Left so it is a crease in the wall: a tangent chain stops at it, a fillet along the wall breaks there, and rounded it leaves an edge of a hair's length a shell or an offset fails at.`
   return `A join that turns this little is a crease in the wall: a tangent chain stops at it, so a fillet along the wall breaks there (“a crease of ${kinks[0].deg}°”). Round it — reverse.sketch.edit { sketch: ${JSON.stringify(sketch.name)}, add: { rounds: [{ a: ${a}, b: ${b}, radius }] } }, with a radius you give, wider than the fillet to come: a join this shallow has no round for the scan to read. Or, meant straight, hold it: add.constraints ${straight}. Leave it only if the crease is the part's.`
 }
 

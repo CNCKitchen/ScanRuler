@@ -24,7 +24,7 @@ import { type ThreadStandard } from './thread'
 import type { SketchImage } from './sketchImage'
 import type { SweepRoute } from './sweepRoute'
 import { type ResolveContext } from './buildSteps'
-export { farReach, frameMap, liftPoint, liftRegions, loftProfile, moveProfiles, pickedProfiles, profileMiddle, profilesMeetAxis, profileSpan, routeSweepGeometry, sideOf, sketchPieces, sweepPath } from './profiles'
+export { farReach, frameMap, liftPoint, liftRegions, loftProfile, moveProfiles, pickedProfiles, profileMiddle, profilesMeetAxis, profileSpan, routeSweepGeometry, sideOf, sketchChains, sweepPath } from './profiles'
 export { type BuildStep, type PlaneGeometry, type ResolveContext, type SketchOnFace, SURFACE_MIN_REGION } from './buildSteps'
 
 /** A face or an edge of a body as a feature stores its pick: a

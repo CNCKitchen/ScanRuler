@@ -9,6 +9,7 @@ import type { Vec2 } from '../../../src/core/flat/types'
 import { useStore } from '../../../src/state/store'
 import { refused, run, startHeadless, type Headless } from '../../../tests/commandKit'
 import { createReverseSession, installReverseSession, type ReverseSession } from '../app/reSession'
+import { givenOut } from '../app/reSketchInput'
 import type { SketchFeature } from '../core/features'
 import { ReClient } from '../core/reClient'
 import { entityOf, entityPolyline, type SketchArc } from '../core/sketch'
@@ -74,6 +75,14 @@ const DETAIL_A: Vec2[] = [
  *  points. */
 const BEND: Vec2[] = [[0, 0], [10, 0], [20, 0], ...[30, 60, 90].map((deg): Vec2 => [20 + 10 * Math.sin((deg * Math.PI) / 180), 10 - 10 * Math.cos((deg * Math.PI) / 180)])]
 
+/** A side of a moulding: 17 points over 131 mm of an R3063 arc, its
+ *  sagitta 0.7 mm — a 2.5° sweep (33_underRider). */
+const SHALLOW_R = 3063
+const SHALLOW: Vec2[] = Array.from({ length: 17 }, (_, i): Vec2 => {
+  const u = -65.5 + (131 * i) / 16
+  return [u, Math.sqrt(SHALLOW_R ** 2 - u * u) - Math.sqrt(SHALLOW_R ** 2 - 65.5 ** 2)]
+})
+
 const sketchNamed = (name: string) => useReverse.getState().features.find((f): f is SketchFeature => f.kind === 'sketch' && f.name === name)!
 
 /** The furthest any piece of the sketch runs along +u. */
@@ -83,6 +92,37 @@ const mostU = (name: string, ids: number[]) => Math.max(...ids.flatMap((id) => e
 const tangent = (name: string, a: number, b: number) => sketchNamed(name).sketch.constraints.some((c) => c.kind === 'tangent' && ((c.a === a && c.b === b) || (c.a === b && c.b === a)))
 
 describe('a sketch fitted to typed points', () => {
+  it('fits a long shallow curve as the one arc asked for, at its radius', async () => {
+    const out = await run<Answer>('reverse.feature.add', { feature: { kind: 'sketch', name: 'Side', plane: { kind: 'world', axis: 'z' }, sketch: { fit: { points: SHALLOW, arcs: 1 } } } })
+    const f = out.fitted[0]
+    expect(f.pieces.map((p) => p.kind)).toEqual(['arc'])
+    expect(f.pieces[0].r! / SHALLOW_R).toBeCloseTo(1, 1)
+    expect(f.maxDeviation).toBeLessThan(0.05)
+    expect((f as Fitted & { warning?: string }).warning).toBeUndefined()
+  })
+
+  it('fits it without arcs as lines that keep to the points, none stood up along the box’s end', async () => {
+    const out = await run<Answer>('reverse.feature.add', { feature: { kind: 'sketch', name: 'Side', plane: { kind: 'world', axis: 'z' }, sketch: { fit: { points: SHALLOW } } } })
+    const f = out.fitted[0] as Fitted & { warning?: string }
+    // The start lies on the end of a box 0.7 mm tall: held on its point
+    // there, a line no longer laid along that end (it was 90 mm off).
+    expect(f.maxDeviation).toBeLessThan(0.2)
+    expect(f.warning).toBeUndefined()
+  })
+
+  it('warns once of pieces that miss the points by far more than the tolerance', () => {
+    const sketch = { entities: [{ id: 1, kind: 'line' as const, a: [0, 5] as Vec2, b: [100, 5] as Vec2 }] }
+    const fit = { fitted: [{ chain: 0, closed: false, points: 3, pieces: [{ id: 1, kind: 'line' }] }], given: [{ fitted: 0, points: [[0, 0], [50, 0], [100, 0]] as Vec2[], pieces: [1], tolerance: 0.1 }] }
+    givenOut(fit, sketch)
+    givenOut(fit, sketch)
+    const warning = (fit.fitted[0] as { warning?: string }).warning!
+    expect(warning).toMatch(/^The pieces miss point \d by 5 mm, more than 10 times the tolerance .+ \(0\.1 mm\)/)
+    expect(warning.match(/The pieces miss/g)).toHaveLength(1)
+    // Read again close enough, the warning goes.
+    givenOut(fit, { entities: [{ id: 1, kind: 'line', a: [0, 0.5], b: [100, 0.5] }] })
+    expect((fit.fitted[0] as { warning?: string }).warning).toBeUndefined()
+  })
+
   it('fits Detail A as three tangent arcs within 0.08 of every point, none past the phone’s width — with no scan open', async () => {
     expect(useStore.getState().fileName).toBeFalsy()
     const out = await run<Answer>('reverse.feature.add', { feature: { kind: 'sketch', name: 'Corner', plane: { kind: 'world', axis: 'z' }, sketch: { fit: { points: DETAIL_A, arcs: 3 } } } })

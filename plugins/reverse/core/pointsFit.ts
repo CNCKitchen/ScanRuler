@@ -754,7 +754,12 @@ export function refitOnPoints(sketch: Sketch, order: readonly PlacedSegment[], c
       if (!side) continue
       const hold: PathEnd = end === 'start' ? f.head : f.tail
       hold.point = point
-      hold.heading = alongSide(side, end === 'start' ? w.h0 : w.h1)
+      // An arc touches the side there and turns back; a line's end is only
+      // held on the point, as on the sheet (holdAlong) — its way along the
+      // side would lay the whole line on it: the first of two lines on a
+      // shallow arc stood up along the box's 0.7 mm end, 90 mm off the
+      // points (33_underRider).
+      if (w.e.kind !== 'line') hold.heading = alongSide(side, end === 'start' ? w.h0 : w.h1)
       delete hold.stop
       held.push({ end, side })
       more = true

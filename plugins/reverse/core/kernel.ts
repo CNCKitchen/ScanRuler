@@ -390,6 +390,16 @@ export class ReKernel {
     })
     const wire = this.occt.makeWire(edges)
     for (const e of edges) this.occt.release(e)
+    // The kernel builds a wire edge by edge in the order given and leaves
+    // out, unsaid, an edge that does not meet the run so far: refused here,
+    // not built short of it.
+    const got = this.occt.subShapeCount(wire, 'edge')
+    if (got < loop.length) {
+      this.occt.release(wire)
+      const named = loop.map((p) => p.entity).filter((id): id is number => id !== undefined)
+      const which = named.length === loop.length ? ` (the pieces ${named.join(', ')} in that order)` : ''
+      throw new KernelError(`${loop.length - got} of the ${loop.length} pieces of a chain${which} do not meet the pieces before them end to end — the chain has a gap or is out of order.`)
+    }
     return wire as Shape
   }
 
@@ -547,21 +557,35 @@ export class ReKernel {
   /** A sketch's pieces as one wire — open or closed — swept along unit
    *  `dir` from `from` to `to`: a surface, a shell of faces, not a solid.
    *  The cutter a body is split with. */
-  sheet(pieces: readonly LoopPiece[], dir: Vec3, from: number, to: number): Shape {
+  sheet(chains: readonly (readonly LoopPiece[])[], dir: Vec3, from: number, to: number): Shape {
     return run('Making the sheet', () => {
       const d = normalize(dir)
       if (!d) throw new KernelError('the sheet has no direction.')
       const lo = Math.min(from, to)
       const hi = Math.max(from, to)
       if (!(hi - lo > 1e-9)) throw new KernelError('the sheet has no height.')
-      const wire = this.wire(pieces)
+      if (chains.length === 0) throw new KernelError('the sheet has no pieces.')
       const start = scale(d, lo)
-      const moved = this.occt.translate(wire, start[0], start[1], start[2])
       const sweep = scale(d, hi - lo)
-      const shell = this.occt.extrude(moved, sweep[0], sweep[1], sweep[2])
-      this.occt.release(wire)
-      this.occt.release(moved)
-      return shell as Shape
+      // Each chain its own wire, run end to end (sketchChains); the sheets
+      // of chains apart are one shape together.
+      const shells: number[] = []
+      try {
+        for (const chain of chains) {
+          const wire = this.wire(chain)
+          const moved = this.occt.translate(wire, start[0], start[1], start[2])
+          this.occt.release(wire)
+          shells.push(this.occt.extrude(moved, sweep[0], sweep[1], sweep[2]))
+          this.occt.release(moved)
+        }
+      } catch (e) {
+        for (const s of shells) this.occt.release(s)
+        throw e
+      }
+      if (shells.length === 1) return shells[0] as Shape
+      const whole = this.occt.makeCompound(shells)
+      for (const s of shells) this.occt.release(s)
+      return whole as Shape
     })
   }
 

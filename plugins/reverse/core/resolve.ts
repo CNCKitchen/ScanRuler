@@ -13,7 +13,7 @@ import { type AxisRef, constrainRefs, type EdgeRef, type RegionPick, type Extrud
 import type { Profile } from './kernel'
 import { moveMatrix } from './move'
 import { shadowPrimitive } from './shadowPieces'
-import { liftPoint, loftProblem, loftProfile, pickedProfiles, routeSweepGeometry, sketchPieces, sweepGeometry } from './profiles'
+import { liftPoint, loftProblem, loftProfile, pickedProfiles, routeSweepGeometry, sketchChains, sweepGeometry } from './profiles'
 import type { Region } from './regions'
 import { threadProblem } from './thread'
 import type { StoredPick } from './where'
@@ -372,10 +372,10 @@ export function resolveFeatures(
         failed(f, absent(f, f.sketchId, 'The sketch this sheet is drawn from is gone.'))
         continue
       }
-      const pieces = sketchPieces(sketch)
-      if (pieces.length === 0) failed(f, 'The sketch has no pieces to make a sheet of.')
+      const chains = sketchChains(sketch)
+      if (chains.length === 0) failed(f, 'The sketch has no pieces to make a sheet of.')
       else if (Math.abs(f.to - f.from) < 1e-9) failed(f, 'The sheet has no height.')
-      else steps.push({ kind: 'sheet', id: f.id, name: f.name, sketchId: f.sketchId, pieces, dir: sketch.frame.normal, from: f.from, to: f.to })
+      else steps.push({ kind: 'sheet', id: f.id, name: f.name, sketchId: f.sketchId, chains, dir: sketch.frame.normal, from: f.from, to: f.to })
       continue
     }
     if (f.kind === 'trim') {

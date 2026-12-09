@@ -1513,8 +1513,13 @@ export function createMcpServer({
         result = { ...result, steps }
       }
       const saved = command.returnsImage && batched ? await batchedPicture(result, args, { cwd: base, outDir, folder: args?.path ? null : await workFolderNow() }) : await saveFileResult(result, args, { cwd: base, outDir })
-      // A project saved to a file: the one a reloaded page is pointed to.
-      if (saved?.file?.path) rememberProject(saved.file.path)
+      // A project saved to a file: the one a reloaded page is pointed to,
+      // and its folder one scanruler_write writes into, as saveTo's is — a
+      // report beside the project and its STEP (33_underRider).
+      if (saved?.file?.path) {
+        rememberProject(saved.file.path)
+        if (extname(String(saved.file.path)).toLowerCase() === '.scanruler') rememberFolder(saved.file.path)
+      }
       if (saved?.holds && saved?.file?.path) {
         const lost = lostSinceLastSave(saved)
         if (lost) saved.warning = saved.warning ? `${saved.warning} ${lost}` : lost

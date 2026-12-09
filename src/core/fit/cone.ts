@@ -4,14 +4,13 @@
 // the apex, so nothing blows up as the half-angle goes to zero and the cone
 // becomes a cylinder. The fit follows the cylinder's — an axis from the
 // normals (a cone's all meet the axis at one angle, so their tips lie in a
-// plane), a circle across it, the taper read off a line of radius against
-// axial position — with three-point-and-normal candidates scored by median
-// residual (LMedS) and damped Gauss–Newton over all six parameters to finish.
+// plane), then the centre, radius and taper across it in one linear solve —
+// with three-point-and-normal candidates scored by median residual (LMedS)
+// and damped Gauss–Newton over all six parameters to finish.
 
 import type { Cone, Vec3 } from '../types'
-import { fitCircle2d } from './circle2d'
 import { clippedRefit } from './clip'
-import { centroidOf, cross, normalizeOrZ, orthoBasis, projectOntoPlane, rmsOver, solveLinear, symmetricEigen3 } from './linalg'
+import { centroidOf, cross, normalizeOrZ, orthoBasis, rmsOver, solveLinear, symmetricEigen3 } from './linalg'
 import { ransacConsensus } from './ransac'
 
 /** Orthogonal distance of a point from the cone surface (positive outside),
@@ -125,58 +124,132 @@ export function coneAxisFromNormals(normals: Float32Array, idx: ArrayLike<number
   return vectors[0]
 }
 
-/** Best cone for a fixed axis direction: place the axis with the shared 2D
- *  circle kernel in the plane across it (a cone projects to an annulus whose
- *  middle circle is centred on the axis), then read the taper straight off a
- *  line fit of radial distance against axial position. */
+/** Best cone for a fixed axis direction: the centre of its circles across
+ *  the axis, its radius and its taper, solved together. A point at height t
+ *  along the axis lies at the radius r + t·tan(phi) from it, and
+ *  |p − c|² = (r + k·t)² is linear in (cu, cv, r² − |c|², 2rk, k²). Fitting
+ *  the circle first and the taper after, as this did, put one circle through
+ *  rings of different radii: on a short arc of a chamfer its centre went far
+ *  off, and the fit with it.
+ *
+ *  Points at two heights only — a chamfer meshed as one strip between its
+ *  edges — leave t² a mix of 1 and t: the radius at each height is read off
+ *  |p − c|² = α + β·t, and the cone is the line through them. At one height
+ *  the points say nothing of the taper; it is taken as straight and left to
+ *  refinement. `step` is how far apart two heights must be to count as two;
+ *  by default sixteen times what single precision rounds the coordinates
+ *  by, which a ring of a CAD export stays within and the heights of a scan
+ *  are not held to. */
 export function fitConeOnAxis(
   positions: Float32Array,
   idx: ArrayLike<number>,
   axis: Vec3,
+  step = 0,
 ): Cone | null {
   const n = idx.length
   if (n < 6) return null
   const d = normalizeOrZ(axis)
   const [u, v] = orthoBasis(d)
+  const [mx, my, mz] = centroidOf(positions, idx)
 
-  const centre = centroidOf(positions, idx)
-  const [mx, my, mz] = centre
-
-  // Project onto the (u, v) plane through the centroid.
-  const { pu, pv } = projectOntoPlane(positions, idx, centre, u, v)
-  const fit2d = fitCircle2d(pu, pv)
-  if (!fit2d) return null
-  const { cu, cv } = fit2d
-
-  // rho against t is a straight line on a cone: rho = r + t·tan(phi).
-  let st = 0, stt = 0, sr = 0, str = 0
+  // Coordinates about the centroid, scaled to about one: the normal
+  // equations carry fourth powers.
+  let scale = 0
+  let reach = 0
   for (let i = 0; i < n; i++) {
     const j = idx[i] * 3
-    const qx = positions[j] - mx
-    const qy = positions[j + 1] - my
-    const qz = positions[j + 2] - mz
-    const t = qx * d[0] + qy * d[1] + qz * d[2]
-    const rho = Math.hypot(pu[i] - cu, pv[i] - cv)
-    st += t
-    stt += t * t
-    sr += rho
-    str += t * rho
+    scale = Math.max(scale, Math.hypot(positions[j] - mx, positions[j + 1] - my, positions[j + 2] - mz))
+    reach = Math.max(reach, Math.abs(positions[j]), Math.abs(positions[j + 1]), Math.abs(positions[j + 2]))
   }
-  const det = n * stt - st * st
-  // All points at one axial position — a circle slice — cannot say how the
-  // radius changes along the axis; call it straight and let refinement decide.
-  let tan = 0
-  let r = sr / n
-  if (det > 1e-12 * Math.max(1, stt) * n) {
-    tan = (n * str - st * sr) / det
-    r = (sr - tan * st) / n
+  if (!(scale > 0)) return null
+  const pu = new Float64Array(n)
+  const pv = new Float64Array(n)
+  const pt = new Float64Array(n)
+  for (let i = 0; i < n; i++) {
+    const j = idx[i] * 3
+    const qx = (positions[j] - mx) / scale
+    const qy = (positions[j + 1] - my) / scale
+    const qz = (positions[j + 2] - mz) / scale
+    pu[i] = qx * u[0] + qy * u[1] + qz * u[2]
+    pv[i] = qx * v[0] + qy * v[1] + qz * v[2]
+    pt[i] = qx * d[0] + qy * d[1] + qz * d[2]
   }
+
+  // The heights the points stand at: one, two, or more.
+  const sorted = pt.slice().sort()
+  const apart = Math.max((step > 0 ? step : 16 * 2 ** -24 * reach) / scale, 1e-9)
+  let lo = sorted[0]
+  let hi = sorted[0]
+  let heights = 1
+  for (let i = 1; i < n; i++) {
+    if (sorted[i] - sorted[i - 1] > apart) {
+      heights++
+      if (heights === 2) hi = sorted[i]
+    }
+  }
+  const cols = heights >= 3 ? 5 : heights === 2 ? 4 : 3
+
+  const ata = new Float64Array(cols * cols)
+  const atb = new Float64Array(cols)
+  const row = new Float64Array(5)
+  for (let i = 0; i < n; i++) {
+    row[0] = 2 * pu[i]
+    row[1] = 2 * pv[i]
+    row[2] = 1
+    row[3] = pt[i]
+    row[4] = pt[i] * pt[i]
+    const b = pu[i] * pu[i] + pv[i] * pv[i]
+    for (let a = 0; a < cols; a++) {
+      atb[a] += row[a] * b
+      for (let c = 0; c < cols; c++) ata[a * cols + c] += row[a] * row[c]
+    }
+  }
+  const sol = solveLinear(cols, ata, atb)
+  if (!sol) return null
+  const cu = sol[0]
+  const cv = sol[1]
+  const c2 = cu * cu + cv * cv
+  let r: number
+  let tan: number
+  if (cols === 5) {
+    const r2 = sol[2] + c2
+    if (!(r2 > 0)) return null
+    r = Math.sqrt(r2)
+    tan = sol[3] / (2 * r)
+  } else if (cols === 4) {
+    // The two heights as their points' means, the radius at each, and the
+    // line through them.
+    const mid = (lo + hi) / 2
+    let sa = 0, na = 0, sb = 0, nb = 0
+    for (let i = 0; i < n; i++) {
+      if (pt[i] < mid) {
+        sa += pt[i]
+        na++
+      } else {
+        sb += pt[i]
+        nb++
+      }
+    }
+    const ta = sa / na
+    const tb = sb / nb
+    const ra2 = sol[2] + c2 + sol[3] * ta
+    const rb2 = sol[2] + c2 + sol[3] * tb
+    if (!(ra2 > 0) || !(rb2 > 0)) return null
+    tan = (Math.sqrt(rb2) - Math.sqrt(ra2)) / (tb - ta)
+    r = Math.sqrt(ra2) - tan * ta
+  } else {
+    const r2 = sol[2] + c2
+    if (!(r2 > 0)) return null
+    r = Math.sqrt(r2)
+    tan = 0
+  }
+  r *= scale
   if (!Number.isFinite(r) || !(r > 0) || !Number.isFinite(tan)) return null
 
   return canonical({
-    px: mx + cu * u[0] + cv * v[0],
-    py: my + cu * u[1] + cv * v[1],
-    pz: mz + cu * u[2] + cv * v[2],
+    px: mx + scale * (cu * u[0] + cv * v[0]),
+    py: my + scale * (cu * u[1] + cv * v[1]),
+    pz: mz + scale * (cu * u[2] + cv * v[2]),
     ax: d[0],
     ay: d[1],
     az: d[2],
