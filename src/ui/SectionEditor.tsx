@@ -19,7 +19,8 @@ import {
   worldPlaneName,
   type SectionRef,
 } from '../core/section/frame'
-import { isShadow, shadowParams, type SectionKind } from '../state/sectionModel'
+import { AVERAGE_DENSITY_DEFAULT, AVERAGE_DENSITY_MAX, AVERAGE_DENSITY_MIN, AVERAGE_SAMPLES_MAX, BAND_WIDTH_DEFAULT } from '../core/section/average'
+import { averageParams, isAveraged, isShadow, shadowParams, type SectionKind } from '../state/sectionModel'
 import { sectionDraftColorOf, sectionDraftReady, useStore } from '../state/store'
 import { InfoDot } from './InfoDot'
 import { NameField, providersFor } from './RefSelect'
@@ -66,6 +67,7 @@ export function SectionEditor({
   const setName = useStore((s) => s.setSectionDraftName)
   const setKind = useStore((s) => s.setSectionDraftKind)
   const setShadow = useStore((s) => s.setSectionDraftShadow)
+  const setAverage = useStore((s) => s.setSectionDraftAverage)
   // The lengths typed here are held in millimetres and typed in the units
   // shown.
   const len = useLength()
@@ -82,11 +84,21 @@ export function SectionEditor({
   const refName = sectionRefName(draft.ref, elements)
   const radial = isRadialRef(draft.ref) ? draft.ref : null
   const shadow = isShadow(draft)
-  const kind: SectionKind = shadow ? 'shadow' : 'cut'
+  const kind: SectionKind = draft.kind ?? 'cut'
   const params = shadowParams(draft)
   const shape = shadow && draft.cut?.shadow ? draft.cut.shadow : null
+  const averaged = isAveraged(draft)
+  const avg = averageParams(draft)
+  // The figures of the average on screen, once the cut in hand is for the
+  // plane and the band the draft now names.
+  const average = averaged && draft.status === 'ready' ? (draft.cut?.average ?? null) : null
   const words = shape ? describeShadow(shape, len.units) : null
   const shownOffset = u.text(round(draft.offset))
+  // The density is read per centimetre, or per inch where lengths are shown
+  // in inches; it is held per centimetre.
+  const perUnit = len.units === 'in' ? 2.54 : 1
+  const densityWord = len.units === 'in' ? 'in' : 'cm'
+  const shownDensity = (perCm: number): string => String(Math.round(perCm * perUnit * 100) / 100)
   const shownLen = (mm: number): string => u.text(mm)
 
   const hint = !draft.axis
@@ -97,7 +109,9 @@ export function SectionEditor({
       ? 'The element this was cut along has gone; the plane stays where it was. Slide or tilt it with the gizmo, or choose another element to move it.'
       : shadow
         ? 'The scan’s outline seen along the plane’s normal — its widest extent, every indentation filled — drawn in the middle of the part. Tilt the plane with the rings to look from another way.'
-        : 'Slide the plane along its direction — drag the arrow, type the offset, or click the scan where it should cut — and tilt it by dragging one of the rings, then create.'
+        : averaged
+          ? 'Slide the plane with the arrow, tilt it with a ring, and drag either of the two small arrows on the edge of the sheet to widen or narrow the band, then create.'
+          : 'Slide the plane along its direction — drag the arrow, type the offset, or click the scan where it should cut — and tilt it by dragging one of the rings, then create.'
 
   return (
     <div className="draftbox" style={{ borderLeftColor: color }} data-test="section-editor">
@@ -109,8 +123,10 @@ export function SectionEditor({
             A section is the scan cut with a plane. It becomes a <b>source in the 2D Measure
             workspace</b>, listed there beside the flatbed image: the cut’s edges lie on the
             sheet at true size, ready to be snapped to, fitted and measured exactly like a
-            scan image’s edges.
+            scan image’s edges. There are three kinds — a cut, a band and a shadow — each
+            described below.
           </p>
+          <h4>Placing the plane</h4>
           <p>
             The plane is taken <b>across an element’s direction</b> — a plane’s normal, the
             axis of a cylinder, cone or line, a circle’s normal — or across one of the scan’s
@@ -132,11 +148,37 @@ export function SectionEditor({
             it was cut along leaves the section where it is; a datum alignment moves it with
             the part.
           </p>
+          <h4>Cut</h4>
           <p>
-            A <b>shadow</b> is the whole scan projected along the plane’s normal onto it — the
-            outline the part casts, its widest extent with every indentation filled, where a
-            cut is only what one plane passes through. It is what a straight-walled bin, a foam
-            cutout or a pocket for the part is drawn from: on the 2D sheet, then out as DXF.
+            The scan where the plane passes through it: the edges of the one line of triangles
+            the plane meets, with the scan’s noise along that line in them.
+          </p>
+          <h4>Band</h4>
+          <p>
+            Where the part is a straight extrusion about the plane — a wall, a boss, a slot
+            running through — a band reads the noise down. It takes cuts on planes evenly spaced
+            across its <b>width</b>, half on each side of the plane — {len.fmt(BAND_WIDTH_DEFAULT, 0)}{' '}
+            wide by default — at the <b>samples per {densityWord}</b> asked for, a plane every
+            half millimetre by default, as close as is worth cutting: nearer planes read the
+            same scan noise again.
+          </p>
+          <p>
+            The band is drawn as two dashed sheets with a handle on each, which drag it wider or
+            narrower in round steps; the samples’ cuts lie faint between them, and are averaged
+            onto the plane: each point of the cut moves to the mean of where the samples cross
+            beside it, on a surface facing the same way. The average is what is created,
+            measured and exported. How far the samples scatter about it is shown: the scan’s
+            noise on an extrusion, more where the shape changes along the normal — a fillet, a
+            taper, a feature that ends — which is where to narrow the width.
+          </p>
+          <h4>Shadow</h4>
+          <p>
+            The whole scan projected along the plane’s normal onto it — the outline the part
+            casts, its widest extent with every indentation filled, where a cut is only what one
+            plane passes through. It is what a straight-walled bin, a foam cutout or a pocket for
+            the part is drawn from: on the 2D sheet, then out as DXF.
+          </p>
+          <p>
             The outline is read as lines and arcs, the way a sketch is drawn, to the{' '}
             <b>tolerance</b>, and always lies outside the part: at least the <b>play</b> and at
             most the play plus twice the tolerance outside its exact silhouette. A positive play
@@ -154,7 +196,7 @@ export function SectionEditor({
       <div className="field">
         <span id="section-kind-label">Kind</span>
         <div className="keys" role="radiogroup" aria-labelledby="section-kind-label">
-          {(['cut', 'shadow'] as const).map((k) => (
+          {(['cut', 'band', 'shadow'] as const).map((k) => (
             <button
               key={k}
               type="button"
@@ -165,11 +207,13 @@ export function SectionEditor({
               title={
                 k === 'cut'
                   ? 'The scan where the plane passes through it'
-                  : 'The whole scan projected along the plane’s normal onto it — its outline'
+                  : k === 'band'
+                    ? 'Cuts across a band either side of the plane, averaged onto it — the scan’s noise read down on a wall, a boss or a slot'
+                    : 'The whole scan projected along the plane’s normal onto it — its outline'
               }
               onClick={() => setKind(k)}
             >
-              {k === 'cut' ? 'Cut' : 'Shadow'}
+              {k === 'cut' ? 'Cut' : k === 'band' ? 'Band' : 'Shadow'}
             </button>
           ))}
         </div>
@@ -217,32 +261,87 @@ export function SectionEditor({
       {/* A shadow has no offset to give: it is the same outline anywhere
           along the normal, and is drawn in the middle of the part. */}
       {!shadow && (
-        <label className="field">
-          {/* A plane still square to a coordinate axis has a coordinate, not an
-              offset: its Z is what the field holds. */}
-          <span>{isWorldAxis(draft.ref) && tilt === 0 ? `${draft.ref.toUpperCase()} (${u.word})` : `Offset (${u.word})`}</span>
-          <input
-            type="number"
-            step="any"
-            data-test="section-offset"
-            disabled={!draft.axis}
-            title="Where the plane lies along its normal, which is where it cuts the part"
-            // Re-keyed on the value, so a grip dragged in the viewport types
-            // itself into the field.
-            key={shownOffset}
-            defaultValue={shownOffset}
-            onBlur={(e) => {
-              // Text left as it was shown commits nothing: in inches it is
-              // rounded, and committing it back would move the plane.
-              const typed = typedFigure(e.target)
-              if (e.target.value !== shownOffset && typed !== null) setOffset(u.read(typed))
-              e.target.value = shownOffset
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur()
-            }}
-          />
-        </label>
+        <>
+          <label className="field">
+            {/* A plane still square to a coordinate axis has a coordinate, not an
+                offset: its Z is what the field holds. */}
+            <span>{isWorldAxis(draft.ref) && tilt === 0 ? `${draft.ref.toUpperCase()} (${u.word})` : `Offset (${u.word})`}</span>
+            <input
+              type="number"
+              step="any"
+              data-test="section-offset"
+              disabled={!draft.axis}
+              title="Where the plane lies along its normal, which is where it cuts the part"
+              // Re-keyed on the value, so a grip dragged in the viewport types
+              // itself into the field.
+              key={shownOffset}
+              defaultValue={shownOffset}
+              onBlur={(e) => {
+                // Text left as it was shown commits nothing: in inches it is
+                // rounded, and committing it back would move the plane.
+                const typed = typedFigure(e.target)
+                if (e.target.value !== shownOffset && typed !== null) setOffset(u.read(typed))
+                e.target.value = shownOffset
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur()
+              }}
+            />
+          </label>
+          {/* A band's own fields: its width, dragged on the part too, and how
+              densely it is cut. */}
+          {averaged && (
+          <label className="field">
+            <span>Band width ({u.word})</span>
+            <input
+              type="number"
+              step="any"
+              min="0"
+              data-test="section-band-width"
+              disabled={!draft.axis}
+              title="The full width of the band the cuts are averaged across, half on each side of the cutting plane — or drag either of its handles on the part"
+              key={`band-${shownLen(avg.band)}`}
+              defaultValue={shownLen(avg.band)}
+              onBlur={(e) => {
+                const typed = typedFigure(e.target)
+                if (typed !== null && typed > 0 && e.target.value !== shownLen(avg.band)) setAverage({ band: u.read(typed) })
+                e.target.value = shownLen(averageParams(useStore.getState().sectionDraft ?? {}).band)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur()
+              }}
+            />
+          </label>
+          )}
+          {averaged && (
+            <label className="field">
+              <span>Samples per {densityWord}</span>
+              <input
+                type="number"
+                step="any"
+                min={shownDensity(AVERAGE_DENSITY_MIN)}
+                max={shownDensity(AVERAGE_DENSITY_MAX)}
+                data-test="section-density"
+                title={`How densely the band is cut: ${shownDensity(AVERAGE_DENSITY_DEFAULT)} a ${densityWord} by default, a plane every ${len.fmt(10 / AVERAGE_DENSITY_DEFAULT, 1)}. Closer planes read the same scan noise again and add nothing; at most ${AVERAGE_SAMPLES_MAX} planes are cut.`}
+                key={`dens-${shownDensity(avg.perCm)}`}
+                defaultValue={shownDensity(avg.perCm)}
+                onBlur={(e) => {
+                  const v = typedFigure(e.target)
+                  if (v !== null && v > 0 && e.target.value !== shownDensity(avg.perCm)) setAverage({ perCm: v / perUnit })
+                  e.target.value = shownDensity(averageParams(useStore.getState().sectionDraft ?? {}).perCm)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur()
+                }}
+              />
+            </label>
+          )}
+          {averaged && (
+            <p className="hint" data-test="section-band-planes">
+              {avg.samples} planes, {len.fmt(avg.spacing, 2)} apart, {len.fmt(avg.half, 2)} each side of the cut.
+            </p>
+          )}
+        </>
       )}
 
       {shadow && (
@@ -346,7 +445,7 @@ export function SectionEditor({
 
       <div className="dro">
         <div className="dro-label">
-          <span>{shadow ? 'Shadow' : 'Cut'}</span>
+          <span>{shadow ? 'Shadow' : averaged ? 'Band' : 'Cut'}</span>
           {shadow
             ? words && <span data-test="section-band">{words.band}</span>
             : summary && <span data-test="section-points">{summary.points.toLocaleString('en-US')} points</span>}
@@ -384,6 +483,15 @@ export function SectionEditor({
               </b>
             ))}
         </div>
+        {average && summary && summary.chains > 0 && (
+          <p className="hint" data-test="section-average-readout">
+            Averaged over {average.samples.length} cuts across a {len.fmt(average.width * 2, 2)} band: the samples lie{' '}
+            {len.fmt(average.spread, 3)} off the average, root mean square
+            {average.matched < 0.95
+              ? `, and only ${Math.round(average.matched * 100)}% of the cut was found on every plane — the part changes shape across the band, so narrow it.`
+              : '.'}
+          </p>
+        )}
         {shape?.widened && draft.status === 'ready' && (
           <p className="hint" data-test="section-shadow-cell">
             A part this size is traced on {len.fmt(shape.cell, 2)} cells, not{' '}

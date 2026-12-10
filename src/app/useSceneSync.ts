@@ -23,7 +23,7 @@ import {
   useStore,
   orientedDraft,
 } from '../state/store'
-import { dimensionRefsOf, isExtruded, isShadow } from '../state/sectionModel'
+import { averageParams, dimensionRefsOf, isAveraged, isExtruded, isShadow } from '../state/sectionModel'
 import type {
   SceneManager,
   OverlayAngle,
@@ -567,9 +567,15 @@ export function useSceneSync({
   const sectionBlock = sectionDraft !== null && isExtruded(sectionDraft)
   // A shadow's plane is not slid: it is drawn in the middle of the part.
   const sectionSlides = !isShadow(sectionDraft)
+  // A band's width and planes, as the draft names them now — drawn, and
+  // its handles put on, for a band alone.
+  const bandParams = sectionDraft && isAveraged(sectionDraft) ? averageParams(sectionDraft) : null
+  const bandHalf = bandParams?.half ?? 0
+  const bandCount = bandParams?.samples ?? 0
   useEffect(() => {
-    sceneRef.current?.setSectionPreview(sectionFrame, sectionCut, sectionColor, sectionBlock, sectionSlides)
-  }, [sectionFrame, sectionCut, sectionColor, sectionBlock, sectionSlides])
+    const band = bandCount > 0 ? { half: bandHalf, count: bandCount } : null
+    sceneRef.current?.setSectionPreview(sectionFrame, sectionCut, sectionColor, sectionBlock, sectionSlides, band)
+  }, [sectionFrame, sectionCut, sectionColor, sectionBlock, sectionSlides, bandHalf, bandCount])
 
   // The section view: every part on the stage cut open at its plane, with
   // the gizmo that slides and tilts it — which a section being made takes

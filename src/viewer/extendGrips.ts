@@ -19,10 +19,13 @@ import { lengthDecimals } from '../core/units'
 export type PluginGripSide = string & {}
 
 /** What a grip moves: one side of an element being extended; on the gizmo
- *  a section plane wears, its offset along its normal (the arrow) or its
- *  tilt about one of its in-plane axes (the two rings); on something a
+ *  a section plane wears, its offset along its normal (the arrow), its tilt
+ *  about one of its in-plane axes (the two rings), or the width of the band
+ *  a cut is averaged over (an arrow on each of its sides); on something a
  *  plugin sets up, whatever the plugin names the grip for. */
-export type GripSide = ExtendSide | 'offset' | 'tiltU' | 'tiltV' | PluginGripSide
+export type GripSide = ExtendSide | SectionSide | PluginGripSide
+type SectionSide = 'offset' | 'tiltU' | 'tiltV' | 'bandPlus' | 'bandMinus'
+const SECTION_SIDES: readonly string[] = ['offset', 'tiltU', 'tiltV', 'bandPlus', 'bandMinus']
 
 /** A grip a plugin puts on something of its own: an arrow along `dir`, or a
  *  ring about it, in the part's coordinates. */
@@ -53,6 +56,9 @@ const FIELD_GAP_PX = 6
  *  length and its rings' radius, in pixels. */
 const SECTION_ARROW_PX = 36
 const SECTION_RING_PX = 90
+/** An arrow on a side of the band a cut is averaged over, in pixels: smaller
+ *  than the one that slides the plane, which is the gizmo's own. */
+const BAND_ARROW_PX = 26
 /** The arrow on an end of a cylinder being made, its length and its width at
  *  the base, and the thickness of the bar on an edge of a plane, in pixels. Sized
  *  on the part, a grip on a bore in a large scan was wider than the bore; held on
@@ -66,12 +72,12 @@ const EDGE_BAR_MIN_PX = 24
 const ELEMENT_SIDES: readonly string[] = [...CYLINDER_SIDES, ...PLANE_SIDES]
 
 /** The gizmo's own sides, as against an element's. */
-export function isSectionSide(side: GripSide | null): side is 'offset' | 'tiltU' | 'tiltV' {
-  return side === 'offset' || side === 'tiltU' || side === 'tiltV'
+export function isSectionSide(side: GripSide | null): side is SectionSide {
+  return side !== null && SECTION_SIDES.includes(side)
 }
 
 /** One of the app's own sides — an element's or the gizmo's. */
-export function isCoreSide(side: GripSide | null): side is ExtendSide | 'offset' | 'tiltU' | 'tiltV' {
+export function isCoreSide(side: GripSide | null): side is ExtendSide | SectionSide {
   return side !== null && (isSectionSide(side) || ELEMENT_SIDES.includes(side))
 }
 
@@ -152,6 +158,9 @@ export class ExtendGrips {
   private fit: FitData | null = null
   private plane: SectionFrame | null = null
   private planeSlides = true
+  /** The band a cut is averaged over: its half width, mm, and where on the
+   *  plane its two arrows stand — see setPlaneHandles. */
+  private band: { half: number; at: Vec3 } | null = null
   private feature: readonly PluginGrip[] = []
   /** The number field on a feature grip — its DOM label, the input in it,
    *  and which grip it stands on. Kept apart from the grips, which are
@@ -228,10 +237,14 @@ export class ExtendGrips {
   /** Put the gizmo on a section plane — an arrow along its normal whose drag
    *  is the offset, and a ring about each in-plane axis whose drag tilts the
    *  plane about it — or take it away with null. A plane that does not
-   *  `slide` (a shadow's, drawn where the part is) has the rings alone. */
-  setPlaneHandles(frame: SectionFrame | null, color: string, slides = true): void {
+   *  `slide` (a shadow's, drawn where the part is) has the rings alone. With
+   *  a `band`, an arrow stands on each side of the band a cut is averaged
+   *  over, `half` its width off the plane at `at`, pointing out: dragging
+   *  either widens or narrows the band on both sides. */
+  setPlaneHandles(frame: SectionFrame | null, color: string, slides = true, band: { half: number; at: Vec3 } | null = null): void {
     this.plane = frame
     this.planeSlides = slides
+    this.band = frame ? band : null
     this.handleColor = color
     this.hoverColor = '#ffffff'
     this.rebuild()
@@ -449,6 +462,16 @@ export class ExtendGrips {
       const ring = { screen: { size: SECTION_RING_PX, standoff: 0 } }
       this.addRing('tiltU', origin, new THREE.Vector3(...this.plane.basisU).normalize(), SECTION_RING_PX, ring)
       this.addRing('tiltV', origin, new THREE.Vector3(...this.plane.basisV).normalize(), SECTION_RING_PX, ring)
+      if (this.band) {
+        // On the sheet's edge rather than at the gizmo, which the arrow and
+        // the rings already crowd; at a band of nothing the two stand base to
+        // base on the plane, one pointing each way.
+        const n = new THREE.Vector3(...this.plane.normal).normalize()
+        const at = new THREE.Vector3(...this.band.at)
+        const screen = { size: BAND_ARROW_PX, standoff: 0 }
+        this.addGrip('bandPlus', at.clone().addScaledVector(n, this.band.half), n.clone(), BAND_ARROW_PX, { screen })
+        this.addGrip('bandMinus', at.clone().addScaledVector(n, -this.band.half), n.clone().negate(), BAND_ARROW_PX, { screen })
+      }
     }
 
     const fit = this.fit
@@ -779,6 +802,7 @@ export class ExtendGrips {
     document.removeEventListener('pointerup', this.onHandleUp)
     document.removeEventListener('pointercancel', this.onHandleUp)
     this.plane = null
+    this.band = null
     this.feature = []
     this.dropField()
     this.setHandles(null, '#ffffff')

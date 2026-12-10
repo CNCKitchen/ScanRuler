@@ -17,6 +17,13 @@
  * preview's; an extruded one stands as a translucent block in its colour
  * through the part's thickness.
  *
+ * A cut being averaged over the planes beside it (core/section/average)
+ * shows what it is averaged over: the outermost sample planes as fainter,
+ * dash-bordered sheets each side of the cutting plane, and every sample's
+ * cut as a thin faint line where it was taken, under the average drawn bold
+ * on the plane. A finished averaged cut lies in its plane rather than on the
+ * triangles, and is drawn ahead of the depth buffer like a shadow's loops.
+ *
  * While a section has nothing to cut across yet, the scan's coordinate
  * planes are on offer through the part's centre, each a faint sheet in its
  * axis's colour that lights under the cursor — see setWorldPlanes.
@@ -45,6 +52,7 @@ import { WORLD_AXES, worldCutAxis, type SectionFrame, type WorldAxis } from '../
 import { sectionStroke, type SectionGeometry } from '../core/section/lift'
 import { outlinePoints, shadowRegions, type ShadowShape } from '../core/section/shadow'
 import type { SectionCut } from '../core/section/slice'
+import { sampleOffsets, type CutAverage } from '../core/section/average'
 import type { Vec3 } from '../core/types'
 import { AXIS_COLORS } from './axisGizmo'
 import { SECTION_LINE_DEFAULT } from './lineWidths'
@@ -228,8 +236,11 @@ export class SectionOverlay {
       if (!held) this.materials.set(item.id, (held = { letGo: [] }))
       // On the surface it was cut from, and hidden with it: a section on the
       // far side of the part is read by turning the part, like its tint.
+      // An averaged cut lies in its plane, a hair off the triangles the
+      // samples were cut from, so like a shadow it is drawn ahead of the
+      // depth buffer rather than lost in the surface.
       if (item.cut)
-        this.addPolylines(this.group, this.cleanup, item.cut, item.color, 0.95, SECTION_LINE_DEFAULT, !item.cut.shadow, held)
+        this.addPolylines(this.group, this.cleanup, item.cut, item.color, 0.95, SECTION_LINE_DEFAULT, !item.cut.shadow && !item.cut.average, held)
       if (item.extrude && item.cut?.shadow) this.addBlock(this.group, this.cleanup, item.cut.shadow, item.color, held)
       if (item.elements.length > 0) this.addElements(this.group, this.cleanup, item.elements, item.color, held)
       const label = pinLabel('element-label', item.name, '', item.color)
@@ -285,7 +296,7 @@ export class SectionOverlay {
 
   /** The section being made: its plane through the part, and its cut drawn
    *  ahead of the depth buffer so every chain of it shows. Null clears. */
-  setPreview(frame: SectionFrame | null, cut: SectionCut | null, color: string, extrude = false): void {
+  setPreview(frame: SectionFrame | null, cut: SectionCut | null, color: string, extrude = false, band: { half: number; count: number } | null = null): void {
     for (const fn of this.previewCleanup) fn()
     this.previewCleanup = []
     this.previewGroup.clear()
@@ -334,9 +345,88 @@ export class SectionOverlay {
       borderMat.dispose()
     })
 
+    // The band as the draft has it now, drawn at once while a handle is
+    // dragged; the samples' cuts follow when the worker has taken them.
+    if (band) this.addSamplePlanes(frame, band, cut?.average ?? null, color, centre, half)
     if (cut)
       this.addPolylines(this.previewGroup, this.previewCleanup, cut, color, 1, SECTION_LINE_DEFAULT + 0.5, false)
     if (extrude && cut?.shadow) this.addBlock(this.previewGroup, this.previewCleanup, cut.shadow, color)
+  }
+
+  /** What a cut is being averaged over, drawn with the preview: the two
+   *  outermost sample planes as fainter sheets each side of the cutting
+   *  plane, bordered with dashes so they read as the limits of a band rather
+   *  than as planes to cut on; every plane between them as a faint outline,
+   *  so the density can be seen; and every sample's own cut, once taken, as a
+   *  thin faint line where it lies — so the average drawn bold on the plane
+   *  can be seen against what it was taken from. */
+  private addSamplePlanes(
+    frame: SectionFrame,
+    band: { half: number; count: number },
+    average: CutAverage | null,
+    color: string,
+    centre: THREE.Vector3,
+    half: number,
+  ): void {
+    const n = new THREE.Vector3(...frame.normal)
+    const u = new THREE.Vector3(...frame.basisU)
+    const v = new THREE.Vector3(...frame.basisV)
+    const sheetMat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.05,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+    const borderMat = new THREE.LineDashedMaterial({
+      color,
+      transparent: true,
+      opacity: 0.55,
+      depthTest: false,
+      dashSize: half * 0.05,
+      gapSize: half * 0.03,
+    })
+    this.previewCleanup.push(() => {
+      sheetMat.dispose()
+      borderMat.dispose()
+    })
+    for (const side of [-1, 1]) {
+      const at = centre.clone().addScaledVector(n, side * band.half)
+      const sheet = planeSheet(this.unitPlane, sheetMat, frame, at, half)
+      sheet.renderOrder = 2
+      this.previewGroup.add(sheet)
+      const corners = [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+        [-1, -1],
+      ].map(([a, b]) => at.clone().addScaledVector(u, a * half).addScaledVector(v, b * half))
+      const geo = new THREE.BufferGeometry().setFromPoints(corners)
+      const border = new THREE.Line(geo, borderMat)
+      border.computeLineDistances()
+      border.renderOrder = 3
+      this.previewGroup.add(border)
+      this.previewCleanup.push(() => geo.dispose())
+    }
+    // The planes between, each a faint outline.
+    if (band.count > 2 && band.half > 0) {
+      const inner = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.16, depthTest: false })
+      this.previewCleanup.push(() => inner.dispose())
+      for (const d of sampleOffsets(band.half, band.count)) {
+        if (Math.abs(Math.abs(d) - band.half) < 1e-9) continue
+        const at = centre.clone().addScaledVector(n, d)
+        const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([a, b]) => at.clone().addScaledVector(u, a * half).addScaledVector(v, b * half))
+        const geo = new THREE.BufferGeometry().setFromPoints(pts)
+        const line = new THREE.Line(geo, inner)
+        line.renderOrder = 3
+        this.previewGroup.add(line)
+        this.previewCleanup.push(() => geo.dispose())
+      }
+    }
+    for (const sample of average?.samples ?? []) {
+      this.addPolylines(this.previewGroup, this.previewCleanup, sample, color, 0.35, SECTION_LINE_DEFAULT * 0.5, false)
+    }
   }
 
   /** A shadow extruded: each outer loop with its holes as a shape on the

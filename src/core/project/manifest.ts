@@ -18,6 +18,7 @@ import type { MaterialSide } from '../deviation/elementField'
 import type { Probe } from '../../state/probes'
 import type { FitSettings } from '../types'
 import type { ThicknessMethod } from '../thickness/thickness'
+import { migrateAveraging } from '../section/average'
 import type { CalSource, FlatSubject, SheetState } from '../../state/flatStore'
 import type { FlatElement } from '../flat/elements'
 import type { FlatDimension } from '../flat/dimensions'
@@ -145,7 +146,9 @@ export function sectionToJson(s: Section): SectionJson {
 }
 
 export function sectionFromJson(s: SectionJson): Section {
-  return { ...s }
+  // An averaged cut saved before the band was held whole kept its width each
+  // side and a plane count; it reads as the band and its density.
+  return migrateAveraging({ ...s })
 }
 
 export type AlignResultJson = Omit<AlignResult, 'transform'> & { transform: RigidJson }

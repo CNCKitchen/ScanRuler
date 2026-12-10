@@ -25,6 +25,7 @@ import type { ScanSpot } from './geometry/nearest'
 import type { PlaneRegionReport, Segmentation, SegmentOptions } from './fit/segment'
 import type { SectionFrame } from './section/frame'
 import type { ShadowShape } from './section/shadow'
+import type { CutAverage } from './section/average'
 
 export type WorkerRequest =
   /** `crease` says whether the scan's sharp edges are to be drawn sharp —
@@ -152,6 +153,10 @@ export type WorkerRequest =
   /** Cut the scan with a plane — see core/section/slice. Chains shorter than
    *  `minLength` millimetres are dropped as specks. */
   | { type: 'section'; requestId: number; origin: Vec3; normal: Vec3; minLength: number }
+  /** The cut on a plane averaged over `samples` cuts on planes from `width`
+   *  mm one side of it to `width` the other — see core/section/average.
+   *  Answered as a section is, with the samples and figures beside it. */
+  | { type: 'section-average'; requestId: number; frame: SectionFrame; width: number; samples: number; minLength: number }
   /** The scan's shadow on a plane — see core/section/shadow. Answered as a
    *  section is, with the contour's pieces beside the polylines. */
   | { type: 'shadow'; requestId: number; frame: SectionFrame; tolerance: number; play: number; smoothDeg: number }
@@ -380,7 +385,7 @@ export type WorkerResponse =
     }
   | { type: 'transform-ok'; requestId: number }
   /** The polylines a plane cuts off the scan, in scan coordinates. */
-  | { type: 'section-ok'; requestId: number; points: Float32Array; offsets: Uint32Array; normals?: Float32Array; shadow?: ShadowShape }
+  | { type: 'section-ok'; requestId: number; points: Float32Array; offsets: Uint32Array; normals?: Float32Array; shadow?: ShadowShape; average?: CutAverage }
   | { type: 'centroid-ok'; requestId: number; result: MeshCentroid }
   | { type: 'symmetry-ok'; requestId: number; result: SymmetryPlane }
   | { type: 'flood-ok'; requestId: number; vertices: Uint32Array }

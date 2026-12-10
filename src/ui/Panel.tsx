@@ -10,7 +10,8 @@ import { usePulse } from '../app/useHints'
 import { ELEMENT_KINDS, elementKindInfo } from '../core/elements/kinds'
 import { describeCut, sectionRefName, tiltOf } from '../core/section/frame'
 import { describeShadow } from '../core/section/shadow'
-import { isExtruded } from '../state/sectionModel'
+import { averageParams, isAveraged, isExtruded } from '../state/sectionModel'
+import { fmtLen } from '../core/units'
 import { cutSummary } from '../core/section/slice'
 import { formatPrimary } from '../core/summary'
 import { describeConstruction, scanFreeMethods } from '../core/elements/construct'
@@ -441,6 +442,7 @@ export function Panel({
                   sec.cut ? (
                     <b title={where}>
                       {shadow ? `${shadow.loops} · ${shadow.area}` : `${chains} edge${chains === 1 ? '' : 's'}`}
+                      {isAveraged(sec) && ` · ${fmtLen(averageParams(sec).band, units, 1)} band`}
                       {measured > 0 && ` · ${measured} element${measured === 1 ? '' : 's'}`}
                     </b>
                   ) : sec.message ? (

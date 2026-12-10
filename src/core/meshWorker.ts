@@ -42,6 +42,7 @@ import { meshArea, meshLongEdges, readReference, sampleSpacing, subdivideForMap 
 import { buildSolidIndex, computeThickness, suggestThicknessScale } from './thickness/thickness'
 import { computeThicknessParallel, helpersFor } from './thickness/parallel'
 import { sliceMesh } from './section/slice'
+import { averageCuts, sampleOffsets } from './section/average'
 import { shadowMesh } from './section/shadow'
 import { meshCentroid } from './geometry/centroid'
 import { trianglesWithin } from './geometry/region'
@@ -933,6 +934,49 @@ function handle(msg: Exclude<WorkerRequest, { type: 'align-abort' }>): void {
       post(
         { type: 'section-ok', requestId: msg.requestId, points: cut.points, offsets: cut.offsets, normals: cut.normals },
         cut.normals ? [cut.points.buffer, cut.offsets.buffer, cut.normals.buffer] : [cut.points.buffer, cut.offsets.buffer],
+      )
+    } catch (e) {
+      post({ type: 'error', requestId: msg.requestId, message: errorText(e) })
+    }
+    return
+  }
+
+  if (msg.type === 'section-average') {
+    if (!graph) {
+      post({ type: 'error', requestId: msg.requestId, message: 'No model loaded.' })
+      return
+    }
+    try {
+      // On the aligned vertices, as a cut is. The section's own cut is the
+      // template; the sample on its plane, if the count puts one there, is
+      // that same cut rather than a second one.
+      const { frame, width, minLength } = msg
+      const { positions, indices } = graph
+      const offsets = sampleOffsets(width, msg.samples)
+      const template = sliceMesh(positions, indices, frame.origin, frame.normal, { minLength })
+      const samples = offsets.map((d) =>
+        d === 0
+          ? template
+          : sliceMesh(
+              positions,
+              indices,
+              [frame.origin[0] + frame.normal[0] * d, frame.origin[1] + frame.normal[1] * d, frame.origin[2] + frame.normal[2] * d],
+              frame.normal,
+              { minLength },
+            ),
+      )
+      const cut = averageCuts(template, frame, samples, width, offsets)
+      // Each buffer once: the template's are also a sample's.
+      const buffers = new Set<ArrayBufferLike>([cut.points.buffer, cut.offsets.buffer])
+      if (cut.normals) buffers.add(cut.normals.buffer)
+      for (const s of samples) {
+        buffers.add(s.points.buffer)
+        buffers.add(s.offsets.buffer)
+        if (s.normals) buffers.add(s.normals.buffer)
+      }
+      post(
+        { type: 'section-ok', requestId: msg.requestId, points: cut.points, offsets: cut.offsets, normals: cut.normals, average: cut.average },
+        [...buffers] as ArrayBuffer[],
       )
     } catch (e) {
       post({ type: 'error', requestId: msg.requestId, message: errorText(e) })

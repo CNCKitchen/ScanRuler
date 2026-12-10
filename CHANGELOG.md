@@ -5,6 +5,30 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## Unreleased
+
+- **A band: a section averaged over the planes beside it** (2026-12-09). A
+  cut reads the scan's noise along one line of triangles. A section can now
+  be a *Band*, beside Cut and Shadow: cuts taken across a band either side
+  of the plane, 4 mm wide unless told otherwise, at the *Samples per cm*
+  asked for — 20 by default, one every half millimetre: on the scans
+  measured for it, planes closer than that read the same scan noise again
+  and improved nothing. The plane count follows, odd so the cutting plane
+  is one of them, and is shown with the spacing. The width is typed in, or
+  dragged on the part by an arrow on each side of the band, which snaps to
+  a round figure in the units shown for the zoom. The planes are averaged
+  onto the cutting plane, each point of the cut moved to the mean of where
+  the samples cross beside it, on a surface facing the same way, so the two
+  skins of a wall stay apart. On a straight extrusion the noise averages
+  down and a fit on the sheet comes out closer; the average is what is
+  created, measured and exported. The band is drawn as two dashed sheets
+  with a faint outline for every plane between, every sample's cut faint
+  and the average bold on the plane, and the editor says how far the
+  samples scatter about it and how much of the cut every plane had — more
+  scatter, or less of the cut, where the shape changes across the band,
+  which is where to narrow it. `section.cut` takes `kind: "band"` with
+  `bandWidth` and `samplesPerCm`, and answers `averaged`.
+
 ## 0.13.0 — 2026-12-09
 
 - **A cone fits a chamfer** (2026-12-07). Fitting a cone found the centre of

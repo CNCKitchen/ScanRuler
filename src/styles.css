@@ -598,6 +598,9 @@ button.infodot:focus-visible {
   border: 1px solid var(--line);
   border-radius: var(--r);
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.17);
+  /* A long card scrolls inside itself rather than running off the window. */
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
 }
 
 .infocard > b {
@@ -623,6 +626,21 @@ button.infodot:focus-visible {
 
 .infocard-body p:last-child {
   margin-bottom: 0;
+}
+
+/* A heading inside a card's text, where it is long enough to be scanned
+   for the part wanted — a section's kinds, say: set like the card's title,
+   a step smaller, with a rule above it so each part starts plainly. */
+.infocard-body h4 {
+  font-family: var(--cond);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink);
+  margin: 11px 0 5px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
 }
 
 .infocard-body b {
