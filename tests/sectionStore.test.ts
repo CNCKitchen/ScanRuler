@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { rigidFromAxisAngle } from '../src/core/deviation/rigid'
 import { frameKey, tiltOf, turnAxis } from '../src/core/section/frame'
 import type { SectionCut } from '../src/core/section/slice'
+import { averageParams, sectionKeyOf } from '../src/state/sectionModel'
 import { sectionDraftReady, useStore, type Element } from '../src/state/store'
 import type { CylinderFit, PlaneFit } from '../src/core/types'
 
@@ -95,6 +96,55 @@ describe('the section draft', () => {
     d = useStore.getState().sectionDraft!
     expect(d.status).toBe('ready')
     expect(sectionDraftReady(d)).toBe(true)
+  })
+
+  it('makes a band, 4 mm at 20 a centimetre unless told otherwise, and keeps it with the section', () => {
+    useStore.getState().startSection()
+    useStore.getState().setSectionDraftRef(1)
+    let d = useStore.getState().sectionDraft!
+    const plain = sectionKeyOf(d.frame!, d)
+    expect(plain).toBe(frameKey(d.frame!))
+    useStore.getState().resolveSectionDraft(plain, squareCut(10))
+    expect(useStore.getState().sectionDraft!.status).toBe('ready')
+
+    // A band asks for another cut: the plain one is no preview of it.
+    useStore.getState().setSectionDraftKind('band')
+    d = useStore.getState().sectionDraft!
+    expect(d.status).toBe('slicing')
+    expect(averageParams(d)).toMatchObject({ band: 4, perCm: 20, samples: 9, half: 2 })
+    // A width of nothing is no band: ignored.
+    useStore.getState().setSectionDraftAverage({ band: 0 })
+    expect(averageParams(useStore.getState().sectionDraft!).band).toBe(4)
+    useStore.getState().setSectionDraftAverage({ band: 6, perCm: 10 })
+    d = useStore.getState().sectionDraft!
+    expect(averageParams(d)).toMatchObject({ band: 6, samples: 7 })
+    const key = sectionKeyOf(d.frame!, d)
+    expect(key).not.toBe(plain)
+    useStore.getState().resolveSectionDraft(key, squareCut(10))
+    expect(useStore.getState().sectionDraft!.status).toBe('ready')
+
+    const id = useStore.getState().commitSection()!
+    let sec = useStore.getState().sections.find((x) => x.id === id)!
+    expect(sec.kind).toBe('band')
+    expect(sec.bandWidth).toBe(6)
+    expect(sec.samplesPerCm).toBe(10)
+    expect(sec.cutKey).toBe(key)
+
+    // Edited back to a cut, the band's settings go with it.
+    useStore.getState().editSection(id)
+    d = useStore.getState().sectionDraft!
+    expect(averageParams(d)).toMatchObject({ band: 6, perCm: 10 })
+    expect(d.status).toBe('ready')
+    useStore.getState().setSectionDraftKind('cut')
+    d = useStore.getState().sectionDraft!
+    expect(d.status).toBe('slicing')
+    useStore.getState().resolveSectionDraft(frameKey(d.frame!), squareCut(10))
+    useStore.getState().commitSection()
+    sec = useStore.getState().sections.find((x) => x.id === id)!
+    expect(sec.kind).toBeUndefined()
+    expect(sec.bandWidth).toBeUndefined()
+    expect(sec.samplesPerCm).toBeUndefined()
+    expect(sec.cutKey).toBe(frameKey(sec.frame))
   })
 
   it('refuses a sphere as a reference and a plane that misses the scan', () => {

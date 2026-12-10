@@ -14,6 +14,7 @@ import { describeSection } from '../state'
 import { CommandError, type Command } from '../types'
 import { findSheetPlane, sectionLayers, type SectionOutline, type SectionPiece, type SectionSheet } from '../sectionLayers'
 import { EDGE_MIN_FEATURE_MM } from '../../core/flat/edges'
+import { AVERAGE_DENSITY_DEFAULT, AVERAGE_DENSITY_MAX, AVERAGE_DENSITY_MIN, AVERAGE_SAMPLES_MAX, BAND_WIDTH_DEFAULT } from '../../core/section/average'
 import type { Vec3 } from '../../core/types'
 import { requireMeasureFree, showWorkspace, waitFor } from './common'
 import { round4 } from '../../core/round'
@@ -38,11 +39,11 @@ function radialRefOf(across: RadialIn): SectionPlaneRef {
   return { axis: el.id, angleDeg }
 }
 
-const cut: Command<{ across: ElementRef | RadialIn; offset?: number; name?: string; kind?: 'cut' | 'shadow'; play?: number; tolerance?: number; smoothDeg?: number; extrude?: boolean }> = {
+const cut: Command<{ across: ElementRef | RadialIn; offset?: number; name?: string; kind?: 'cut' | 'band' | 'shadow'; play?: number; tolerance?: number; smoothDeg?: number; extrude?: boolean; bandWidth?: number; samplesPerCm?: number }> = {
   name: 'cut',
   title: 'Cut a section',
   description:
-    'Cut the scan with a plane and keep the cut as a section, put on the 2D sheet. across: an element with a direction (plane, cylinder, cone, line, circle) by id or name; "XY", "YZ" or "XZ" through the part’s centre; or { axis, angleDeg }, a plane through an axis turned angleDeg about it — a half section of a turned part. offset slides the plane along its normal, mm (a coordinate plane: the coordinate itself). kind "shadow" keeps the scan’s shadow instead: the whole part projected onto the plane, its outer boundary as loops read as lines and arcs (tolerance, play, smoothDeg), stood up as a block for export.step (extrude). Trap: a shadow takes no offset. Returns the section: its plane and chain count — a shadow also its loops, area and band. One undo step.',
+    'Cut the scan with a plane and keep the cut as a section, put on the 2D sheet. across: an element with a direction (plane, cylinder, cone, line, circle) by id or name; "XY", "YZ" or "XZ" through the part’s centre; or { axis, angleDeg }, a plane through an axis turned angleDeg about it — a half section of a turned part. offset slides the plane along its normal, mm (a coordinate plane: the coordinate itself). kind "band" averages cuts on planes evenly spaced across a band bandWidth wide (mm, half each side of the plane; 4 by default), samplesPerCm a centimetre (20 by default, a plane every 0.5 mm; an odd count, at most 51): on a straight extrusion the scan’s noise averages down; the answer’s averaged gives the planes and their spacing, spread (mm, RMS) how far the samples scatter, and matched how much of the cut every plane had — low where the shape changes across the band. kind "shadow" keeps the scan’s shadow instead: the whole part projected onto the plane, its outer boundary as loops read as lines and arcs (tolerance, play, smoothDeg), stood up as a block for export.step (extrude). Trap: a shadow takes no offset; bandWidth and samplesPerCm are a band’s alone. Returns the section: its plane and chain count — a shadow also its loops, area and band. One undo step.',
   input: obj(
     {
       across: oneOf(
@@ -62,16 +63,18 @@ const cut: Command<{ across: ElementRef | RadialIn; offset?: number; name?: stri
       ),
       offset: num('Along the normal, mm. A cut’s only.'),
       name: str('A name; otherwise numbered — "Section 2".', { minLength: 1 }),
-      kind: enumOf(['cut', 'shadow'], 'cut (the default), or shadow: the whole scan projected onto the plane.'),
+      kind: enumOf(['cut', 'band', 'shadow'], 'cut (the default); band: cuts across a band either side of the plane averaged onto it; or shadow: the whole scan projected onto the plane.'),
       play: num('Shadow: clearance outside the part, mm; 1 by default, negative a press fit.'),
       tolerance: num('Shadow: lines and arcs read to this, mm; 0.1 by default.', { exclusiveMinimum: 0 }),
       smoothDeg: num('Shadow: corners turning less than this are rounded, degrees; 30 by default, 0 keeps all sharp.', { minimum: 0, maximum: 180 }),
       extrude: bool('Shadow: stood up as a block through the part, for export.step; true by default.'),
+      bandWidth: num(`Band: its width, mm, both sides of the plane together; ${BAND_WIDTH_DEFAULT} by default.`, { exclusiveMinimum: 0 }),
+      samplesPerCm: num(`Band: how densely it is cut, planes per centimetre; ${AVERAGE_DENSITY_DEFAULT} by default. At most ${AVERAGE_SAMPLES_MAX} planes.`, { minimum: AVERAGE_DENSITY_MIN, maximum: AVERAGE_DENSITY_MAX }),
     },
     ['across'],
   ),
   label: () => 'cut section',
-  run: async ({ across, offset, name, kind, play, tolerance, smoothDeg, extrude }) => {
+  run: async ({ across, offset, name, kind, play, tolerance, smoothDeg, extrude, bandWidth, samplesPerCm }) => {
     requireScan()
     requireMeasureFree()
     if (kind !== 'shadow' && (play !== undefined || tolerance !== undefined || smoothDeg !== undefined || extrude !== undefined)) {
@@ -79,6 +82,9 @@ const cut: Command<{ across: ElementRef | RadialIn; offset?: number; name?: stri
     }
     if (kind === 'shadow' && offset !== undefined) {
       throw new CommandError('invalid_input', 'A shadow takes no offset: it is the same outline anywhere along the normal and is drawn in the middle of the part.')
+    }
+    if (kind !== 'band' && (bandWidth !== undefined || samplesPerCm !== undefined)) {
+      throw new CommandError('invalid_input', 'bandWidth and samplesPerCm are a band’s — give kind "band" with them.')
     }
     let ref: SectionPlaneRef
     const world = typeof across === 'string' ? parsePlaneName(across) : null
@@ -101,6 +107,9 @@ const cut: Command<{ across: ElementRef | RadialIn; offset?: number; name?: stri
       if (kind === 'shadow') {
         useStore.getState().setSectionDraftKind('shadow')
         useStore.getState().setSectionDraftShadow({ play, tolerance, smoothDeg, extrude })
+      } else if (kind === 'band') {
+        useStore.getState().setSectionDraftKind('band')
+        useStore.getState().setSectionDraftAverage({ band: bandWidth, perCm: samplesPerCm })
       }
       await sections.pumpDraft()
       const d = useStore.getState().sectionDraft

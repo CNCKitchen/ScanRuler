@@ -26,6 +26,7 @@ import type { Vec2 } from '../flat/types'
 import { rigidApplyToPoints, rigidRotateVectors, type Rigid } from '../deviation/rigid'
 import type { Vec3 } from '../types'
 import { transformFrame, type SectionFrame } from './frame'
+import type { CutAverage } from './average'
 import type { ShadowShape } from './shadow'
 
 export interface SectionCut {
@@ -41,6 +42,11 @@ export interface SectionCut {
   /** A shadow's contour as lines and arcs, and its figures — see shadow.ts.
    *  Absent on a cut. */
   shadow?: ShadowShape
+  /** What a cut averaged over the planes beside it was averaged with — the
+   *  sample cuts and the figures — see average.ts. Its points then lie in
+   *  the section's plane, not on the scan's triangles. Absent on a plain
+   *  cut and on a shadow. */
+  average?: CutAverage
 }
 
 export interface SliceOptions {
@@ -311,10 +317,12 @@ export function transformCut(cut: SectionCut, m: Rigid): SectionCut {
   rigidApplyToPoints(m, points)
   // A shadow's pieces lie in its frame's own [u, v], which moves with it.
   const shadow = cut.shadow ? { shadow: { ...cut.shadow, frame: transformFrame(cut.shadow.frame, m) } } : {}
-  if (!cut.normals) return { points, offsets: cut.offsets, ...shadow }
+  // The samples an average was taken over were cut from the same part.
+  const average = cut.average ? { average: { ...cut.average, samples: cut.average.samples.map((s) => transformCut(s, m)) } } : {}
+  if (!cut.normals) return { points, offsets: cut.offsets, ...shadow, ...average }
   const normals = cut.normals.slice()
   rigidRotateVectors(m, normals)
-  return { points, offsets: cut.offsets, normals, ...shadow }
+  return { points, offsets: cut.offsets, normals, ...shadow, ...average }
 }
 
 /**

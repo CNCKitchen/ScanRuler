@@ -12,6 +12,7 @@ import * as THREE from 'three'
 import type { LinkedView } from './cameraLink'
 import { OrthoViewport, STANDARD_VIEWS, viewAcross, type Projection, type StandardView } from './orthoViewport'
 import { AxisGizmo, type GizmoAxis } from './axisGizmo'
+import { onFramePlane } from './frameBasis'
 import { DatumStage } from './datumStage'
 import { RegionColors } from './regionColors'
 import { SurfaceMarking, colorToRgb, seenInOutline, type PaintBrush } from './marking'
@@ -370,7 +371,7 @@ export class SceneManager {
   private dressedClipped = false
   /** The gizmo a section plane wears: the section being made's, and the
    *  section view's — see applyPlaneHandles. */
-  private draftHandles: { frame: SectionFrame; color: string; slides: boolean } | null = null
+  private draftHandles: { frame: SectionFrame; color: string; slides: boolean; band: { half: number; at: Vec3 } | null } | null = null
   /** The grips on the element being made, as last handed in — put on again
    *  in the new scheme's ink when it changes. */
   private extendHandles: { fit: FitData | null; color: string } | null = null
@@ -1750,7 +1751,7 @@ export class SceneManager {
    *  open, the section view's otherwise. */
   private applyPlaneHandles(): void {
     const h = this.draftHandles ?? this.viewHandles
-    this.grips.setPlaneHandles(h?.frame ?? null, h?.color ?? '#ffffff', this.draftHandles?.slides ?? true)
+    this.grips.setPlaneHandles(h?.frame ?? null, h?.color ?? '#ffffff', this.draftHandles?.slides ?? true, this.draftHandles?.band ?? null)
   }
 
   /** Lay the cut where the tool's slice or the section view puts it, and
@@ -2708,10 +2709,32 @@ export class SceneManager {
    *  produces, with the gizmo that slides and tilts the plane. Null frame
    *  takes all three away. A plane that does not `slide` — a shadow's — has
    *  no arrow, only the rings. */
-  setSectionPreview(frame: SectionFrame | null, cut: SectionCut | null, color: string, extrude = false, slides = true): void {
-    this.sections.setPreview(frame, cut, color, extrude)
-    this.draftHandles = frame ? { frame, color, slides } : null
+  setSectionPreview(
+    frame: SectionFrame | null,
+    cut: SectionCut | null,
+    color: string,
+    extrude = false,
+    slides = true,
+    band: { half: number; count: number } | null = null,
+  ): void {
+    this.sections.setPreview(frame, cut, color, extrude, band)
+    // The band's handles stand at the middle of the preview sheet's edge
+    // along its X — the sheet is centred where the part's centre falls on
+    // the plane, and reaches 1.15 of the part's radius each way — so they
+    // sit on the drawing of the band, clear of the gizmo.
+    const at = (f: SectionFrame): Vec3 => {
+      const c = onFramePlane(f, this.modelCenter())
+      const r = this.modelRadius * 1.15
+      return [c.x + f.basisU[0] * r, c.y + f.basisU[1] * r, c.z + f.basisU[2] * r]
+    }
+    this.draftHandles = frame ? { frame, color, slides, band: band && slides ? { half: band.half, at: at(frame) } : null } : null
     this.applyPlaneHandles()
+  }
+
+  /** Millimetres one pixel spans at the zoom in force — what a dragged
+   *  handle's value snaps to a round step by. */
+  mmPerPixel(): number {
+    return this.viewport.worldPerPixel()
   }
 
   /** The coordinate planes offered to a section that has nothing to cut

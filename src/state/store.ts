@@ -338,6 +338,9 @@ interface AppState {
   /** A shadow's play and tolerance (mm) and whether it is extruded; a value
    *  that is not a number is ignored. */
   setSectionDraftShadow: (patch: { play?: number; tolerance?: number; smoothDeg?: number; extrude?: boolean }) => void
+  /** A band's full width, mm, and its density, planes per centimetre —
+   *  see core/section/average. A width of 0 or less is ignored. */
+  setSectionDraftAverage: (patch: { band?: number; perCm?: number }) => void
   /** The worker's cut for the frame keyed `cutKey`. A cut for a frame the
    *  draft has since moved on from is kept as the preview until the next one
    *  lands, but does not make the draft ready. */
@@ -1334,6 +1337,16 @@ export const useStore = create<AppState>()((set, get) => ({
       return { sectionDraft: settleSectionDraft(next) }
     }),
 
+  setSectionDraftAverage: (patch) =>
+    set((s) => {
+      const d = s.sectionDraft
+      if (!d) return {}
+      const next = { ...d }
+      if (patch.band !== undefined && Number.isFinite(patch.band) && patch.band > 0) next.bandWidth = patch.band
+      if (patch.perCm !== undefined && Number.isFinite(patch.perCm) && patch.perCm > 0) next.samplesPerCm = patch.perCm
+      return { sectionDraft: settleSectionDraft(next) }
+    }),
+
   resolveSectionDraft: (cutKey, cut) =>
     set((s) => {
       const d = s.sectionDraft
@@ -1360,7 +1373,7 @@ export const useStore = create<AppState>()((set, get) => ({
         const sections = s.sections.map((sec) => {
           if (sec.id !== editId) return sec
           // The kind and its settings are the draft's, a cut's absent.
-          const { kind: _kind, play: _play, tolerance: _tolerance, smoothDeg: _smooth, extrude: _extrude, ...rest } = sec
+          const { kind: _kind, play: _play, tolerance: _tolerance, smoothDeg: _smooth, extrude: _extrude, bandWidth: _band, samplesPerCm: _perCm, ...rest } = sec
           return {
             ...rest,
             ...specFields(d),

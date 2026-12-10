@@ -32,6 +32,7 @@ import {
 } from './core/section/frame'
 import { chainBounds, projectCut } from './core/section/slice'
 import { shadowFlatFits } from './core/section/shadow'
+import { bandSnapStep, snapBand } from './core/section/average'
 import { elementKindInfo } from './core/elements/kinds'
 import { creationMethod, takesSurface } from './core/elements/construct'
 import { extensionOf, fitWindow, isExtendable, sideValue } from './core/elements/extend'
@@ -46,7 +47,7 @@ import {
   useStore,
   type SelectMode,
 } from './state/store'
-import { dimensionRefsOf, isShadow } from './state/sectionModel'
+import { averageParams, dimensionRefsOf, isShadow } from './state/sectionModel'
 import type { GripSide, SceneManager, PickHit } from './viewer/SceneManager'
 import { isCoreSide } from './viewer/extendGrips'
 import { schemeById } from './viewer/navSchemes'
@@ -1253,6 +1254,18 @@ function Workbench() {
       if (!plane) return
       if (phase === 'start') extendStart.current = plane.offset
       else if (phase === 'move') plane.setOffset(extendStart.current + delta)
+      return
+    }
+    // An arrow on a side of the averaging band: the drag widens or narrows
+    // the band on both sides at once, in round steps for the zoom in force.
+    if (side === 'bandPlus' || side === 'bandMinus') {
+      const d = store.sectionDraft
+      if (!d) return
+      if (phase === 'start') extendStart.current = averageParams(d).half
+      else if (phase === 'move') {
+        const step = bandSnapStep(sceneRef.current?.mmPerPixel() ?? 0.1, usePrefs.getState().units)
+        store.setSectionDraftAverage({ band: snapBand(2 * (extendStart.current + delta), step) })
+      }
       return
     }
     // A ring on it: the drag tilts the plane about one of its own axes,

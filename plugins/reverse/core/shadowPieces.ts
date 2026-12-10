@@ -18,7 +18,7 @@ import { type AnchorAt, addConstraint, addEntity, arcThrough, emptySketch, type 
  *  worker has taken it, the shadow's shape. */
 export interface ShadowSource {
   name?: string
-  kind?: 'cut' | 'shadow'
+  kind?: 'cut' | 'band' | 'shadow'
   cut?: { shadow?: ShadowShape }
 }
 

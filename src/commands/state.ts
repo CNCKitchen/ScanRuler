@@ -27,7 +27,7 @@ import { sheetFrame, sheetScale } from '../app/flatSheet'
 import { useHistory, historyBlocked } from '../state/historyStore'
 import { useShell, type Workspace } from '../state/shellStore'
 import { draftHolds, useStore, type Element, type Section } from '../state/store'
-import { dimensionRefsOf, shadowParams } from '../state/sectionModel'
+import { averageParams, dimensionRefsOf, isAveraged, shadowParams } from '../state/sectionModel'
 import { useThickness } from '../state/thicknessStore'
 import { plugins } from '../plugins/registry'
 import { surfaceSource } from '../app/surfaces'
@@ -177,8 +177,21 @@ export function describeSection(sec: Section) {
     plane: { origin: sec.frame.origin, normal: sec.frame.normal, basisU: sec.frame.basisU, basisV: sec.frame.basisV },
     chains: sec.cut ? sec.cut.offsets.length - 1 : null,
     ...(sec.kind === 'shadow' ? { kind: 'shadow', ...shadowFigures(sec) } : {}),
+    ...(isAveraged(sec) ? { kind: 'band', averaged: averageFigures(sec) } : {}),
     ...(sec.message ? { message: sec.message } : {}),
   }
+}
+
+/** How a cut is averaged over the planes beside it — the band (mm, both
+ *  sides together), its density (planes a centimetre), the planes that gives
+ *  and their spacing (mm) — and, once taken, how far the samples scatter
+ *  about the average (mm, RMS) and the share of the cut every sample plane
+ *  had (0 to 1) — see core/section/average. */
+function averageFigures(sec: Section) {
+  const { band, perCm, samples, spacing } = averageParams(sec)
+  const a = sec.cut?.average
+  const r4 = (v: number) => Math.round(v * 10000) / 10000
+  return { bandWidth: band, samplesPerCm: perCm, planes: samples, spacing: r4(spacing), ...(a ? { spread: r4(a.spread), matched: r4(a.matched) } : {}) }
 }
 
 /** A shadow's settings and, once taken, its loops, area (mm², holes taken

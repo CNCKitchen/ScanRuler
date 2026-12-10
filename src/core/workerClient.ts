@@ -459,6 +459,22 @@ export class MeshWorkerClient {
    *  `tolerance`, corners turning by less than `smoothDeg` rounded — as
    *  closed polylines in scan coordinates, with the pieces and figures as
    *  `shadow`. */
+  /** The cut on a plane averaged over `samples` cuts on planes evenly
+   *  spaced from `width` mm one side of it to `width` the other — see
+   *  core/section/average. The samples and the figures come with it. */
+  async sectionAverage(frame: SectionFrame, width: number, samples: number, minLength: number): Promise<SectionCut> {
+    const requestId = this.nextId++
+    const res = await this.request<Extract<WorkerResponse, { type: 'section-ok' }>>({
+      type: 'section-average',
+      requestId,
+      frame,
+      width,
+      samples,
+      minLength,
+    })
+    return { points: res.points, offsets: res.offsets, ...(res.normals ? { normals: res.normals } : {}), ...(res.average ? { average: res.average } : {}) }
+  }
+
   async shadow(frame: SectionFrame, tolerance: number, play: number, smoothDeg: number): Promise<SectionCut> {
     const requestId = this.nextId++
     const res = await this.request<Extract<WorkerResponse, { type: 'section-ok' }>>({

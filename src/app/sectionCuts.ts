@@ -21,7 +21,7 @@ import type { SectionFrame } from '../core/section/frame'
 import { shiftShadow } from '../core/section/shadow'
 import type { SectionCut } from '../core/section/slice'
 import type { MeshWorkerClient } from '../core/workerClient'
-import { isShadow, sectionKeyOf, shadowParams, type SectionSpec } from '../state/sectionModel'
+import { averageParams, isAveraged, isShadow, sectionKeyOf, shadowParams, type SectionSpec } from '../state/sectionModel'
 import { useStore } from '../state/store'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -44,6 +44,10 @@ export function sectionCuts(clientRef: RefObject<MeshWorkerClient | null>) {
    *  scan, or its shadow — slid from the shadow in hand where only the
    *  offset has changed. */
   const take = async (frame: SectionFrame, spec: SectionSpec, held?: SectionCut): Promise<SectionCut> => {
+    if (isAveraged(spec)) {
+      const { half, samples } = averageParams(spec)
+      return clientRef.current!.sectionAverage(frame, half, samples, EDGE_MIN_FEATURE_MM)
+    }
     if (!isShadow(spec)) return clientRef.current!.section(frame.origin, frame.normal, EDGE_MIN_FEATURE_MM)
     const { play, tolerance, smoothDeg } = shadowParams(spec)
     const sh = held?.shadow

@@ -2,6 +2,7 @@
 // Sections — the scan cut by a plane, along an element or a coordinate plane —
 // as the store keeps them, and the draft one is set up in.
 
+import { AVERAGE_DENSITY_DEFAULT, AVERAGE_DENSITY_MAX, AVERAGE_DENSITY_MIN, BAND_WIDTH_DEFAULT, planeCount } from '../core/section/average'
 import { type CutAxis, frameKey, type SectionFrame, sectionFrameAlong, sectionPlane, type SectionPlaneRef } from '../core/section/frame'
 import { SHADOW_SMOOTH_DEG, SHADOW_TOLERANCE, shiftShadow } from '../core/section/shadow'
 import type { SectionCut } from '../core/section/slice'
@@ -9,10 +10,11 @@ import type { ElementKind, FitData, Vec3 } from '../core/types'
 import { elementColor } from './elementModel'
 import { BASE_PLANES, basePlaneFit } from '../core/basePlanes'
 
-/** What a section is of the scan: a cut, where the plane passes through it,
- *  or a shadow, the whole part projected along the plane's normal onto it —
- *  its widest outline, every indentation filled. */
-export type SectionKind = 'cut' | 'shadow'
+/** What a section is of the scan: a cut, where the plane passes through it;
+ *  a band, the cuts across a band either side of the plane averaged onto it
+ *  (core/section/average); or a shadow, the whole part projected along the
+ *  plane's normal onto it — its widest outline, every indentation filled. */
+export type SectionKind = 'cut' | 'band' | 'shadow'
 
 /** What a section is taken as, beside its plane — the kind, and for a
  *  shadow the play and tolerance its contour is read with and whether it is
@@ -31,9 +33,45 @@ export interface SectionSpec {
   /** A shadow stood up as a block through the part's thickness, drawn in 3D
    *  and written to STEP as a solid. On when absent. */
   extrude?: boolean
+  /** A band's width, mm, both sides of the section's plane together — see
+   *  core/section/average. BAND_WIDTH_DEFAULT when absent. */
+  bandWidth?: number
+  /** How densely the band is sampled, planes per centimetre;
+   *  AVERAGE_DENSITY_DEFAULT when absent. The plane count follows from it
+   *  and the width — see planeCount. */
+  samplesPerCm?: number
 }
 
 export const isShadow = (s: SectionSpec | null | undefined): boolean => s?.kind === 'shadow'
+
+/** Whether a cut is averaged over the planes beside it. A shadow never is:
+ *  it is the same outline on every plane along its normal already. */
+/** Whether a section is a band: cuts across a band averaged onto its plane. */
+export const isAveraged = (s: SectionSpec | null | undefined): boolean => s?.kind === 'band'
+
+/** A band's width, mm: the default filled in. */
+export function bandWidthOf(s: SectionSpec): number {
+  const w = s.bandWidth
+  return w !== undefined && Number.isFinite(w) && w > 0 ? w : BAND_WIDTH_DEFAULT
+}
+
+/** The density a band is sampled at, planes per centimetre: the default
+ *  filled in, held to its range. */
+export function densityOf(s: SectionSpec): number {
+  const d = s.samplesPerCm
+  return d !== undefined && Number.isFinite(d) && d > 0 ? Math.min(AVERAGE_DENSITY_MAX, Math.max(AVERAGE_DENSITY_MIN, d)) : AVERAGE_DENSITY_DEFAULT
+}
+
+/** What an average is taken with: the band's full width (0 when the cut is
+ *  not averaged), its density, and what follows from them — the planes cut,
+ *  the reach each side (`half`, what the worker is given) and the distance
+ *  between neighbouring planes. */
+export function averageParams(s: SectionSpec): { band: number; perCm: number; samples: number; half: number; spacing: number } {
+  const band = isAveraged(s) ? bandWidthOf(s) : 0
+  const perCm = densityOf(s)
+  const samples = band > 0 ? planeCount(band, perCm) : 1
+  return { band, perCm, samples, half: band / 2, spacing: samples > 1 ? band / (samples - 1) : 0 }
+}
 
 /** A new shadow's play, mm: a millimetre of clearance all round — what a
  *  bin or a cutout for the part wants to start from. */
@@ -56,6 +94,10 @@ export const isExtruded = (s: SectionSpec): boolean => isShadow(s) && shadowPara
  *  it was read with too, so changing either takes it again. A cut's is the
  *  frame's alone, as it always was. */
 export function sectionKeyOf(frame: SectionFrame, spec: SectionSpec): string {
+  if (isAveraged(spec)) {
+    const { band, samples } = averageParams(spec)
+    return `${frameKey(frame)}|avg|${band}|${samples}`
+  }
   if (!isShadow(spec)) return frameKey(frame)
   const { play, tolerance, smoothDeg } = shadowParams(spec)
   return `${frameKey(frame)}|shadow|${play}|${tolerance}|${smoothDeg}`
@@ -64,6 +106,13 @@ export function sectionKeyOf(frame: SectionFrame, spec: SectionSpec): string {
 /** The spec's own fields, a cut's left out — what a section carries, so a
  *  cut is saved as it always was. */
 export function specFields(s: SectionSpec): SectionSpec {
+  if (isAveraged(s)) {
+    return {
+      kind: 'band',
+      ...(s.bandWidth !== undefined ? { bandWidth: s.bandWidth } : {}),
+      ...(s.samplesPerCm !== undefined ? { samplesPerCm: s.samplesPerCm } : {}),
+    }
+  }
   if (!isShadow(s)) return {}
   return {
     kind: 'shadow',

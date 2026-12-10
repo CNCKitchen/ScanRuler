@@ -1,6 +1,6 @@
 {
   "app": "0.13.0",
-  "saved": "2026-12-09T07:44:03.796Z",
+  "saved": "2026-12-10T00:09:22.912Z",
   "commands": [
     {
       "name": "align.auto",
@@ -4230,7 +4230,7 @@
     {
       "name": "section.cut",
       "title": "Cut a section",
-      "description": "Cut the scan with a plane and keep the cut as a section, put on the 2D sheet. across: an element with a direction (plane, cylinder, cone, line, circle) by id or name; \"XY\", \"YZ\" or \"XZ\" through the part’s centre; or { axis, angleDeg }, a plane through an axis turned angleDeg about it — a half section of a turned part. offset slides the plane along its normal, mm (a coordinate plane: the coordinate itself). kind \"shadow\" keeps the scan’s shadow instead: the whole part projected onto the plane, its outer boundary as loops read as lines and arcs (tolerance, play, smoothDeg), stood up as a block for export.step (extrude). Trap: a shadow takes no offset. Returns the section: its plane and chain count — a shadow also its loops, area and band. One undo step.",
+      "description": "Cut the scan with a plane and keep the cut as a section, put on the 2D sheet. across: an element with a direction (plane, cylinder, cone, line, circle) by id or name; \"XY\", \"YZ\" or \"XZ\" through the part’s centre; or { axis, angleDeg }, a plane through an axis turned angleDeg about it — a half section of a turned part. offset slides the plane along its normal, mm (a coordinate plane: the coordinate itself). kind \"band\" averages cuts on planes evenly spaced across a band bandWidth wide (mm, half each side of the plane; 4 by default), samplesPerCm a centimetre (20 by default, a plane every 0.5 mm; an odd count, at most 51): on a straight extrusion the scan’s noise averages down; the answer’s averaged gives the planes and their spacing, spread (mm, RMS) how far the samples scatter, and matched how much of the cut every plane had — low where the shape changes across the band. kind \"shadow\" keeps the scan’s shadow instead: the whole part projected onto the plane, its outer boundary as loops read as lines and arcs (tolerance, play, smoothDeg), stood up as a block for export.step (extrude). Trap: a shadow takes no offset; bandWidth and samplesPerCm are a band’s alone. Returns the section: its plane and chain count — a shadow also its loops, area and band. One undo step.",
       "input": {
         "type": "object",
         "properties": {
@@ -4292,9 +4292,10 @@
             "type": "string",
             "enum": [
               "cut",
+              "band",
               "shadow"
             ],
-            "description": "cut (the default), or shadow: the whole scan projected onto the plane."
+            "description": "cut (the default); band: cuts across a band either side of the plane averaged onto it; or shadow: the whole scan projected onto the plane."
           },
           "play": {
             "type": "number",
@@ -4314,6 +4315,17 @@
           "extrude": {
             "type": "boolean",
             "description": "Shadow: stood up as a block through the part, for export.step; true by default."
+          },
+          "bandWidth": {
+            "type": "number",
+            "description": "Band: its width, mm, both sides of the plane together; 4 by default.",
+            "exclusiveMinimum": 0
+          },
+          "samplesPerCm": {
+            "type": "number",
+            "description": "Band: how densely it is cut, planes per centimetre; 20 by default. At most 51 planes.",
+            "minimum": 1,
+            "maximum": 100
           }
         },
         "required": [
