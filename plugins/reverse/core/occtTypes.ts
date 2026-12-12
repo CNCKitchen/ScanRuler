@@ -109,6 +109,9 @@ export interface OcctLike {
   chamferWithHistory(solid: number, edges: number[], distance: number, faces: number[], upper: number): { result: number; modified: number[] }
   shellWithHistory(solid: number, removed: number[], thickness: number, tolerance: number, faces: number[], upper: number): { result: number; modified: number[] }
   mirrorWithHistory(shape: number, point: XYZ, normal: XYZ, faces: number[], upper: number): { result: number; modified: number[] }
+  /** Each face moved by its distance out of the material, its tangent
+   *  neighbours with it; every face of the solid is in `generated`. */
+  offsetFacesWithHistory(solid: number, faces: number[], distance: number[], tolerance: number, inputFaces: number[], upper: number): { result: number; modified: number[]; generated: number[] }
   getShapeType(shape: number): string
   containsPoint(shape: number, point: XYZ, tolerance?: number): boolean
   isValid(shape: number): boolean

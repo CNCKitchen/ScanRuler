@@ -339,7 +339,7 @@ export function FeatureEditor() {
           <div className="field">
             <span>{several ? 'Faces' : 'Face'}</span>
             <span className="picked" data-test="move-face-face">
-              {d.faces.length === 0 ? 'Click the faces of the body to move — flat or round ones' : one ? describeFace(one.fingerprint) : `${d.faces.length} faces picked`}
+              {d.faces.length === 0 ? 'Click the faces of the body to move' : one ? describeFace(one.fingerprint) : `${d.faces.length} faces picked`}
               {d.faces.length > 0 && <ClearPicks kind={d.kind} />}
             </span>
           </div>
@@ -364,10 +364,10 @@ export function FeatureEditor() {
             onCommit={(v) => set({ offset: v, reading: null })}
             hint={
               several
-                ? 'How far every picked face moves: a flat face along its outward normal — out adds to the body, in cuts into it — a round face in radius, a boss and a bore alike. A cylinder’s wall and its two ends together make it longer and wider at once.'
+                ? 'How far every picked face moves: a cylinder in radius, a boss and a bore alike, any other face along its outward normal — out adds to the body, in cuts into it. A cylinder’s wall and its two ends together make it longer and wider at once.'
                 : round
                   ? 'The change of the round face’s radius, the axis kept: a hole bored out or sleeved, a boss built up or turned down. Typed, dragged by the arrow, or read off a cylinder fitted where the scan was clicked.'
-                  : 'How far along the face’s outward normal: out adds to the body, in cuts into it, the walls round the face running on as they stand. Typed, dragged by the arrow, or read off a plane fitted where the scan was clicked.'
+                  : 'How far along the face’s outward normal: out adds to the body, in cuts into it, the faces round it running on or cut back to meet it. Typed, dragged by the arrow, or — for a flat face — read off a plane fitted where the scan was clicked.'
             }
           />
           {radius !== undefined && (
@@ -412,7 +412,7 @@ export function FeatureEditor() {
             <p className="hint" data-test="move-face-plan">
               {edit
                 ? `Create edits ${edit.text} — no Move face is added. Everything built after it — rounds, shells, cuts — builds again on the moved ${several ? 'faces' : 'face'}; Ctrl+Z takes it back.`
-                : `A Move face on the body: the walls round ${several ? 'each face' : 'the face'} must stand square to it, and rounds on ${several ? 'their rims' : 'its rim'} do not follow${plan.route === 'direct' ? ` — what made ${several ? 'them' : 'it'} cannot be changed instead, since ${plan.why}.` : ` — tick the box to change ${plan.text.split(':')[0]} instead, and they do.`}`}
+                : `A Move face on the body: the faces round ${several ? 'them' : 'it'} run on or are cut back to meet ${several ? 'them' : 'it'}, and a round on ${several ? 'their rims' : 'its rim'} stays where it is${plan.route === 'direct' ? ` — what made ${several ? 'them' : 'it'} cannot be changed instead, since ${plan.why}.` : ` — tick the box to change ${plan.text.split(':')[0]} instead, and they do.`}`}
               {leaning && lean && ` Then a Draft leans the moved face ${lean.angleDeg.toFixed(2)}° onto the scan's plane, about the line across its middle — one Ctrl+Z takes both back.`}
             </p>
           )}

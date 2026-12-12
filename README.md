@@ -449,8 +449,8 @@ it as well. The one third-party exception is Reverse engineer's CAD kernel,
 CASCADE exception): it is loaded as a separate, replaceable file, not linked,
 and keeps its own license.
 
-scanruler.com also carries a workspace in beta that is not in this repository
-and not under this license.
+scanruler.com also carries workspaces that are not in this repository and not
+under this license.
 
 The bundled fonts are under SIL OFL 1.1 (license files in
 [public/fonts/](public/fonts/)). The colour maps other than jet are the tables

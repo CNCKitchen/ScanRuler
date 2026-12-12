@@ -6,7 +6,7 @@
 import type { StoreApi } from 'zustand'
 import { len, sub } from '../../../src/core/vec'
 import type { Vec3 } from '../../../src/core/types'
-import { movableFace, partialRound, type SketchFeature, toolsOf, type TrimTool, withKeptQueries } from '../core/features'
+import { partialRound, type SketchFeature, toolsOf, type TrimTool, withKeptQueries } from '../core/features'
 import { findRegions } from '../core/regions'
 import { DEFAULT_SURFACE_FIT } from '../core/surfaceFit'
 import { emptyNetworkDraft, networkDraftOf } from './reNetworkDraft'
@@ -381,8 +381,6 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
       }
       if (d.kind === 'moveBody') return { featureDraft: withMoveBodies(d, d.bodies.includes(bodyId) ? d.bodies.filter((b) => b !== bodyId) : [...d.bodies, bodyId], s.bodies) }
       if (d.kind === 'moveFace') {
-        if (!movableFace(face.fingerprint)) return { featureDraft: { ...d, error: 'Only a flat or a cylindrical face can be moved.' } }
-        if (partialRound(face)) return { featureDraft: { ...d, error: 'A round face is resized whole — this one stops short of a full turn, as a fillet’s does.' } }
         const faces = d.body === bodyId ? d.faces : []
         const has = faces.some((f) => f.hash === face.hash)
         // A reading off the scan was for the one face there was.
@@ -408,7 +406,7 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
       const d = s.featureDraft
       if (!d || (d.kind !== 'shell' && d.kind !== 'draft' && d.kind !== 'moveFace' && d.kind !== 'deleteFace') || added.length === 0) return {}
       const faces = d.body === bodyId ? d.faces : []
-      const fresh = added.filter((f) => !faces.some((x) => x.hash === f.hash) && (d.kind !== 'moveFace' || (movableFace(f.fingerprint) && !partialRound(f))))
+      const fresh = added.filter((f) => !faces.some((x) => x.hash === f.hash))
       if (fresh.length === 0) return {}
       if (d.kind === 'moveFace') return { featureDraft: { ...d, body: bodyId, faces: [...faces, ...fresh], snap: false, reading: null, lean: false, error: null } }
       return { featureDraft: { ...d, body: bodyId, faces: [...faces, ...fresh] } }

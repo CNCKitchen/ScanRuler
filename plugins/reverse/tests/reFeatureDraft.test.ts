@@ -243,19 +243,17 @@ describe('the feature drafts', () => {
     useReverse.getState().setGripValue('move', -2)
     d = useReverse.getState().featureDraft!
     expect(d.kind === 'moveFace' && d.offset === -2 && d.reading === null).toBe(true)
-    // A cone is not a face this moves.
+    // Any face moves — a cone, a fillet's part of a cylinder, clicked or in
+    // a window: what else moving it would take along is the build's to say.
     useReverse.getState().clearDraftPicks()
     useReverse.getState().toggleDraftFace(2, { hash: 4, fingerprint: { kind: 'cone', centroid: [0, 0, 0], dir: [0, 0, 1], area: 10, origin: 2 } })
     d = useReverse.getState().featureDraft!
-    expect(d.kind === 'moveFace' && d.faces.length === 0 && d.error).toMatch(/flat or a cylindrical/)
-    // Nor a fillet's part of a cylinder, clicked or in a window: its
-    // radius changes only the whole way round.
+    expect(d.kind === 'moveFace' && !d.error && d.faces.map((f) => f.hash)).toEqual([4])
     const fillet: FaceInfo = { hash: 5, fingerprint: { kind: 'cylinder', centroid: [1, 1, 9], dir: [1, 0, 0], area: 60, radius: 2, center: [0, 0, 8], origin: 3 }, fullTurn: false }
-    useReverse.getState().toggleDraftFace(2, fillet)
-    d = useReverse.getState().featureDraft!
-    expect(d.kind === 'moveFace' && d.faces.length === 0 && d.error).toMatch(/full turn/)
     useReverse.getState().addDraftFaces(2, [fillet])
-    expect((useReverse.getState().featureDraft as { faces: FaceInfo[] }).faces).toHaveLength(0)
+    d = useReverse.getState().featureDraft!
+    expect(d.kind === 'moveFace' && d.faces.map((f) => f.hash)).toEqual([4, 5])
+    useReverse.getState().clearDraftPicks()
     useReverse.getState().toggleDraftFace(2, face(7, [0, 0, 1]))
     useReverse.getState().setFeatureDraft({ offset: 0.5 })
     const id = useReverse.getState().commitFeature()
@@ -277,8 +275,8 @@ describe('the feature drafts', () => {
     expect(d.kind === 'moveFace' && d.faces.map((f) => f.hash)).toEqual([7, 9])
     expect(d.kind === 'moveFace' && !d.snap && d.reading === null && d.offset === 0.75).toBe(true)
     expect(snapFaceOf(d)).toBe(null)
-    // A window adds what is not there yet, and never a cone.
-    useReverse.getState().addDraftFaces(2, [wall, bottom, { hash: 4, fingerprint: { kind: 'cone', centroid: [0, 0, 0], dir: [0, 0, 1], area: 10, origin: 2 } }])
+    // A window adds what is not there yet.
+    useReverse.getState().addDraftFaces(2, [wall, bottom])
     d = useReverse.getState().featureDraft!
     expect(d.kind === 'moveFace' && d.faces.map((f) => f.hash)).toEqual([7, 9, 8])
     // A click on a picked face lets it go.

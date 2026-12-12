@@ -3,6 +3,15 @@ import { useTaskActivity } from '../state/taskActivity'
 
 let nextWorkerId = 0
 
+/** What a request open when the worker was stopped (WorkerRpc.stop) rejects
+ *  with: not a failure — whoever stopped it asked for that. */
+export class WorkerStopped extends Error {
+  constructor(name: string) {
+    super(`${name} was stopped.`)
+    this.name = 'WorkerStopped'
+  }
+}
+
 /** Request failures and worker failures are different: an ordinary error
  *  rejects one job; a dead worker must release every waiter and stay dead until
  *  its owner has recreated the worker and restored any required state. */
@@ -59,6 +68,18 @@ export class WorkerRpc {
   }
 
   fail(message: string): void {
+    this.shutDown(() => new Error(message))
+    this.onFailure?.(message)
+  }
+
+  /** Stop whatever the worker is doing: it is shut down as by fail, but
+   *  every request open rejects with WorkerStopped, and onFailure is not
+   *  told — nothing failed. Its owner starts it again. */
+  stop(): void {
+    this.shutDown(() => new WorkerStopped(this.name))
+  }
+
+  private shutDown(error: () => Error): void {
     this.dead = true
     const worker = this.worker
     this.worker = null
@@ -71,9 +92,8 @@ export class WorkerRpc {
     for (const id of this.activeRequests) useTaskActivity.getState().setTask(this.taskId(id), null)
     this.activeRequests.clear()
     for (const entry of entries) {
-      entry.reject(new Error(message))
+      entry.reject(error())
     }
-    this.onFailure?.(message)
   }
 
   /** Ask the worker; resolves with its answer. With `limitMs`, a request not

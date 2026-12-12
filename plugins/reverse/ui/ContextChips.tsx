@@ -12,7 +12,7 @@
 // components it is in — and keys to hide it or every other part.
 
 import { useLayoutEffect, useRef, useState } from 'react'
-import { frameOnFace, movableFace, partialRound } from '../core/features'
+import { frameOnFace, partialRound } from '../core/features'
 import { worldPlaneName } from '../../../src/core/section/frame'
 import { projectFaceOutline } from '../core/project'
 import { snapFitKind } from '../core/snapFace'
@@ -117,7 +117,7 @@ function chipsFor(sel: ReSelection): { key: string; label: string; title: string
       // it: a fillet's face goes back to the fillet, a wall to its extrude.
       const maker = re().features.find((f) => f.id === sel.face.fingerprint.origin)
       if (maker) chips.push({ key: 'edit', label: `Edit ${maker.name}`, title: `Open ${maker.name}, the feature that made this face, to change it`, run: () => openFeatureEditor(maker.id) })
-      // A round face short of a full turn — a fillet's — is neither resized
+      // A round face short of a full turn — a fillet's — is neither snapped
       // nor threaded: both need the whole way round.
       const partial = partialRound(sel.face)
       // A flat face is pulled as it stands — outward it joins the body,
@@ -144,16 +144,14 @@ function chipsFor(sel: ReSelection): { key: string; label: string; title: string
           },
         })
       }
-      // A face moved by a distance — a round one in radius — or laid on the
+      // A face moved by a distance — a cylinder in radius — or laid on the
       // scan: the scan is clicked next, where the face should be.
-      if (movableFace(sel.face.fingerprint) && !partial) {
-        chips.push({
-          key: 'move-face',
-          label: 'Move face',
-          title: sel.face.fingerprint.kind === 'cylinder' ? 'Offset this round face: type how much its radius grows or shrinks — Ctrl+click its ends too to make the whole cylinder longer and wider' : 'Offset this face along its normal by a typed distance — Ctrl+click more faces to move them together',
-          run: () => re().startFeature('moveFace', { body: sel.bodyId, faces: [sel.face] }),
-        })
-      }
+      chips.push({
+        key: 'move-face',
+        label: 'Move face',
+        title: sel.face.fingerprint.kind === 'cylinder' ? 'Offset this round face: type how much its radius grows or shrinks — Ctrl+click its ends too to make the whole cylinder longer and wider' : 'Offset this face along its outward normal by a typed distance — Ctrl+click more faces to move them together',
+        run: () => re().startFeature('moveFace', { body: sel.bodyId, faces: [sel.face] }),
+      })
       if (snapFitKind(sel.face.fingerprint) && !partial) {
         chips.push({
           key: 'snap',
@@ -232,9 +230,7 @@ function chipsFor(sel: ReSelection): { key: string; label: string; title: string
           { key: 'shell', label: 'Shell', title: `Hollow the body, open at these ${picked.length} faces`, run: () => re().startFeature('shell', { body, faces: picked }) },
           { key: 'delete-face', label: 'Delete faces', title: `Take these ${picked.length} faces off the body and heal the gap`, run: () => re().startFeature('deleteFace', { body, faces: picked }) },
         ]
-        if (picked.every((f) => movableFace(f.fingerprint) && !partialRound(f))) {
-          chips.unshift({ key: 'move-face', label: 'Move faces', title: `Offset these ${picked.length} faces together by one distance — the flat ones along their normals, the round ones in radius`, run: () => re().startFeature('moveFace', { body, faces: picked }) })
-        }
+        chips.unshift({ key: 'move-face', label: 'Move faces', title: `Offset these ${picked.length} faces together by one distance — a cylinder in radius, any other face along its outward normal`, run: () => re().startFeature('moveFace', { body, faces: picked }) })
         return chips
       }
       return []

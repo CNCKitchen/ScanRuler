@@ -546,6 +546,28 @@ describe('features on a body', () => {
     expect((await build(builder, [...base, resize(pin, -1)])).bodies[0].volume).toBeCloseTo(plateVolume - Math.PI * (16 - 9) * 6, 2)
   })
 
+  it('moves a top beside a round alone, and refuses the round alone, naming the faces it would take along', async () => {
+    const builder = new Builder(await kernelPromise)
+    const s = rectangleSketch(1, 40, 20)
+    const first = await build(builder, [s, extrudeAll(2, s, 0, 10)])
+    const topFront = first.bodies[0].topology.edges.find((e) => Math.abs(e.fingerprint.mid[1]) < 1e-6 && e.fingerprint.mid[2] > 9.9)!.fingerprint
+    const base: Feature[] = [s, extrudeAll(2, s, 0, 10), { id: 3, kind: 'fillet', name: 'Fillet 1', body: 2, edges: [topFront], radius: 2, chain: false, visible: true }]
+    const rounded = await build(builder, base)
+    const faces = rounded.bodies[0].topology.faces.map((f) => f.fingerprint)
+    const top = faces.find((f) => f.kind === 'plane' && f.dir[2] > 0.9)!
+    const round = faces.find((f) => f.kind === 'cylinder')!
+    const move = (picked: FaceFingerprint[]): Feature => ({ id: 4, kind: 'moveFace', name: 'Move face 1', body: 2, faces: picked, offset: 1, visible: true })
+    // The top rises alone over its 18 mm; the round stays where it was.
+    const raised = await build(builder, [...base, move([top])])
+    expect(raised.results.find((r) => r.id === 4)?.status).toBe('ok')
+    expect(raised.bodies[0].volume).toBeCloseTo(BOX - (1 - Math.PI / 4) * 4 * 40 + 40 * 18, 3)
+    // The round alone would take the top and the front wall along.
+    const refused = (await build(builder, [...base, move([round])])).results.find((r) => r.id === 4)
+    expect(refused?.status).toBe('failed')
+    expect(refused?.message).toMatch(/would move 2 faces not picked with it: plane .*; plane .*\. A face tangent to a moved one moves with it/)
+    builder.dispose()
+  })
+
   it('makes a cylinder fitted in a bore longer and wider by moving its wall and both ends at once', async () => {
     // The scanner saw the top 8 mm of a bore; the cylinder fitted there is
     // extracted, then pushed 0.3 mm out all round and its ends 0.3 mm on —

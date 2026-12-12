@@ -248,6 +248,16 @@ export class MeshWorkerClient {
     return res.result
   }
 
+  /** Stop what the worker is doing, without waiting for it to finish — a
+   *  plugin's long request, say: the worker is shut down, every request
+   *  open rejects with WorkerStopped (core/workerRpc), and it is started
+   *  again with the scan, the reference and every plugin's onRestore put
+   *  back. Resolves once it is back. */
+  async stop(): Promise<void> {
+    this.rpc.stop()
+    await this.ready()
+  }
+
   /** Put something of a plugin's back in the worker after it restarts, once
    *  the scan and the reference are back; the returned function stops it. */
   onRestore(restore: (channel: RestoreChannel) => Promise<void>): () => void {

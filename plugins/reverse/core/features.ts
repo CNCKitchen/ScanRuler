@@ -1110,14 +1110,6 @@ export function frameOnFace(face: FaceFingerprint): SectionFrame | null {
   return sketchFrameOn({ origin: face.centroid, normal: face.dir })
 }
 
-/** Whether Move face takes a face: a flat one, or a round one with a
- *  radius to change. That a round face goes the whole way round is the
- *  kernel's to tell — the fingerprint does not say; a face read off a
- *  build does (partialRound). */
-export function movableFace(face: FaceFingerprint): boolean {
-  return face.kind === 'plane' || face.kind === 'cylinder'
-}
-
 /** Whether a face of a build is a round one known to stop short of a full
  *  turn — a fillet's quarter of a cylinder, a boss cut in half. A thread
  *  is not cut on it and its radius is not changed: both need the whole

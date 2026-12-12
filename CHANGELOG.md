@@ -5,6 +5,43 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.14.0 — 2026-12-12
+
+- **A plugin can stop the mesh worker in the middle of a request**
+  (2026-12-11, plugins). `MeshWorkerClient.stop()` shuts the worker down
+  and starts it again with the scan, the reference and every plugin's
+  `onRestore` put back; a request it cut short rejects with
+  `WorkerStopped`, which is not reported as a failure. For a plugin's long
+  computation, which the worker cannot hear a stop message during.
+- **Move face moves any face, and the faces round it meet it**
+  (2026-12-11, Reverse engineer). Move face now uses the kernel's own
+  offset of faces. A flat face was moved by joining or cutting a prism of
+  its outline, so the faces round it had to stand square to it: a drafted
+  wall left a step under a raised top. Now the faces round a moved face run
+  on or are cut back to meet it, a drafted wall keeping its draft. Cones,
+  spheres, freeform faces and a fillet's part of a cylinder can be moved
+  too, each along its outward normal; a cylinder still changes its radius
+  by the distance, a boss's and a bore's alike. A move is 1.5 to 10 times
+  faster. The kernel moves a face's tangent neighbours with it: a round
+  beside the face, and the wall past the round. Where that would move a
+  face that was not picked, a flat face or a whole cylinder is moved alone
+  as before, the round left where it was, and any other face is refused
+  with the faces that would have gone along, by name, so they can be
+  picked too. A move that leaves nothing of the body is refused in the
+  kernel's words, and so is a bore or a boss shrunk past nothing, which the
+  kernel would turn inside out.
+- **Kernel updated: occt-wasm 5.18.6 → 5.27.0** (2026-12-11, Reverse
+  engineer). A fillet or a chamfer whose result the kernel finds broken is
+  refused, where before the broken body went on to the next step. So is a
+  shell, an offset or a thickening that goes so far in that no solid is left
+  or the body comes back as it was, and one outward whose result is not a
+  valid solid; before, these came back as an empty or broken body. Inputs to
+  a sweep that crashed the kernel are refused as well. To tell those cases,
+  the kernel now measures the volume of each shell and offset it makes: on a
+  saved project with a shell on a freeform scanned body, that step takes
+  11.3 s instead of 8.0 s. The other steps take as long as they did, and
+  the seeded test parts and both saved projects build as before.
+
 ## 0.13.0 — 2026-12-09
 
 - **A cone fits a chamfer** (2026-12-07). Fitting a cone found the centre of

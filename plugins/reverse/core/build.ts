@@ -23,6 +23,7 @@ import { frameKey, sketchFrameOn } from '../../../src/core/section/frame'
 import { bodyMaker, farReach, frameMap, ISLAND_IDS, islandId, liftPoint, liftRegions, loftProfile, moveProfiles, profileMiddle, profilesMeetAxis, profileSpan, routeSweepGeometry, sketchChains, sweepPath, toolsOf, type BuildStep, type VariableEdge, type FaceProfile, type PlaneGeometry, type TrimPrimitive } from './features'
 import { grazingJoinsWords, lostPickWords, mendNearTangent, mendPoles, mendWords, type NearTangentJoin, openEndsWords, poleWords, profileAcrossAxis } from './profiles'
 import { foldWords, loftFoldRefusal, sectionsNormal } from './loftFold'
+import { DraggedFaces } from './kernelFaces'
 import { composeHistory, rectangleLoop, type FaceHistory, type KernelMesh, type LoopPiece, type ReKernel, type Shape, type StepCheck, type StepLabel, type StepMend, type StepPart, type Tracked } from './kernel'
 import { mergeMeshes, movedMesh } from './move'
 import { cloneSketch, type ProjectionSource, type Sketch } from './sketch'
@@ -2477,7 +2478,16 @@ export class Builder {
       case 'moveFace': {
         const found = this.findFaces(step.body, step.faces, step.id, { asked: step.facesWhere })
         if ('lost' in found) throw new Error(`A face this feature moves is gone (was: ${found.lost}).`)
-        return k.offsetFacesTracked(body.shape, found.hashes, step.offset)
+        try {
+          return k.offsetFacesTracked(body.shape, found.hashes, step.offset)
+        } catch (e) {
+          if (!(e instanceof DraggedFaces)) throw e
+          // Which faces would have gone along, by name.
+          const now = new Map(this.topology(body, 1).faces.map((f) => [f.hash, f.fingerprint]))
+          const named = e.hashes.flatMap((h) => (now.has(h) ? [describeFace(now.get(h)!)] : []))
+          const these = step.faces.length === 1 ? 'this face' : 'these faces'
+          throw new Error(`Moving ${these} would move ${e.hashes.length === 1 ? 'a face' : `${e.hashes.length} faces`} not picked with ${step.faces.length === 1 ? 'it' : 'them'}: ${named.join('; ')}. A face tangent to a moved one moves with it — a round, and the wall past the round. Pick ${e.hashes.length === 1 ? 'it' : 'them'} too, or move a flat face or a whole cylinder, which moves on its own.`)
+        }
       }
       case 'deleteFace': {
         const found = this.findFaces(step.body, step.faces, step.id, { asked: step.facesWhere })

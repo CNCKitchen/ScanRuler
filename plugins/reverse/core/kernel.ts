@@ -29,7 +29,7 @@ import { type FaceHistory, type KernelBounds, type KernelMesh, type LoopPiece, t
 import { type OcctLike, type XcafReader, type XYZ } from './occtTypes'
 import { circleThrough, edgeKindOf, faceKindOf, finePath, parseHistory, partName, sameFace, stepColor, vec, xyz } from './kernelMath'
 import { loopMiddle, rectangleLoop } from './loops'
-import { draftFaces, moveFace, offsetFacesTracked } from './kernelFaces'
+import { draftFaces, offsetFacesTracked } from './kernelFaces'
 import { asSolid, booleanFuzz, bothFaceHashes, FUZZY_COARSE_MM, fuzzyBooleans, HASH_BOUND, isTrap, keepingSplits, KernelError, readFace, run, tracked, tracedHistory, withSubShapes } from './kernelOps'
 import { fullWidth } from './kernelRounds'
 import { collapsesInward, type FaceOffsetLimit, faceOffsetLimits, mostSpecific, offsetFault, onCopy, rawRefusal, shellByOffsetCut, shellPlain, shellSharpInside } from './kernelShell'
@@ -1383,20 +1383,6 @@ export class ReKernel {
   }
 
   /**
-   * Move one face of a solid: a flat face along its outward normal by
-   * `offset` millimetres — outward the face's own outline is extruded and
-   * joined, inward it is extruded and cut away, so the walls round it run
-   * on as they stood — or a round face's radius changed by `offset`, the
-   * axis kept: a hole bored out or sleeved, a boss turned down or built up,
-   * over the length the face has. Only a cylinder that goes the whole way
-   * round can be resized this way. What a face snapped onto the scan is
-   * made with.
-   */
-  offsetFaceTracked(solid: Shape, faceHash: number, offset: number): Tracked {
-    return run('Moving the face', () => moveFace(this.occt, this, solid, faceHash, offset))
-  }
-
-  /**
    * A screw thread cut on a full round face of a solid — a bolt's on a
    * boss, a nut's in a bore — to its form's basic profile (thread.ts),
    * every face of it moved into the material by the offset. The face may
@@ -1422,17 +1408,23 @@ export class ReKernel {
   }
 
   /**
-   * Move several faces of a solid by one offset — each as
-   * offsetFaceTracked moves one: a flat face along its outward normal, a
-   * full cylinder by its radius. Picked together they are a whole made
-   * bigger or smaller: a cylinder's wall and its two ends pushed out by
-   * half a millimetre are a cylinder a millimetre longer and wider, its
-   * edges as sharp as they were, the way a CAD offset of several faces
-   * comes out. The faces are moved one after the other; each move renames
-   * the faces round it, so the next face is found again by its surface —
-   * the same plane, the same cylinder, which moving another face leaves
-   * where it was — not by a hash the last move retired. The history is
-   * the composition of the moves'.
+   * Move faces of a solid by one offset, `offset` millimetres: a cylinder
+   * by its radius — a boss built up, a bore bored out — and any other face
+   * out of the material along its normal. The faces round them run on or
+   * are cut back to meet them, edges as sharp as they were; picked
+   * together they are a whole made bigger or smaller: a cylinder's wall
+   * and its two ends pushed out by half a millimetre are a cylinder a
+   * millimetre longer and wider. What a face snapped onto the scan is
+   * made with, too.
+   *
+   * The kernel moves them in one go (offsetFacesWithHistory) and carries
+   * a face's tangent neighbours along — a round beside a face, and the
+   * wall past the round. Where that would move a face not picked, a flat
+   * face and a whole cylinder are moved alone by prisms instead, one after
+   * the other (kernelFaces.ts prismMoves), the round left where it was;
+   * any other face is refused with those faces (DraggedFaces). So are the
+   * faces the kernel will not move — one moved past the faces round it —
+   * where prisms do no better.
    */
   offsetFacesTracked(solid: Shape, faceHashes: readonly number[], offset: number): Tracked {
     return offsetFacesTracked(this.occt, this, solid, faceHashes, offset)

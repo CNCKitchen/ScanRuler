@@ -9,7 +9,7 @@ import { radialFrame, type SectionFrame, sketchFrameOn, WORLD_AXES, type WorldAx
 import type { FitData, Vec3 } from '../../../src/core/types'
 import { addScaled, cross, dot, normalize, scale } from '../../../src/core/vec'
 import { type BuildStep, type PlaneGeometry, type ResolveContext, type SketchOnFace, SURFACE_MIN_REGION } from './buildSteps'
-import { type AxisRef, constrainRefs, type EdgeRef, type RegionPick, type ExtrudeUntil, type FaceRef, type Feature, FULL_TURN_DEG, type HoleAxis, MIN_SWEEP_RAD, movableFace, type PatternFeature, type PlaneRef, type Primitive, revolveMaxDeg, type SketchFeature, type SurfaceFeature, toolsOf, type TrimPrimitive } from './features'
+import { type AxisRef, constrainRefs, type EdgeRef, type RegionPick, type ExtrudeUntil, type FaceRef, type Feature, FULL_TURN_DEG, type HoleAxis, MIN_SWEEP_RAD, type PatternFeature, type PlaneRef, type Primitive, revolveMaxDeg, type SketchFeature, type SurfaceFeature, toolsOf, type TrimPrimitive } from './features'
 import type { Profile } from './kernel'
 import { moveMatrix } from './move'
 import { shadowPrimitive } from './shadowPieces'
@@ -335,7 +335,6 @@ export function resolveFeatures(
     }
     if (f.kind === 'moveFace') {
       if (f.faces.length === 0) failed(f, 'No face is picked to move.')
-      else if (f.faces.some((face) => !movableFace(face))) failed(f, 'Only a flat or a cylindrical face can be moved.')
       else if (!(Math.abs(f.offset) > 1e-9)) failed(f, 'The face has nowhere to move — the offset is zero.')
       else steps.push({ kind: 'moveFace', id: f.id, name: f.name, body: f.body, faces: f.faces, ...queriesOf(f), offset: f.offset })
       continue
