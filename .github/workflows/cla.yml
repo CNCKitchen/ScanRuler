@@ -12,6 +12,13 @@
 # Runs on pull_request_target so it has the base repository's token on forks.
 # It does nothing but comment and write the signature file — it checks out no
 # code from the pull request.
+#
+# Since 2026-12-02 GitHub blocks pull_request_target on public repositories
+# unless an Actions policy of the repository allows it; a blocked run ends in
+# startup_failure with no job and no comment. The public repository has such a
+# policy (Settings → Actions → Policies, "CLA workflow may run on
+# pull_request_target"), for this file alone and for the two events below. A
+# trigger added here has to be added there, or it is blocked the same way.
 name: CLA
 
 on:
