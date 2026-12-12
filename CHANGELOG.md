@@ -5,6 +5,23 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.14.2 — 2026-12-12
+
+- **Trim: pick its surfaces on the part, and see where it fails to close**
+  (2026-12-12, pull request 139, Reverse engineer). With the Trim box
+  open, a click on a sheet, a body or a fitted element in the viewport
+  ticks or unticks it in the list; what is ticked stays highlighted, and
+  **Select all** and **Deselect all** set the whole list. The suggested
+  tolerance follows the selection until one is typed. A face the tools cut
+  is now kept only where the scan runs along it, whichever way the scan's
+  triangles are wound: a floor close by no longer counts for the piece of
+  wall under it. Where a cut splits a fitted flat wall, the part of it
+  inside the region the wall was fitted on can be kept all the same. The
+  tolerance decides which faces are kept; they are sewn at the kernel's
+  own precision. Faces that do not close into a solid are kept as a
+  surface body, with open edges and edges shared by more than two faces
+  drawn red. Thanks to dmzio for it.
+
 ## 0.14.1 — 2026-12-12
 
 - **Saved projects are numbered** (2026-12-12, pull request 137). Save
