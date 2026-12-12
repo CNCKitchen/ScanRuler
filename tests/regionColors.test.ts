@@ -414,7 +414,6 @@ describe('the marking layer', () => {
   // row odd:  0 2 4 6
   //           1 3 5 7
   const STRIP = [0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6, 6, 5, 7]
-  const same = (v: number) => v
   /** The triangles that show as marked — all three corners in the mask. */
   const shown = (paint: Uint8Array, index: number[]) => {
     const out: number[] = []
@@ -429,7 +428,7 @@ describe('the marking layer', () => {
     rc.setPaintedVertices(Uint32Array.of(0, 1, 2, 3))
     expect(shown(paint, STRIP)).toEqual([0, 1])
 
-    expect(rc.invertPaint(STRIP, same)).toBe(true)
+    expect(rc.invertPaint(STRIP)).toBe(true)
     expect(Array.from(rc.paintedVertices())).toEqual([4, 5, 6, 7])
     expect(rc.paintCount).toBe(4)
     // Triangles 2 and 3 straddle the border and show bare both ways; none of
@@ -437,7 +436,7 @@ describe('the marking layer', () => {
     expect(shown(paint, STRIP)).toEqual([4, 5])
 
     // And back: inverting twice is exactly where it started.
-    rc.invertPaint(STRIP, same)
+    rc.invertPaint(STRIP)
     expect(Array.from(rc.paintedVertices())).toEqual([0, 1, 2, 3])
     expect(shown(paint, STRIP)).toEqual([0, 1])
   })
@@ -445,33 +444,146 @@ describe('the marking layer', () => {
   it('invertPaint leaves a point on no triangle bare', () => {
     const { rc } = setup()
     // The strip's first four triangles, which never reach 6 or 7.
-    rc.invertPaint(STRIP.slice(0, 12), same)
+    rc.invertPaint(STRIP.slice(0, 12))
     expect(Array.from(rc.paintedVertices())).toEqual([0, 1, 2, 3, 4, 5])
   })
 
-  it('invertPaint keys the marking by the scan vertex behind a render index', () => {
+  it('invertPaint turns a shading copy with the rest, its vertex counted once', () => {
     // Eight scan vertices and one shading copy past them: render vertex 8 is
     // vertex 2 again.
     const colors = new Uint8Array(9 * 3)
     const paint = new Uint8Array(9)
     const rc = new RegionColors(BASE)
-    rc.attach(colors, paint, new Uint8Array(9), 8)
-    const own = (v: number) => (v === 8 ? 2 : v)
-    expect(rc.invertPaint([0, 1, 8, 2, 1, 3], own)).toBe(true)
-    // The copy wears what its vertex wears, and is not counted twice.
+    rc.attach(colors, paint, new Uint8Array(9), 8, Uint32Array.of(2))
+    expect(rc.invertPaint([0, 1, 8, 2, 1, 3])).toBe(true)
     expect(paint[8]).toBe(1)
     expect(rc.paintCount).toBe(4)
     expect(Array.from(rc.paintedVertices())).toEqual([0, 1, 2, 3])
-    rc.invertPaint([0, 1, 8, 2, 1, 3], own)
+    rc.invertPaint([0, 1, 8, 2, 1, 3])
     expect(paint[2]).toBe(0)
     expect(paint[8]).toBe(0)
     expect(rc.paintCount).toBe(0)
   })
 
+  it('growPaint takes every triangle that shares a point with what is marked whole', () => {
+    const { rc, paint } = setup()
+    rc.setPaintedVertices(Uint32Array.of(2, 3, 4))
+    expect(shown(paint, STRIP)).toEqual([2])
+
+    expect(rc.growPaint(STRIP, 1)).toBe(true)
+    // Everything round its three points — across an edge or at a corner —
+    // and not the last triangle, which touches none of them.
+    expect(Array.from(rc.paintedVertices())).toEqual([0, 1, 2, 3, 4, 5, 6])
+    expect(rc.paintCount).toBe(7)
+    expect(shown(paint, STRIP)).toEqual([0, 1, 2, 3, 4])
+  })
+
+  it('growPaint grows from triangles, not from points marked alone', () => {
+    const { rc } = setup()
+    // Two corners of a triangle: nothing shows marked, and nothing grows.
+    rc.setPaintedVertices(Uint32Array.of(2, 3))
+    expect(rc.growPaint(STRIP, 1)).toBe(false)
+    expect(Array.from(rc.paintedVertices())).toEqual([2, 3])
+  })
+
+  it('growPaint takes the border of the marking back in', () => {
+    const { rc, paint } = setup()
+    rc.setPaintedVertices(Uint32Array.of(0, 1, 2, 3, 4, 5))
+    expect(shown(paint, STRIP)).toEqual([0, 1, 2, 3])
+
+    expect(rc.growPaint(STRIP, -1)).toBe(true)
+    // The points of the triangles not marked whole go, and the row of
+    // marked triangles round them with them.
+    expect(Array.from(rc.paintedVertices())).toEqual([0, 1, 2, 3])
+    expect(shown(paint, STRIP)).toEqual([0, 1])
+  })
+
+  it('growPaint stops at the part and at nothing', () => {
+    const { rc } = setup()
+    // Nothing marked: nothing to grow, nothing to take back.
+    expect(rc.growPaint(STRIP, 1)).toBe(false)
+    expect(rc.growPaint(STRIP, -1)).toBe(false)
+
+    rc.setPaintedVertices(Uint32Array.of(0, 1, 2, 3, 4, 5, 6, 7))
+    // The whole part marked has no row left to take, and no border to lose.
+    expect(rc.growPaint(STRIP, 1)).toBe(false)
+    expect(rc.growPaint(STRIP, -1)).toBe(false)
+
+    rc.setPaintedVertices(Uint32Array.of(3))
+    // A point alone is on no marked triangle: a step in rubs it out.
+    expect(rc.growPaint(STRIP, -1)).toBe(true)
+    expect(rc.paintCount).toBe(0)
+  })
+
+  /** A pocket in section: its floor (vertices 0–3), a wall up from the
+   *  floor's edge 2–3 to the edge 4–5, and the face it is sunk into (4–7).
+   *  Both of the wall's edges are sharp, so it is drawn with copies of its
+   *  four corners: 8, 9 for 2, 3 and 10, 11 for 4, 5. */
+  const pocket = () => {
+    const index = [0, 1, 2, 2, 1, 3, /* wall */ 8, 9, 10, 10, 9, 11, /* face */ 4, 5, 6, 6, 5, 7]
+    const paint = new Uint8Array(12)
+    const rc = new RegionColors(BASE)
+    rc.attach(new Uint8Array(12 * 3), paint, new Uint8Array(12), 8, Uint32Array.of(2, 3, 4, 5))
+    for (const v of [0, 1, 2, 3]) rc.markVertex(v, false)
+    return { rc, paint, index }
+  }
+
+  it('growPaint goes round a sharp edge and marks only its own side of the next', () => {
+    const { rc, paint, index } = pocket()
+    expect(shown(paint, index)).toEqual([0, 1])
+
+    // From the floor: the wall, whole — and nothing of the face above it,
+    // though the wall's upper corners are the face's own two.
+    expect(rc.growPaint(index, 1)).toBe(true)
+    expect(shown(paint, index)).toEqual([0, 1, 2, 3])
+    expect(paint[4]).toBe(0)
+    expect(paint[5]).toBe(0)
+    // By points the marking reaches the upper edge; by triangles it is the
+    // floor and the wall.
+    expect(Array.from(rc.paintedVertices())).toEqual([0, 1, 2, 3, 4, 5])
+    expect(rc.paintCount).toBe(6)
+    expect(Array.from(rc.paintedTriangles(index))).toEqual([0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5])
+
+    // A step back in leaves the floor.
+    expect(rc.growPaint(index, -1)).toBe(true)
+    expect(shown(paint, index)).toEqual([0, 1])
+    expect(Array.from(rc.paintedVertices())).toEqual([0, 1, 2, 3])
+
+    // And two steps out reach the face.
+    rc.growPaint(index, 1)
+    rc.growPaint(index, 1)
+    expect(shown(paint, index)).toEqual([0, 1, 2, 3, 4, 5])
+  })
+
+  it('counts a point once, on however many sides of its edges it is marked', () => {
+    const { rc } = pocket()
+    expect(rc.paintCount).toBe(4)
+    // The wall's corner at vertex 2, which the floor has marked already.
+    rc.markVertex(8, false)
+    expect(rc.paintCount).toBe(4)
+    rc.markVertex(2, true)
+    expect(rc.paintCount).toBe(4)
+    rc.markVertex(8, true)
+    expect(rc.paintCount).toBe(3)
+    expect(Array.from(rc.paintedVertices())).toEqual([0, 1, 3])
+    expect(rc.clearPaint()).toBe(true)
+    rc.markVertex(10, false)
+    expect(rc.paintCount).toBe(1)
+    expect(Array.from(rc.paintedVertices())).toEqual([4])
+  })
+
+  it('a marking handed in by points lies on every side of an edge', () => {
+    const { rc, paint, index } = pocket()
+    rc.setPaintedVertices(Uint32Array.of(2, 3, 4, 5))
+    expect(Array.from(paint.subarray(8))).toEqual([1, 1, 1, 1])
+    expect(shown(paint, index)).toEqual([2, 3])
+    expect(rc.paintCount).toBe(4)
+  })
+
   it('invertPaint has nothing to turn once the scan is gone', () => {
     const { rc } = setup()
     rc.detach()
-    expect(rc.invertPaint(STRIP, same)).toBe(false)
+    expect(rc.invertPaint(STRIP)).toBe(false)
   })
 })
 

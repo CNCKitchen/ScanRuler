@@ -17,6 +17,7 @@ import { assumedWarning } from '../src/core/elements/assumed'
 import { describeConstruction } from '../src/core/elements/construct'
 import { describeCut } from '../src/core/section/frame'
 import { describeShadow, type ShadowShape } from '../src/core/section/shadow'
+import { english } from '../src/i18n'
 import { evaluateFlatDimension } from '../src/core/flat/dimensions'
 import { fitCirclePoints, fitLinePoints, flatPoint } from '../src/core/flat/fit'
 import { formatFlatDetail, formatFlatPrimary } from '../src/core/flat/summary'
@@ -99,12 +100,12 @@ describe('element text in inches', () => {
   })
 
   it('writes a construction in inches', () => {
-    expect(describeConstruction('plane-offset', ['Plane 1'], [25.4], 'in')).toBe('1.0000 in offset from Plane 1')
-    expect(describeConstruction('point-coords', [], [25.4, 0, -12.7], 'in')).toBe('at (1.0000, 0.0000, -0.5000)')
+    expect(english(describeConstruction('plane-offset', ['Plane 1'], [25.4], 'in'))).toBe('1.0000 in offset from Plane 1')
+    expect(english(describeConstruction('point-coords', [], [25.4, 0, -12.7], 'in'))).toBe('at (1.0000, 0.0000, -0.5000)')
   })
 
   it('warns of an assumed diameter far off in inches', () => {
-    expect(assumedWarning(25.4, 12.7, 'in')).toBe('Assumed Ø 0.5 in is 0.5 in away from the measured Ø 1 in — check for a typo.')
+    expect(english(assumedWarning(25.4, 12.7, 'in')!)).toBe('Assumed Ø 0.5 in is 0.5 in away from the measured Ø 1 in — check for a typo.')
   })
 
   it('pins a diameter in inches', () => {
@@ -123,12 +124,12 @@ describe('dimensions in inches', () => {
   it('writes a distance, its deltas and its verdict in inches', () => {
     const v = evaluateDimension('dist-point-point', [point([0, 0, 0]), point([25.4, 0, 0])], { units: 'in' })
     expect(v.value).toBe('1.0000 in')
-    expect(v.detail).toBe('ΔX +1.0000 · ΔY +0.0000 · ΔZ +0.0000 in')
+    expect(english(v.detail!)).toBe('ΔX +1.0000 · ΔY +0.0000 · ΔZ +0.0000 in')
     expect(v.raw).toBe(25.4)
     const verdict = judgeLimit(25.4 + 0.254, { kind: 'band', nominal: 25.4, plus: 0.127, minus: 0.127 }, 'mm', 'in')
-    expect(verdict.allowance).toBe('nominal 1.0000 in +0.0050 in / −0.0050 in')
+    expect(english(verdict.allowance)).toBe('nominal 1.0000 in +0.0050 in / −0.0050 in')
     expect(verdict.delta).toBe('Δ +0.0100 in')
-    expect(verdict.alarm).toBe('0.0050 in over the upper limit')
+    expect(english(verdict.alarm!)).toBe('0.0050 in over the upper limit')
   })
 
   it('leaves an angle in degrees', () => {
@@ -147,7 +148,7 @@ describe('dimensions in inches', () => {
       'in',
     )
     expect(rows[0].value.value).toBe('1.0000 in')
-    expect(rows[0].verdict?.allowance).toBe('limit 2.0000 in')
+    expect(english(rows[0].verdict!.allowance)).toBe('limit 2.0000 in')
   })
 
   it('writes a tolerance in inches', () => {
@@ -218,16 +219,16 @@ describe('reports in inches', () => {
 
 describe('sections in inches', () => {
   it('writes a cut offset in inches', () => {
-    expect(describeCut('Plane 1', 25.4, 0, 'cut', 'in')).toBe('along Plane 1, +1.0000 in')
-    expect(describeCut('Plane 1', 2)).toBe('along Plane 1, +2.000 mm')
+    expect(english(describeCut('Plane 1', 25.4, 0, 'cut', 'in'))).toBe('along Plane 1, +1.0000 in')
+    expect(english(describeCut('Plane 1', 2))).toBe('along Plane 1, +2.000 mm')
   })
 
   it('writes a shadow area in square inches', () => {
     const sh = { loops: [[]], area: 645.16, margin: { min: 0.254, max: 0.508 } } as unknown as ShadowShape
     const words = describeShadow(sh, 'in')
-    expect(words.area).toBe('1.000 in²')
-    expect(words.band).toBe('0.010 to 0.020 in outside the part')
-    expect(describeShadow(sh).area).toBe('645 mm²')
+    expect(english(words.area)).toBe('1.000 in²')
+    expect(english(words.band)).toBe('0.010 to 0.020 in outside the part')
+    expect(english(describeShadow(sh).area)).toBe('645 mm²')
   })
 })
 

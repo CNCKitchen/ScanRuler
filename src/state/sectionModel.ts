@@ -8,6 +8,7 @@ import type { SectionCut } from '../core/section/slice'
 import type { ElementKind, FitData, Vec3 } from '../core/types'
 import { elementColor } from './elementModel'
 import { BASE_PLANES, basePlaneFit } from '../core/basePlanes'
+import type { Words } from '../i18n'
 
 /** What a section is of the scan: a cut, where the plane passes through it,
  *  or a shadow, the whole part projected along the plane's normal onto it —
@@ -103,7 +104,7 @@ export interface Section extends SectionSpec {
    *  re-taken. */
   cut?: SectionCut
   cutKey?: string
-  message?: string
+  message?: Words
 }
 
 /** A section in the making, or one re-opened: the line it slides along
@@ -125,7 +126,7 @@ export interface SectionDraft extends SectionSpec {
   status: 'empty' | 'slicing' | 'ready' | 'failed'
   cut?: SectionCut
   cutKey?: string
-  message?: string
+  message?: Words
   editId?: number
   name?: string
 }

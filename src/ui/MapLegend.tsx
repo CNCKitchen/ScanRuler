@@ -312,7 +312,7 @@ function LimitTick({
       ref={ref}
       className="devtick-input"
       data-test={`${id}-limit-${end}-input`}
-      type="number"
+      type="number" lang="en"
       step="any"
       defaultValue={shown}
       style={{ bottom: `${fraction * 100}%` }}

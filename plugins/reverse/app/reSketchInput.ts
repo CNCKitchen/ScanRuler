@@ -41,6 +41,7 @@ import { insetChains, insetKeeps, likeStation, runFactsWords, STATION_FOLD_HELP,
 import { measureDimension, type Pull } from '../core/solver'
 import { bodyNamed, type EdgePickIn, edgesPicked, facePicked, type FacePickIn, type Json, re, type Ref, sketchNamed, topologyOf } from './reCommandCore'
 import type { ReverseSession } from './reSession'
+import { english } from '../../../src/i18n'
 import { throughBand, type ThroughIn, throughOn, type ThroughOut } from './reThrough'
 
 const KEPT_ON_PIECES = ['points', 'scatter'] as const
@@ -945,7 +946,7 @@ export async function sectionCut(id: number): Promise<SectionCut> {
     const x = useStore.getState().sections.find((z) => z.id === id)
     return x?.cut || x?.message ? x : null
   }, 'the section to be cut', 60_000)
-  if (!sec.cut) throw new CommandError('failed', sec.message ?? 'The section has no cut.')
+  if (!sec.cut) throw new CommandError('failed', english(sec.message ?? 'The section has no cut.'))
   return sec.cut
 }
 

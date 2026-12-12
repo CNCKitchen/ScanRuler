@@ -202,11 +202,13 @@ export interface PluginRuntime {
   /** The workspace's hand on the view bar's Scan key: whether the scan is
    *  shown, and whether it is transparent, in place of the app's own
    *  settings — for a workspace that shows or ghosts the scan its own way.
-   *  The menu's mesh and back-face switches stay the app's; `menu` adds
-   *  the workspace's own rows under them (PartOption, a way of colouring
-   *  the scan, say), and `menuChanged` says one of them stands otherwise
-   *  than the workspace opens with, for the key's dot. */
-  scanKey?: { shown?: ViewSwitch; seeThrough?: ViewSwitch; menu?: ReactNode; menuChanged?: boolean }
+   *  The menu's mesh and back-face switches stay the app's — `meshNormal`
+   *  says how the mesh switch stands as the workspace opens, for one that
+   *  opens with the mesh drawn; `menu` adds the workspace's own rows under
+   *  them (PartOption, a way of colouring the scan, say), and `menuChanged`
+   *  says one of them stands otherwise than the workspace opens with, for
+   *  the key's dot. */
+  scanKey?: { shown?: ViewSwitch; seeThrough?: ViewSwitch; meshNormal?: boolean; menu?: ReactNode; menuChanged?: boolean }
   /** The workspace's own parts in the view bar, as keys after the Scan key
    *  in its housing — PartKey from ui/PartKey, a click showing the part and
    *  its menu how it is drawn. */

@@ -7,6 +7,7 @@ import { AlignmentError, type AlignSlot, type AxisDir, computeDatumAlignment, de
 import type { Rigid } from '../core/deviation/rigid'
 import type { FitData, Vec3 } from '../core/types'
 import type { Element } from './elementModel'
+import { msg, type Words } from '../i18n'
 
 /** The 3-2-1 alignment being set up: per slot either an existing element or
  *  points picked straight on the scan (3 span the levelling plane, 2 the
@@ -28,7 +29,7 @@ export interface AlignDraft {
   pickSlot: AlignSlot | null
   /** What an automatic proposal read off the scan, in a sentence — there
    *  while the slots hold what it filled in, gone once one is filled by hand. */
-  proposal?: string
+  proposal?: Words
 }
 
 /** A proposed alignment as the picks of the three slots — see
@@ -71,7 +72,7 @@ export function alignmentPreview(
   elements: Element[],
   modelSize: number,
   centerOf: Vec3 | null = null,
-): { preview: AlignPreview | null; error: string | null } {
+): { preview: AlignPreview | null; error: Words | null } {
   const slotFit = (slot: AlignSlot, ref: number | null): FitData | null => {
     if (ref !== null) return elements.find((e) => e.id === ref)?.fit ?? null
     return fitFromAlignPicks(
@@ -103,7 +104,7 @@ export function alignmentPreview(
   } catch (e) {
     return {
       preview: null,
-      error: e instanceof AlignmentError ? e.message : 'Alignment failed.',
+      error: e instanceof AlignmentError ? e.words : msg('align.error.failed'),
     }
   }
 }

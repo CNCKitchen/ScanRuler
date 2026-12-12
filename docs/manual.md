@@ -185,8 +185,9 @@ one clean band rather than on everything the tool can reach.
 Set **Surface** to *Marked by hand* in the element being created and the fit
 takes what you mark, and nothing else. The tools are the same ones the
 [local fine fit](#local-fine-fit) is marked with — **Navigate**, **Window**,
-**Brush**, **Lasso**, the **Erase** switch, *Mark through the part*,
-**Invert** and *Clear marking* — and they behave identically here: nothing is
+**Brush**, **Lasso**, **Face**, **Expand** and **Contract**, the **Erase**
+switch, *Mark through the part*, **Invert** and *Clear marking* — and they
+behave identically here: nothing is
 armed until you pick a gesture, **left-drag marks and right-drag rubs out**
 while one is, Shift-drag still orbits, and **Navigate** or `Esc` hands the
 plain drags back to the camera without touching what is already marked. A
@@ -241,8 +242,11 @@ drawn:
   elements and the pinned readings show instead of hiding behind the
   surface in front of them.
 - **Mesh** — the triangle edges drawn on the part, to see how fine it is and
-  where it is patchy. They come up as you zoom in; from a distance the
-  triangles are smaller than a pixel and the edges fade out.
+  where it is patchy. They are lines for as long as there is room between
+  them; from a distance, where the triangles are smaller than a pixel, they
+  run together into a shade over the part. Mesh Tools opens with it on.
+  Switched off there it stays off for the next visit, and the other
+  workspaces keep their own setting.
 - **Backfaces** — see [below](#which-way-the-surface-faces).
 - **Labels**, under Elements — the name tags and readouts on the part. The
   click on **Elements** puts the elements, the dimensions and the sections
@@ -1422,8 +1426,8 @@ orientation, and ICP does the rest, so they only have to be roughly right.
 Points that land nearly in a line are rejected as you place them: the rotation
 about that line would be unconstrained.
 
-The scan's half of that screen also carries the **Window / Brush / Lasso**
-tools, for saying which surface the fit is *measured on*. The points fix the
+The scan's half of that screen also carries the **Window / Brush / Lasso /
+Face** tools, for saying which surface the fit is *measured on*. The points fix the
 pose it starts from; the selection decides what it is allowed to settle onto —
 the other half of getting a scan carrying a fixture, a riser or a run of spray
 into the right place, and the same idea as the local fine fit below, available
@@ -1447,7 +1451,7 @@ part, and fit on that alone. It starts from the alignment already in hand and
 only corrects it — it is not a way to find a pose from scratch, so run the
 global fit first.
 
-Four modes, one of which is always live:
+Five modes, one of which is always live:
 
 | | |
 |---|---|
@@ -1455,9 +1459,35 @@ Four modes, one of which is always live:
 | **Window** | Drag a rectangle. Everything inside it is marked — the fastest way to drop a riser or a whole scanned-in fixture. |
 | **Brush** | Drag over the surface with a round brush of a set diameter, as in the 3D Measure workspace. For working along an edge. **Straight**, or Ctrl-drag (⌘ on a Mac), makes each drag one straight line. |
 | **Lasso** | Draw a free outline; everything it encloses is marked. For a patch of spray that follows no straight line. |
+| **Face** | Click a face: the surface round the spot you click that faces the same way is marked, up to where it has turned away by more than the **Face angle** — a flat up to its edges, part of the way round a rounded one. Drag to take every face the cursor passes over. |
 
-The three gestures are additive and all undone by the same gesture with the
-right button (or with **Erase** switched on, or with Alt). **Invert** swaps
+**Face** reads the face off the triangles, with nothing fitted. The **Face
+angle** (30° to start) is measured against the spot clicked — the surface
+at the click, not the one triangle under it, which on a scan faces wherever
+its noise left it. Lower it for the face to end sooner on a rounded edge;
+raise it to take more of a curved surface. With **Follow curved surfaces**
+on, the angle is measured from each triangle to the next instead: the face
+goes all the way round a bore or a fillet and ends only at an edge sharper
+than the angle. That is for a mesh with crisp edges, an STL exported from
+CAD; a scan's edges are rounded in steps finer than any angle worth setting,
+and the face runs over them and round the part.
+
+The four gestures are additive and all undone by the same gesture with the
+right button (or with **Erase** switched on, or with Alt). **Expand** takes
+the marking one row of triangles further out — every triangle that touches
+it, at an edge or at a corner — and **Contract** one row back in: to reach
+just over an edge a face stopped at, or to pull back from one. A row stops at
+a sharp edge, one drawn sharp by **Sharp edges** in ⚙ Settings (from 30° to
+start): from the floor of a pocket or a debossed letter, **Expand** takes the
+walls, whole, and nothing of the face they are sunk into; once more takes the
+triangles of that face along the rim; and **Contract** goes back the same
+way. The marking is kept by the triangles' corners, each side of a sharp edge
+for itself, and a triangle is marked when all three of its are. Within one
+smooth face, a triangle no gesture reached is therefore marked too once its
+corners all belong to marked neighbours. Where a tool takes triangles —
+**Delete marked**, **Flip normals** in Mesh Tools — it takes exactly the ones
+that show marked.
+**Invert** swaps
 the marked surface for the bare surface, so a riser can be marked and then
 inverted to keep everything else. A live gesture takes
 both plain drags for as long as it is on, so **Navigate** — or `Esc`, or

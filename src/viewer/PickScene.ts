@@ -226,6 +226,12 @@ export class PickScene {
     this.marking?.invertPaint()
   }
 
+  /** Take the marking a row of triangles out, or (−1) back in, reported
+   *  through onPaintChange. */
+  growPaint(by: 1 | -1): void {
+    this.marking?.growPaint(by)
+  }
+
   /** One pointer test per frame, and only when the answer could have changed —
    *  a mouse emits hundreds of moves a second and only the last is on screen. */
   private updateHover(): void {

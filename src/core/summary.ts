@@ -22,6 +22,7 @@ import {
 import { directionOf, isOrientable, referenceName, relationWord, type Orient } from './elements/orient'
 import { acuteAngle } from './vec'
 import { fmtLen, unitWord, type DisplayUnits } from './units'
+import { english, msg, type Message, type Words } from '../i18n'
 
 export const SIGMA_LABELS: Record<SigmaPreset, string> = {
   0: 'All points',
@@ -83,7 +84,7 @@ export function formatPrimary(fit: FitData, units: DisplayUnits = 'mm'): string 
 /** What the peak-to-peak form deviation of a kind is called in GD&T — the
  *  name the summary and the report label it with. Null for the kinds that
  *  have no surface form to speak of. */
-function formErrorLabel(kind: ElementKind): string | null {
+function formErrorLabel(kind: ElementKind): 'flatness' | 'cylindricity' | 'sphericity' | 'circularity' | null {
   switch (kind) {
     case 'plane':
       return 'flatness'
@@ -109,38 +110,56 @@ export function formatDiameterRange(fit: FitData, units: DisplayUnits = 'mm'): s
 const signed4 = (v: number, units: DisplayUnits): string =>
   `${v < 0 ? '−' : '+'}${fmtLen(Math.abs(v), units, 4, { bare: true })}`
 
-/** The supporting numbers, for the panel's detail line and the summary, its
- *  lengths in `units`. */
-export function formatDetail(fit: FitData, units: DisplayUnits = 'mm'): string {
+/** The supporting numbers as the detail line's parts, each a figure with
+ *  its word, its lengths in `units`: said and joined with DETAIL_JOIN where
+ *  they are shown. */
+export function detailWords(fit: FitData, units: DisplayUnits = 'mm'): Words[] {
   const len = (v: number, mmDecimals: number): string => fmtLen(v, units, mmDecimals)
   const bare = (v: number, mmDecimals: number): string => fmtLen(v, units, mmDecimals, { bare: true })
-  const points = `${fit.usedPoints.toLocaleString('en-US')} of ${fit.regionSize.toLocaleString('en-US')} points`
-  const form =
-    fit.formError !== undefined ? ` · ${formErrorLabel(fit.kind) ?? 'form'} ${len(fit.formError, 4)}` : ''
+  const count = (n: number): Message => msg('number.count', { n })
+  const points = msg('detail.points', { used: count(fit.usedPoints), total: count(fit.regionSize) })
+  const sigma = `σ ${len(fit.sigma, 4)}`
+  const form: Words[] = fit.formError !== undefined ? [msg(`detail.form.${formErrorLabel(fit.kind) ?? 'other'}`, { value: len(fit.formError, 4) })] : []
   const range = formatDiameterRange(fit, units)
-  const dia = range ? ` · ${range}` : ''
+  const dia = range ? [range] : []
+  const arc = (deg: number): Message => msg('detail.arc', { deg: Math.round(deg) })
   switch (fit.kind) {
     case 'sphere':
-      return `${fit.held ? `Ø held · free Ø ${len(fit.held.freeDiameter, 3)} · ` : ''}σ ${len(fit.sigma, 4)}${form}${dia} · ${points}`
+      return [...(fit.held ? [msg('detail.held'), msg('detail.freeDiameter', { d: len(fit.held.freeDiameter, 3) })] : []), sigma, ...form, ...dia, points]
     case 'cylinder':
-      return `σ ${len(fit.sigma, 4)}${form}${dia} · length ${len(fit.length, 3)} · arc ${Math.round(fit.coverage)}° · ${points}`
+      return [sigma, ...form, ...dia, msg('detail.length', { length: len(fit.length, 3) }), arc(fit.coverage), points]
     case 'cone':
-      return `σ ${len(fit.sigma, 4)}${form} · Ø ${bare(fit.radius1 * 2, 3)}–${len(fit.radius2 * 2, 3)} · arc ${Math.round(fit.coverage)}° · ${points}`
+      return [sigma, ...form, `Ø ${bare(fit.radius1 * 2, 3)}–${len(fit.radius2 * 2, 3)}`, arc(fit.coverage), points]
     case 'torus':
-      return `σ ${len(fit.sigma, 4)}${form} · ring Ø ${len(fit.majorRadius * 2, 3)} · tube ${Math.round(fit.tubeCoverage)}° · round ${Math.round(fit.spineCoverage)}° · ${points}`
-    case 'plane':
-      return isFitted(fit)
-        ? `${bare(fit.extentU * 2, 2)} × ${len(fit.extentV * 2, 2)} patch${form} · ${points}`
-        : `${bare(fit.extentU * 2, 2)} × ${len(fit.extentV * 2, 2)} patch`
+      return [
+        sigma,
+        ...form,
+        msg('detail.ring', { d: len(fit.majorRadius * 2, 3) }),
+        msg('detail.tube', { deg: Math.round(fit.tubeCoverage) }),
+        msg('detail.round', { deg: Math.round(fit.spineCoverage) }),
+        points,
+      ]
+    case 'plane': {
+      const patch = msg('detail.patch', { u: bare(fit.extentU * 2, 2), v: len(fit.extentV * 2, 2) })
+      return isFitted(fit) ? [patch, ...form, points] : [patch]
+    }
     case 'circle':
       return isFitted(fit)
-        ? `σ ${len(fit.sigma, 4)}${form}${dia} · from ${fit.usedPoints} points`
-        : `center ${formatPos(fit.center, units, 3)}`
+        ? [sigma, ...form, ...dia, msg('detail.fromPoints', { count: fit.usedPoints })]
+        : [msg('detail.center', { at: formatPos(fit.center, units, 3) })]
     case 'point':
-      return `at ${formatPos(fit.center, units, 3)}`
+      return [msg('detail.at', { at: formatPos(fit.center, units, 3) })]
     case 'line':
-      return `direction (${fit.dir.map((v) => v.toFixed(4)).join(', ')})`
+      return [msg('detail.direction', { dir: fit.dir.map((v) => v.toFixed(4)).join(', ') })]
   }
+}
+
+/** Between the parts of a detail line. */
+export const DETAIL_JOIN = ' · '
+
+/** The detail line in English, as the summary and an agent read it. */
+export function formatDetail(fit: FitData, units: DisplayUnits = 'mm'): string {
+  return detailWords(fit, units).map(english).join(DETAIL_JOIN)
 }
 
 /** What buildSummary needs of an element — store elements satisfy this. */
@@ -158,7 +177,7 @@ export interface SummaryElement {
    *  it was turned — so the report can say how far off the measurement was. */
   orient?: Orient
   measured?: FitData
-  message?: string
+  message?: Words
 }
 
 export function buildSummary(
@@ -187,7 +206,7 @@ export function buildSummary(
     lines.push(`${el.name}`)
     if (el.source.type === 'constructed') {
       lines.push(
-        `  constructed: ${describeConstruction(el.source.method, el.source.refs.map(nameOf), el.source.params, units)}`,
+        `  constructed: ${english(describeConstruction(el.source.method, el.source.refs.map(nameOf), el.source.params, units))}`,
       )
       if (el.source.selection) {
         lines.push(`  searched on a marked surface of ${el.source.selection.length} points`)
@@ -195,7 +214,7 @@ export function buildSummary(
     }
     const f = el.fit
     if (!f) {
-      lines.push(`  no geometry — ${el.message ?? 'unavailable'}`)
+      lines.push(`  no geometry — ${english(el.message ?? 'unavailable')}`)
       continue
     }
     if (f.kind === 'sphere') {
@@ -291,17 +310,17 @@ export function buildSummary(
   let passed = 0
   for (const { dim, title, value, verdict } of dimensions) {
     if (value.invalid) {
-      lines.push(`${dim.name} (${title}) — ${value.label}: no value — ${value.invalid}`)
+      lines.push(`${dim.name} (${title}) — ${english(value.label)}: no value — ${english(value.invalid)}`)
       continue
     }
-    lines.push(`${dim.name} (${title}) — ${value.label}: ${value.value}`)
+    lines.push(`${dim.name} (${title}) — ${english(value.label)}: ${value.value}`)
     if (verdict) {
       checked++
       if (verdict.pass) passed++
-      lines.push(`  ${verdictLines(verdict).join(' · ')} · ${verdict.pass ? 'PASS' : 'FAIL'}`)
+      lines.push(`  ${verdictLines(verdict).map(english).join(' · ')} · ${verdict.pass ? 'PASS' : 'FAIL'}`)
     }
-    if (value.detail) lines.push(`  ${value.detail}`)
-    if (value.warning) lines.push(`  ⚠ ${value.warning}`)
+    if (value.detail) lines.push(`  ${english(value.detail)}`)
+    if (value.warning) lines.push(`  ⚠ ${english(value.warning)}`)
   }
   if (checked > 0) {
     lines.push('')

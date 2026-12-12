@@ -8,6 +8,7 @@ import {
   manualRigid,
   transformFit,
 } from '../src/core/alignment'
+import { english } from '../src/i18n'
 import { alignmentPreview, type AlignDraft } from '../src/state/store'
 import { rigidCompose, rigidInvert, rigidRotationAngle } from '../src/core/deviation/rigid'
 import { orthoBasis } from '../src/core/fit/linalg'
@@ -307,7 +308,7 @@ describe('computeDatumAlignment', () => {
       100,
     )
     expect(bad.preview).toBeNull()
-    expect(bad.error).toMatch(/line/)
+    expect(english(bad.error!)).toMatch(/line/)
   })
 
   it('reset via the inverse composes to the identity', () => {

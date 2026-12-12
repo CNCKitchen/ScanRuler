@@ -84,7 +84,7 @@ export function NumberInput({
   return (
     <input
       {...input}
-      type="number"
+      type="number" lang="en"
       defaultValue={shown}
       key={shown}
       onBlur={(e) => {
@@ -107,6 +107,10 @@ export function NumberInput({
   )
 }
 
+// Every number input in the app says lang="en": Firefox writes and reads a
+// number field in the language of the page, and a figure shown with a comma
+// in one browser and a point in the next is how a decimal gets misread.
+// Lengths keep their point in every language (core/units.ts).
 export function NumberField({
   label,
   value,
@@ -147,7 +151,7 @@ export function NumberField({
       <span className="unitfield">
         <input
           ref={ref}
-          type="number"
+          type="number" lang="en"
           data-test={testId}
           step={u.step(step)}
           min={u.min(min)}

@@ -14,6 +14,7 @@ import type { StepInfo } from './parsers/step'
 import type { ThicknessMethod } from './thickness/thickness'
 import type { AxialWindow, ElementKind, FitOutput, FitSettings, TextureNote, Vec3 } from './types'
 import type { ObjCompanions } from './parsers/objTexture'
+import type { Message } from '../i18n'
 import type { FitGuide } from './fit/guide'
 import type { RayGrid, RimCircle, ScanRim, Tessellation } from './geometry/scanQa'
 import type { SheetReading } from './geometry/sheet'
@@ -421,7 +422,9 @@ export type WorkerResponse =
   | { type: 'bounds-tree-ok'; requestId: number; tree: SerializedTree }
   /** A plugin's answer. */
   | { type: 'plugin-ok'; requestId: number; result: unknown }
-  | { type: 'error'; requestId: number; message: string }
+  /** `message` is why, in English; `words` the same as a message to show in
+   *  the language on screen, where the failure has one (i18n MessageError). */
+  | { type: 'error'; requestId: number; message: string; words?: Message }
 
 /** A bounds tree as it crosses between threads: its nodes, and the order it
  *  keeps the triangles in. Indirect — the tree sorts that list of triangle

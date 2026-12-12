@@ -7,7 +7,7 @@ import { creationMethod, methodsForKind, scanFreeMethods, takesSurface } from '.
 import { isExtendable } from '../core/elements/extend'
 import { isOrientable } from '../core/elements/orient'
 import { elementKindInfo } from '../core/elements/kinds'
-import { formatDetail, formatPrimary, SIGMA_LABELS } from '../core/summary'
+import { DETAIL_JOIN, detailWords, formatPrimary } from '../core/summary'
 import { BASE_PLANE_SEEDS } from '../core/symmetry'
 import type { SigmaPreset } from '../core/types'
 import { useMark } from '../state/markStore'
@@ -25,6 +25,7 @@ import { OrientFields } from './OrientFields'
 import { NameField, providersFor, RefSelect } from './RefSelect'
 import { tintStyle } from './tint'
 import { useLength } from '../app/useUnits'
+import { useT } from '../i18n/react'
 
 export function DraftEditor({
   onSelectMode,
@@ -56,6 +57,7 @@ export function DraftEditor({
   const sections = useStore((s) => s.sections)
   const modelSize = useStore((s) => s.modelSize)
   const draft = useStore((s) => s.draft)
+  const t = useT()
   const draftColor = useStore(draftColorOf)
   const setDraftMethod = useStore((s) => s.setDraftMethod)
   const setDraftName = useStore((s) => s.setDraftName)
@@ -100,29 +102,29 @@ export function DraftEditor({
   // exists for the kinds that are fitted to the scan at all.
   const paintingSurface =
     draft !== null && method !== null && takesSurface(method) && selectMode === 'paint'
+  // The kind as a sentence names it, and as a sentence is chosen by it.
+  const noun = draft ? t(`kind.${draft.kind}.noun`) : ''
   // What the brush is being dragged over: the feature itself for a fit, the
   // part of the scan a search may use for a construction.
-  const marked = method?.mode === 'fit' ? draftKind?.noun ?? 'surface' : 'surface the search may use'
+  const marked = draft && method?.mode === 'fit' ? draft.kind : 'search'
   const pickHint =
     !draft || !draftKind || !method
       ? ''
       : paintingSurface
         ? markGesture === null
-          ? `Pick a marking tool above, then drag over the ${marked}.`
+          ? t('draft.hint.pickTool', { kind: marked, noun })
           : paintCount === 0
-            ? `Drag over the ${marked} to mark it.`
-            : 'Keep marking to add more; right-drag rubs out.'
+            ? t('draft.hint.drag', { kind: marked, noun })
+            : t('draft.hint.keepMarking')
         : draft.picks.length === 0 && draft.status !== 'ready'
-          ? method.hint
+          ? t.words(method.hint)
           : method.mode === 'pick'
             ? draft.kind === 'point'
-              ? `Click again to move the point, or ${edited ? 'save it' : 'create it'}.`
+              ? t(edited ? 'draft.hint.movePoint.save' : 'draft.hint.movePoint.create')
               : draft.picks.length < (method.minPicks ?? 1)
-                ? `${(method.minPicks ?? 1) - draft.picks.length} more point${
-                    (method.minPicks ?? 1) - draft.picks.length === 1 ? '' : 's'
-                  } to go — spread them around the ${draftKind.noun}.`
-                : `More points refine the fit, or ${edited ? 'save it' : 'create it'}.`
-            : `Add more points if the ${draftKind.noun} is split across unconnected patches.`
+                ? t('draft.hint.toGo', { n: (method.minPicks ?? 1) - draft.picks.length, noun })
+                : t(edited ? 'draft.hint.refine.save' : 'draft.hint.refine.create')
+            : t('draft.hint.patches', { kind: draft.kind, noun })
 
   if (draft === null) return null
 
@@ -132,36 +134,37 @@ export function DraftEditor({
         <div className="draftbox" style={{ borderLeftColor: draftColor }}>
           <div className="sec-head">
             <span className="dot" style={{ background: draftColor }} />
-            {edited ? `Edit ${edited.name}` : `New ${draftKind.noun}`}
+            {edited ? t('draft.title.edit', { name: edited.name }) : t('draft.title.new', { kind: draft.kind, noun })}
           </div>
 
           <NameField
             value={draft.name ?? ''}
             testId="draft-name"
-            fallback={draft.editId === undefined ? `${draftKind.label} ${nextOfKind}` : undefined}
+            // i18n-ok: a kind and its number, the name the store gives it
+            fallback={draft.editId === undefined ? `${t(`kind.${draft.kind}`)} ${nextOfKind}` : undefined}
             onChange={(name) => setDraftName(name)}
           />
 
           {edited && unlinkedSource(edited) && (
             <>
               <p className="hint" data-test="linked-note">
-                Linked: built from the elements below, and rebuilt whenever one of them changes.
+                {t('draft.linked.note')}
               </p>
               <button
                 type="button"
                 className="block"
                 data-test="unlink-element"
-                title="Keep it where it stands now, as coordinates of its own: it no longer moves when its sources do, and stays if they are deleted"
+                title={t('draft.unlink.title')}
                 onClick={() => unlinkElement(edited.id)}
               >
-                Unlink from its sources
+                {t('draft.unlink')}
               </button>
             </>
           )}
 
           {kindMethods.length > 1 && (
             <label className="field">
-              <span>Created</span>
+              <span>{t('draft.created')}</span>
               <select
                 data-test="draft-method"
                 value={draft.method}
@@ -169,7 +172,7 @@ export function DraftEditor({
               >
                 {kindMethods.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.label}
+                    {t.words(m.label)}
                   </option>
                 ))}
               </select>
@@ -179,25 +182,11 @@ export function DraftEditor({
           {method.mode === 'fit' && (
             <label className="field">
               <span>
-                Surface
-                <InfoDot title="Which surface is fitted">
-                  <p>
-                    <b>Found from a click:</b> click once on the feature and the patch grows outward
-                    across the scan on its own, stopping where the surface stops being flat or round
-                    enough to belong. Fast, and right most of the time.
-                  </p>
-                  <p>
-                    <b>Marked by hand:</b> take exactly the triangles you want — with a window, a
-                    round brush or a lasso, the same three tools the deviation workspace marks a
-                    local fine fit with. Use it when a click runs off across a fillet, when noise
-                    breaks the feature into unconnected patches, or when only part of a face is
-                    worth trusting.
-                  </p>
-                  <p>
-                    Nothing is armed until you pick one of them: while a tool is live it takes both
-                    plain drags — left marks, right rubs out — and <b>Navigate</b> or Esc hands them
-                    back to the camera. Shift-drag orbits either way.
-                  </p>
+                {t('draft.surface')}
+                <InfoDot title={t('draft.surface.info.title')}>
+                  <p>{t.rich('draft.surface.info.click')}</p>
+                  <p>{t.rich('draft.surface.info.hand')}</p>
+                  <p>{t.rich('draft.surface.info.armed')}</p>
                 </InfoDot>
               </span>
               <select
@@ -205,8 +194,8 @@ export function DraftEditor({
                 value={selectMode}
                 onChange={(e) => onSelectMode(e.target.value as SelectMode)}
               >
-                <option value="auto">Found from a click</option>
-                <option value="paint">Marked by hand</option>
+                <option value="auto">{t('draft.surface.auto')}</option>
+                <option value="paint">{t('draft.surface.paint')}</option>
               </select>
             </label>
           )}
@@ -214,19 +203,10 @@ export function DraftEditor({
           {method.mode === 'construct' && method.surface && (
             <label className="field">
               <span>
-                Search on
-                <InfoDot title="Which surface the search may use">
-                  <p>
-                    <b>Whole scan:</b> every triangle of the part takes part — the right choice for
-                    a clean scan of the part alone.
-                  </p>
-                  <p>
-                    <b>Marked surface:</b> mark the part of the scan the search may use, with the
-                    same window, brush and lasso a hand-marked fit uses, and leave out what should
-                    not count — a fixture, a stamped number, a patch the scanner missed or
-                    smeared. Only the marked points are searched, and only the marked triangles
-                    are surface a mirror image may land on. The marking is saved with the element.
-                  </p>
+                {t('draft.search')}
+                <InfoDot title={t('draft.search.info.title')}>
+                  <p>{t.rich('draft.search.info.whole')}</p>
+                  <p>{t.rich('draft.search.info.marked')}</p>
                 </InfoDot>
               </span>
               <select
@@ -234,8 +214,8 @@ export function DraftEditor({
                 value={selectMode}
                 onChange={(e) => onSelectMode(e.target.value as SelectMode)}
               >
-                <option value="auto">Whole scan</option>
-                <option value="paint">Marked surface</option>
+                <option value="auto">{t('draft.search.auto')}</option>
+                <option value="paint">{t('draft.search.paint')}</option>
               </select>
             </label>
           )}
@@ -243,18 +223,18 @@ export function DraftEditor({
           {paintingSurface && (
             <MarkTools
               showCount={false}
-              escapeNote="Esc a second time discards the element — its marking is kept in the panel, under a Restore button, until the next element is started."
+              escapeNote={t('draft.mark.escape')}
               onClear={onClearPaint}
             />
           )}
 
           {method.mode === 'construct' ? (
             <>
-              <p className="hint">{method.hint}</p>
+              <p className="hint">{t.words(method.hint)}</p>
               {method.id === 'plane-symmetry' && (
                 <>
                   <RefSelect
-                    label="Seed plane (optional)"
+                    label={t('draft.seed')}
                     options={[...BASE_PLANE_SEEDS, ...providersFor(['plane'], refPool, blocked)]}
                     value={draft.seed ?? null}
                     testId="draft-seed"
@@ -265,15 +245,15 @@ export function DraftEditor({
                     data-test="find-symmetry"
                     disabled={busy || draft.status === 'fitting'}
                     onClick={onFindSymmetry}
-                    title="Reflect the scan through the seed — a coordinate plane, a plane element or a section; with none, through each of its principal planes — fit the reflection back onto the scan, and read the mirror plane off the fit"
+                    title={t('draft.symmetry.title')}
                   >
-                    {draft.status === 'ready' ? 'Find again' : 'Find symmetry plane'}
+                    {t(draft.status === 'ready' ? 'draft.symmetry.again' : 'draft.symmetry.find')}
                   </button>
                 </>
               )}
               {draft.note && (
                 <p className="hint" data-test="draft-note">
-                  {draft.note}
+                  {t.words(draft.note)}
                 </p>
               )}
               {method.slots.map((slot, i) => (
@@ -299,11 +279,11 @@ export function DraftEditor({
                 return (
                   <label className="field" key={p.key}>
                     <span>
-                      {p.label}
+                      {t.words(p.label)}
                       {length ? ` (${len.word()})` : ''}
                     </span>
                     <input
-                      type="number"
+                      type="number" lang="en"
                       step="any"
                       data-test={`draft-param-${p.key}`}
                       value={Number.isFinite(held) ? (length ? Number(len.toDisplay(held).toFixed(6)) : held) : ''}
@@ -322,19 +302,11 @@ export function DraftEditor({
 
           <div className="dro">
             <div className="dro-label">
-              <span>Preview</span>
+              <span>{t('draft.preview')}</span>
               {paintingSurface ? (
-                <span data-test="paint-count">
-                  {paintCount.toLocaleString('en-US')} point
-                  {paintCount === 1 ? '' : 's'} marked
-                </span>
+                <span data-test="paint-count">{t('draft.preview.marked', { n: paintCount })}</span>
               ) : (
-                method.mode !== 'construct' && (
-                  <span>
-                    {draft.picks.length} pick
-                    {draft.picks.length === 1 ? '' : 's'}
-                  </span>
-                )
+                method.mode !== 'construct' && <span>{t('draft.preview.picks', { n: draft.picks.length })}</span>
               )}
             </div>
             <div
@@ -352,35 +324,37 @@ export function DraftEditor({
               {draft.status === 'empty' && (
                 <b style={{ fontSize: 12, fontWeight: 400, color: 'var(--dim)' }}>
                   {method.mode === 'construct'
-                    ? 'Incomplete'
+                    ? t('draft.status.incomplete')
                     : paintingSurface
-                      ? 'Nothing marked'
+                      ? t('draft.status.nothingMarked')
                       : draft.picks.length > 0
-                        ? `${draft.picks.length} of ${method.minPicks ?? 1} points`
-                        : 'No points picked'}
+                        ? t('draft.status.pointsOf', { have: draft.picks.length, need: method.minPicks ?? 1 })
+                        : t('draft.status.noPoints')}
                 </b>
               )}
               {draft.status === 'fitting' && (
                 <b>
                   <span className="spinner" />
-                  Fitting…
+                  {t('draft.status.fitting')}
                 </b>
               )}
-              {draft.status === 'failed' && <b>{draft.message ?? 'Failed'}</b>}
+              {draft.status === 'failed' && <b>{draft.message ? t.words(draft.message) : t('draft.status.failed')}</b>}
               {draft.status === 'ready' &&
                 (() => {
-                  const primary = formatPrimary(shownFit!, len.units)
+                  const primary = t.words(formatPrimary(shownFit!, len.units))
                   if (shownFit!.kind === 'point' || shownFit!.kind === 'line' || primary === '') {
                     return (
                       <b className="tinted" style={tintStyle(draftColor)}>
-                        ✓ {draftKind.label}
+                        ✓ {t(`kind.${draft.kind}`)}
                       </b>
                     )
                   }
                   return <DroValue value={primary} color={draftColor} />
                 })()}
             </div>
-            {draft.status === 'ready' && <div className="dro-note">{formatDetail(shownFit!, len.units)}</div>}
+            {draft.status === 'ready' && (
+              <div className="dro-note">{detailWords(shownFit!, len.units).map((w) => t.words(w)).join(DETAIL_JOIN)}</div>
+            )}
           </div>
 
           {/* The design value behind the measurement, for the kinds defined by
@@ -406,16 +380,16 @@ export function DraftEditor({
             disabled={draft.status !== 'ready'}
             onClick={onConfirmDraft}
           >
-            {edited ? 'Save changes' : `Create ${draftKind.noun}`}
+            {edited ? t('common.saveChanges') : t('draft.create', { kind: draft.kind, noun })}
           </button>
           <div className="toolrow">
             {method.mode !== 'construct' && !paintingSurface && (
               <button disabled={draft.picks.length === 0} onClick={onUndoPick}>
-                Undo point
+                {t('draft.undoPoint')}
               </button>
             )}
             <button data-test="cancel-draft" onClick={onCancelDraft}>
-              Cancel
+              {t('common.cancel')}
             </button>
           </div>
         </div>
@@ -428,35 +402,23 @@ export function DraftEditor({
       {draft && method?.mode === 'fit' && (
         <div className="group">
           <div className="g-label">
-            <span>Fitting {edited ? edited.name : `this ${draftKind?.noun ?? 'element'}`}</span>
+            <span>
+              {edited ? t('draft.fitting.named', { name: edited.name }) : t('draft.fitting.kind', { kind: draft.kind, noun })}
+            </span>
           </div>
           <label className="field">
-            <span>Method</span>
+            <span>{t('draft.method')}</span>
             <select value={draft.settings.method} disabled>
-              <option value="gaussian">Gaussian best-fit</option>
+              <option value="gaussian">{t('draft.method.gaussian')}</option>
             </select>
           </label>
           <label className="field">
             <span>
-              Used points
-              <InfoDot title="Used points">
-                <p>
-                  Every element is a Gaussian best fit — the plane, cylinder or sphere that
-                  minimises the squared distance to the points taken from the scan.
-                </p>
-                <p>
-                  This is the outlier cut-off. Points further from that first fit than the chosen
-                  multiple of the standard deviation are dropped and the fit is repeated, so scan
-                  noise, a stray edge triangle or a speck of spray cannot drag the result. Tighter
-                  cut-offs give a cleaner element from fewer points; <i>all points</i> keeps
-                  everything.
-                </p>
-                <p>
-                  The setting belongs to this element: changing it re-fits this one from the
-                  points it was built on, and every other element keeps the cut-off it was
-                  measured with. Re-open an element to change its own. The last choice is
-                  what the next new element starts with.
-                </p>
+              {t('draft.usedPoints')}
+              <InfoDot title={t('draft.usedPoints')}>
+                <p>{t('draft.usedPoints.info.fit')}</p>
+                <p>{t.rich('draft.usedPoints.info.cutoff')}</p>
+                <p>{t('draft.usedPoints.info.own')}</p>
               </InfoDot>
             </span>
             <select
@@ -467,7 +429,7 @@ export function DraftEditor({
             >
               {([3, 2, 1, 0] as SigmaPreset[]).map((k) => (
                 <option key={k} value={k}>
-                  {SIGMA_LABELS[k]}
+                  {k === 0 ? t('draft.usedPoints.all') : t('draft.usedPoints.sigma', { k })}
                 </option>
               ))}
             </select>

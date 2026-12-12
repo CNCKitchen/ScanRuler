@@ -44,6 +44,7 @@ import { rigidFromQuaternion, type Rigid } from './deviation/rigid'
 import { symmetricEigen3, symmetricEigenN } from './fit/linalg'
 import type { MeshGraph, Vec3 } from './types'
 import { addScaled, cross, dot, normalize } from './vec'
+import { MessageError, msg } from '../i18n'
 
 export type AutoAlignMethod = 'planes' | 'axis' | 'principal'
 
@@ -930,9 +931,9 @@ export interface AutoAlignOptions {
 
 /** Propose the coordinate system of a scan — see the head of this file. */
 export function autoAlign(g: MeshGraph, opts: AutoAlignOptions = {}): AutoAlignResult {
-  if (g.vertexCount < 4 || g.triangleCount < 4) throw new Error('Too little surface to align.')
+  if (g.vertexCount < 4 || g.triangleCount < 4) throw new MessageError(msg('align.auto.tooLittle'))
   const pre = prepare(g, opts.smoothing ?? 2)
-  if (!(pre.total > 0)) throw new Error('Too little surface to align.')
+  if (!(pre.total > 0)) throw new MessageError(msg('align.auto.tooLittle'))
   const votes = vote(pre)
   const modes = findModes(votes)
   const pole = findPole(votes, modes)

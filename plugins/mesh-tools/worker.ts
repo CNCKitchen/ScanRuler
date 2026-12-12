@@ -14,7 +14,7 @@ import { wireSlots } from '../../src/core/geometry/wireSlots'
 import { scanRender } from '../../src/core/geometry/crease'
 import { loadSimplifier, reduceMesh } from './core/reduce'
 import { maskedTriangles, surveyPieces, withoutTriangles } from './core/pieces'
-import { markedTriangles, type EditedMesh } from './core/edit'
+import { markedTriangles, namedTriangles, type EditedMesh } from './core/edit'
 import { flipTriangles } from './core/flip'
 import { cutMesh, cutPreview } from './core/cut'
 import { mirrorMesh } from './core/mirror'
@@ -226,7 +226,9 @@ const ops: { [K in keyof MeshToolsOps]: (payload: Payload<K>, ctx: WorkerContext
     let result: EditedMesh
     let report: MeshEditReport
     if (edit.type === 'delete-marked') {
-      const { mask, count } = markedTriangles(g.indices, edit.vertices, g.vertexCount)
+      const { mask, count } = edit.triangles
+        ? namedTriangles(g.indices, edit.triangles, g.vertexCount)
+        : markedTriangles(g.indices, edit.vertices, g.vertexCount)
       if (count === 0) throw new Error('Nothing is marked — mark the surface to delete on the part first.')
       if (count === g.triangleCount) throw new Error('The whole scan is marked — nothing would be left.')
       result = withoutTriangles(g.positions, g.indices, g.vertexCount, mask)
@@ -234,7 +236,9 @@ const ops: { [K in keyof MeshToolsOps]: (payload: Payload<K>, ctx: WorkerContext
     } else if (edit.type === 'flip') {
       let mask: Uint8Array | undefined
       if (edit.vertices) {
-        const marked = markedTriangles(g.indices, edit.vertices, g.vertexCount)
+        const marked = edit.triangles
+          ? namedTriangles(g.indices, edit.triangles, g.vertexCount)
+          : markedTriangles(g.indices, edit.vertices, g.vertexCount)
         if (marked.count === 0) throw new Error('No triangle has all three corners marked — mark the surface to flip on the part first.')
         mask = marked.mask
       }

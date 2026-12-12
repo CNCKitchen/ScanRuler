@@ -94,6 +94,13 @@ export interface EditRun {
  *  asked. */
 const lengthsOf = (units: DisplayUnits = 'mm') => boundLength(units)
 
+/** A marking taken off the part: the mesh's own vertices it covers, and the
+ *  triangles that show marked — three of those vertices each. */
+export interface Marking {
+  vertices: Uint32Array
+  triangles: Uint32Array
+}
+
 /** What an edit that landed did: the line in the list of edits, the status
  *  line, and the worker's report. */
 export interface EditLanded {
@@ -572,14 +579,23 @@ export function createMeshToolsSession({
    *  without a viewport. */
   const marked = (): Uint32Array => sceneRef.current?.paintedVertices() ?? new Uint32Array(0)
 
-  /** Delete `vertices` — the surface marked on the part, unless given —
-   *  called once the panel has had its yes. */
-  const deleteMarked = (vertices: Uint32Array = marked(), run?: EditRun) => {
+  /** The marking on the part with the triangles that show marked, three of
+   *  the mesh's own vertices each: what Delete and Flip take of a marking
+   *  made by hand, so that what goes is what was coloured — the wall of a
+   *  pocket without the triangles of the face around it whose corners all
+   *  lie on its rim. */
+  const marking = (): Marking => ({ vertices: marked(), triangles: sceneRef.current?.paintedTriangles() ?? new Uint32Array(0) })
+
+  /** Delete a region — its vertices, or a marking with its triangles: the
+   *  surface marked on the part, unless given — called once the panel has
+   *  had its yes. */
+  const deleteMarked = (region: Uint32Array | Marking = marking(), run?: EditRun) => {
     useMeshTools.getState().setConfirming(false)
+    const request: ScanEditRequest = region instanceof Uint32Array ? { type: 'delete-marked', vertices: region } : { type: 'delete-marked', ...region }
     return workerEdit(
       'Mesh Tools: delete marked surface',
       'Deleting the marked surface…',
-      () => ({ type: 'delete-marked', vertices }),
+      () => request,
       (r) => {
         const n = r.kind === 'delete' ? r.triangles : 0
         return {
@@ -595,8 +611,10 @@ export function createMeshToolsSession({
    *  marked on the part (or `region`, given) — so they face the other way.
    *  The marking goes with the mesh it was on, so the surface turned is in
    *  plain view. */
-  const flipScan = async (region: Uint32Array | 'marked' | null = null, run?: EditRun): Promise<EditLanded | null> => {
-    const r = region === 'marked' ? marked() : region
+  const flipScan = async (region: Uint32Array | Marking | 'marked' | null = null, run?: EditRun): Promise<EditLanded | null> => {
+    const given = region === 'marked' ? marking() : region
+    const r = given instanceof Uint32Array || given === null ? given : given.vertices
+    const triangles = given instanceof Uint32Array || given === null ? null : given.triangles
     if (r && r.length === 0) {
       useStore.getState().setError('Mark the surface to flip on the part first — with a window, the brush or a lasso.')
       return null
@@ -604,7 +622,7 @@ export function createMeshToolsSession({
     return workerEdit(
       r ? 'Mesh Tools: flip the normals of a marked region' : 'Mesh Tools: flip the normals',
       'Flipping the normals…',
-      () => ({ type: 'flip', ...(r ? { vertices: r } : {}) }),
+      () => ({ type: 'flip', ...(r ? { vertices: r } : {}), ...(triangles ? { triangles } : {}) }),
       (rep) => {
         const n = rep.kind === 'flip' ? rep.triangles : 0
         return {

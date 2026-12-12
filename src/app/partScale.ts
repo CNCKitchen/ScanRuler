@@ -31,6 +31,7 @@ import { projectSections } from './projectSections'
 import type { ScanSource } from './scanSwap'
 import type { ElementKind } from '../core/types'
 import type { Rigid } from '../core/deviation/rigid'
+import { msg, type Words } from '../i18n'
 
 export interface PartScaleDeps {
   sceneRef: RefObject<SceneManager | null>
@@ -41,8 +42,12 @@ export interface PartScaleDeps {
   runFit: (id: number, kind: ElementKind, seeds: number[], selection?: Uint32Array, regionsOnly?: boolean) => Promise<unknown>
 }
 
-const listed = (items: string[]): string =>
-  items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : (items[0] ?? '')
+/** A list as a sentence has it: "a, b and c", joined in the language it is
+ *  said in. */
+const listed = (items: Words[]): Words =>
+  items.length > 1
+    ? msg('scale.list.and', { head: items.slice(0, -1).reduce((a, b) => msg('scale.list.comma', { a, b })), last: items.at(-1)! })
+    : (items[0] ?? '')
 
 /** How many items the 2D sheets of sections hold — measured on a cut at the
  *  old size, they would not fit the cut taken again. */
@@ -57,14 +62,16 @@ function sectionSheetItems(): number {
 }
 
 /** Why the scan cannot be scaled now, in a sentence, or null when it can. */
-export function scaleRefusal(sources: SourceFiles): string | null {
+export function scaleRefusal(sources: SourceFiles): Words | null {
   const s = useStore.getState()
-  if (!s.fileName || !sources.scan) return 'Open a scan first.'
-  if (s.busy) return 'Wait for the work in progress to finish.'
-  if (s.draft || s.dimDraft || s.alignDraft || s.sectionDraft) return 'Finish or cancel what is open in the panel first.'
+  if (!s.fileName || !sources.scan) return msg('scale.refusal.noScan')
+  if (s.busy) return msg('scale.refusal.busy')
+  if (s.draft || s.dimDraft || s.alignDraft || s.sectionDraft) return msg('scale.refusal.open')
   const open = projectSections().filter((p) => p.hasDraft?.()).map((p) => p.key)
-  if (open.length > 0) return 'Finish or cancel what is open in the other workspaces first.'
-  const behind: string[] = []
+  if (open.length > 0) return msg('scale.refusal.openElsewhere')
+  // What the other workspaces hold is named in their own words, which are
+  // not in the languages yet.
+  const behind: Words[] = []
   for (const p of projectSections()) {
     if (p.scaleHolds) behind.push(...p.scaleHolds())
     else {
@@ -74,9 +81,9 @@ export function scaleRefusal(sources: SourceFiles): string | null {
     }
   }
   const items = sectionSheetItems()
-  if (items > 0) behind.push(`${items} item${items === 1 ? '' : 's'} on the 2D sheets of sections`)
+  if (items > 0) behind.push(msg('scale.refusal.sheetItems', { n: items }))
   if (behind.length === 0) return null
-  return `The session holds ${listed(behind)}, made on the scan at the size it has now; they would not scale with it. Scale the scan first, before building on it — or remove them.`
+  return msg('scale.refusal.holds', { held: listed(behind) })
 }
 
 export function partScale({ sceneRef, sources, imports, swapScan, remeasureScan, runFit }: PartScaleDeps) {
@@ -93,7 +100,9 @@ export function partScale({ sceneRef, sources, imports, swapScan, remeasureScan,
       return false
     }
     let done = false
-    await runImport(imports, 'Scaling the scan…', () => historyAsync(`Scale part ×${+factor.toPrecision(6)}`, async () => {
+    // i18n-ok: the step's name in the undo history, which is kept in English
+    const step = `Scale part ×${+factor.toPrecision(6)}`
+    await runImport(imports, msg('scale.status.scaling'), () => historyAsync(step, async () => {
       const source = sources.current.scan!
       const before = useStore.getState()
       const pose = before.appliedAlignment ? scaleRigid(before.appliedAlignment, factor) : null
@@ -119,7 +128,7 @@ export function partScale({ sceneRef, sources, imports, swapScan, remeasureScan,
       sceneRef.current?.frameAll()
       done = true
     }))
-    if (done) useStore.getState().setStatus(`Scan scaled ×${+factor.toPrecision(6)} — elements, dimensions and sections scaled with it. Undo puts it back.`)
+    if (done) useStore.getState().setStatus(msg('scale.status.scaled', { factor: +factor.toPrecision(6) }))
     return done
   }
 

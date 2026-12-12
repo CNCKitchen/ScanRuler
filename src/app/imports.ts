@@ -20,6 +20,7 @@ import { ImportQueue, type PreparedView } from './importQueue'
 import type { SourceFiles } from './project'
 import { companionBytes, companionsOf, scanCompanions } from './scanFiles'
 import { keptSource } from '../core/sourceFile'
+import { MessageError, msg, wordsOf, type Words } from '../i18n'
 
 export interface PreparedScan {
   id: number
@@ -46,7 +47,7 @@ export interface PreparedImage {
  *  members. Failures preserve the session and its previous status message. */
 export function runImport(
   queue: ImportQueue,
-  statusText: string,
+  statusText: Words,
   job: () => Promise<void>,
   shouldStart: () => boolean = () => true,
 ): Promise<void> {
@@ -57,7 +58,7 @@ export function runImport(
     try {
       await job()
     } catch (e) {
-      useStore.setState({ statusText: previousStatus, errorText: e instanceof Error ? e.message : String(e) })
+      useStore.setState({ statusText: previousStatus, errorText: wordsOf(e) })
     } finally {
       useStore.setState({ busy: false })
     }
@@ -76,9 +77,9 @@ const NO_VIEW: PreparedView = { commit() {}, dispose() {} }
  *  or that a 3MF's or a GLB's packed images give it. Without a viewport — a test, a
  *  headless run — the model goes to the worker alone. */
 export async function prepareScan(client: MeshWorkerClient, scene: SceneManager | null, file: File, crease: CreaseSetting, transform?: Rigid, given: MeshUnits = 'mm', scale = 1): Promise<PreparedScan> {
-  if (!isModelFile(file.name)) throw new Error(isTextureFile(file.name)
-    ? `${file.name} is part of a textured scan — open it together with its OBJ (pick or drop the OBJ, the .mtl and the image at once, or drop their folder).`
-    : 'Unsupported file type — use STL, PLY, OBJ, 3MF, GLB or STEP.')
+  if (!isModelFile(file.name)) throw new MessageError(isTextureFile(file.name)
+    ? msg('status.import.textureAlone', { file: file.name })
+    : msg('status.import.unsupported'))
   const units = saysOwnUnits(file.name) ? 'mm' : given // units-ok: a 3MF or GLB is read in millimetres, a MeshUnits id
   const buffer = await file.arrayBuffer()
   const extras = await companionBytes(companionsOf(file))

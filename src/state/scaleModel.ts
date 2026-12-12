@@ -10,6 +10,7 @@ import { combineReferences, type CombinedScale, type ScaleReference } from '../c
 import type { Vec3 } from '../core/types'
 import type { Element } from './elementModel'
 import { dimensionRefsOf, type Section } from './sectionModel'
+import { msg, t, type Words } from '../i18n'
 
 /** One reference row of the box. `true` is the true length as typed, in the
  *  units on screen; NaN while the field is empty. */
@@ -57,20 +58,22 @@ const diameterOf = (e: Element | undefined): number =>
 const distance = (a: Vec3, b: Vec3): number => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
 
 /** What a row measures on the scan now, mm, and what it is called — NaN when
- *  it measures nothing yet. */
+ *  it measures nothing yet. A row with no name of its own is called in the
+ *  language on screen: the label goes into the scale's record as it is, the
+ *  way an element's name does. */
 export function measuredOf(
   ref: ScaleRefDraft,
   s: { elements: readonly Element[]; sections: readonly Section[]; dimensions: readonly Dimension[] },
 ): { label: string; measured: number } {
   if (ref.kind === 'points') {
-    return { label: 'Two points', measured: ref.points.length === 2 ? distance(ref.points[0], ref.points[1]) : NaN }
+    return { label: t('scale.label.points'), measured: ref.points.length === 2 ? distance(ref.points[0], ref.points[1]) : NaN }
   }
   if (ref.kind === 'element') {
     const el = s.elements.find((e) => e.id === ref.id)
-    return { label: el ? `${el.name} Ø` : 'Diameter', measured: diameterOf(el) }
+    return { label: el ? `${el.name} Ø` : t('scale.label.diameter'), measured: diameterOf(el) }
   }
   const dim = s.dimensions.find((d) => d.id === ref.id)
-  if (!dim) return { label: 'Dimension', measured: NaN }
+  if (!dim) return { label: t('scale.label.dimension'), measured: NaN }
   const [row] = evaluateDimensions([dim], dimensionRefsOf(s.elements, s.sections))
   return { label: dim.name, measured: row.value.raw ?? NaN }
 }
@@ -84,13 +87,13 @@ export function scaleFromDraft(
   draft: ScaleDraft,
   s: { elements: readonly Element[]; sections: readonly Section[]; dimensions: readonly Dimension[] },
   fromDisplay: (v: number) => number,
-): { combined: CombinedScale | null; references: ScaleReference[]; problem: string | null } {
+): { combined: CombinedScale | null; references: ScaleReference[]; problem: Words | null } {
   const references: ScaleReference[] = []
   for (const ref of draft.refs) {
     const { label, measured } = measuredOf(ref, s)
     if (!Number.isFinite(measured) && !Number.isFinite(ref.true)) continue
-    if (!Number.isFinite(measured) || measured <= 0) return { combined: null, references, problem: `${label}: nothing measured on the scan yet.` }
-    if (!Number.isFinite(ref.true) || ref.true <= 0) return { combined: null, references, problem: `${label}: type its true length.` }
+    if (!Number.isFinite(measured) || measured <= 0) return { combined: null, references, problem: msg('scale.problem.nothingMeasured', { label }) }
+    if (!Number.isFinite(ref.true) || ref.true <= 0) return { combined: null, references, problem: msg('scale.problem.typeTrue', { label }) }
     references.push({ label, measured, true: fromDisplay(ref.true) })
   }
   if (references.length === 0) return { combined: null, references, problem: null }

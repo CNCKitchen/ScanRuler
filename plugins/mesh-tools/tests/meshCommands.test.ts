@@ -652,7 +652,7 @@ describe('a region "marked" on screen', () => {
     // A stand-in for the viewport: a marking of three vertices, on whichever
     // mesh is in the scan's place.
     let onCopy = false
-    const scene = { showingEdited: () => onCopy, paintedVertices: () => Uint32Array.of(0, 1, 2) }
+    const scene = { showingEdited: () => onCopy, paintedVertices: () => Uint32Array.of(0, 1, 2), paintedTriangles: () => Uint32Array.of(0, 1, 2) }
     const ref = headless.session.sceneRef as { current: unknown }
     ref.current = scene
     try {

@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The ⓘ key. A faceplate has room for a label, not a paragraph: the control
 // says what it is, this says what it means, and only when asked. One click
-// opens a card beside the dot with the whole explanation; anywhere else, Esc,
-// or the dot again puts it away.
+// opens a card beside the dot with the whole explanation; the card's ✕,
+// anywhere else, Esc, or the dot again puts it away.
+//
+// The i and the ✕ are drawn, not set in type: a letter sits where its font
+// puts it, which is never quite the middle of a circle 15 px across.
 //
 // The card is rendered into the body rather than in place — the panel it sits
 // in is a narrow scrolling column with its overflow clipped, and an
 // explanation that has to fit inside 306 px is no better than the paragraph it
 // replaced.
+//
+// A card can open on a clip of the thing being done (InfoClip), above the
+// words.
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useT } from '../i18n/react'
+import { InfoClip, warmClip, type Clip } from './InfoClip'
 
 /** Gap between the dot and the card, and the margin the card keeps to the
  *  window edge. */
@@ -20,14 +28,18 @@ const EDGE = 8
 export function InfoDot({
   title,
   children,
+  clip,
   testId,
 }: {
   /** Heading of the card — the thing being explained, not a restatement of it. */
   title: string
   children: ReactNode
+  /** A few seconds of it being done, shown above the words. */
+  clip?: Clip
   testId?: string
 }) {
   const [open, setOpen] = useState(false)
+  const t = useT()
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   const dotRef = useRef<HTMLButtonElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
@@ -100,7 +112,10 @@ export function InfoDot({
         // not to the explanation between them. The mouse still opens it.
         tabIndex={-1}
         aria-expanded={open}
-        aria-label={`More about ${title}`}
+        aria-label={t('common.moreAbout', { title })}
+        // The clip starts loading on the way to the click, so the card opens
+        // on it playing.
+        onPointerEnter={clip ? () => warmClip(clip) : undefined}
         onClick={(e) => {
           // The dot lives inside <label> rows, where an unswallowed click
           // would toggle the checkbox or focus the input it labels.
@@ -109,7 +124,10 @@ export function InfoDot({
           setOpen((v) => !v)
         }}
       >
-        i
+        <svg viewBox="0 0 13 13" aria-hidden="true">
+          <circle cx="6.5" cy="3.5" r="1.05" />
+          <path d="M6.5 5.9V9.75" />
+        </svg>
       </button>
       {open &&
         createPortal(
@@ -125,7 +143,25 @@ export function InfoDot({
               visibility: pos ? 'visible' : 'hidden',
             }}
           >
-            <b>{title}</b>
+            <div className="infocard-head">
+              <b>{title}</b>
+              <button
+                type="button"
+                className="infocard-close"
+                data-test={testId ? `${testId}-close` : undefined}
+                aria-label={t('common.close')}
+                title={t('common.close')}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setOpen(false)
+                }}
+              >
+                <svg viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
+                </svg>
+              </button>
+            </div>
+            {clip && <InfoClip clip={clip} />}
             <div className="infocard-body">{children}</div>
           </div>,
           document.body,

@@ -23,8 +23,8 @@ import type { SectionCut } from '../core/section/slice'
 import type { MeshWorkerClient } from '../core/workerClient'
 import { isShadow, sectionKeyOf, shadowParams, type SectionSpec } from '../state/sectionModel'
 import { useStore } from '../state/store'
+import { wordsOf } from '../i18n'
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 type State = ReturnType<typeof useStore.getState>
 
@@ -71,7 +71,7 @@ export function sectionCuts(clientRef: RefObject<MeshWorkerClient | null>) {
           useStore.getState().resolveSectionDraft(key, cut)
         } catch (e) {
           if (scanVersion !== clientRef.current!.scanVersion || !useStore.getState().sectionDraft) return
-          useStore.getState().failSectionDraft(message(e))
+          useStore.getState().failSectionDraft(wordsOf(e))
           return
         }
       }
@@ -95,7 +95,7 @@ export function sectionCuts(clientRef: RefObject<MeshWorkerClient | null>) {
       const scanVersion = clientRef.current!.scanVersion
       take(sec.frame, sec, sec.cut)
         .then((cut) => { if (scanVersion === clientRef.current!.scanVersion) useStore.getState().resolveSection(sec.id, key, cut) })
-        .catch((e) => { if (scanVersion === clientRef.current!.scanVersion) useStore.getState().failSection(sec.id, message(e)) })
+        .catch((e) => { if (scanVersion === clientRef.current!.scanVersion) useStore.getState().failSection(sec.id, wordsOf(e)) })
         .finally(() => {
           inFlight.delete(sec.id)
           // The part may have been aligned while the cut was being taken, in

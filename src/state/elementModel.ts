@@ -14,6 +14,7 @@ import { moveGuide, type FitGuide } from '../core/fit/guide'
 import { isOrientable, type Orient, OrientError, orientFit, referenceNormal } from '../core/elements/orient'
 import type { ElementKind, ElementSource, FitData, FitOutput, FitSettings, Vec3 } from '../core/types'
 import { PALETTE } from './palette'
+import { msg, type Message, type Words } from '../i18n'
 
 /** Colour of the nth element (1-based). Used for the element itself and, while
  *  it is still a draft, for the surfaces picked for it. */
@@ -51,7 +52,7 @@ export interface Element {
   measured?: FitData
   /** Why a constructed element currently has no geometry (a re-evaluated
    *  construction can go degenerate, e.g. planes turning parallel). */
-  message?: string
+  message?: Words
 }
 
 /** An element in the making. Fit/pick methods collect picked surface points;
@@ -98,11 +99,11 @@ export interface Draft {
    *  the measurement; the aligned geometry is derived from the two — see
    *  orientedDraft. */
   orient?: Orient
-  message?: string
+  message?: Words
   /** How the numbers a search on the scan handed back were got — whether a
    *  centroid is of the volume or of an open surface, how well a mirror
    *  image fitted. Draft-lifetime, for the editor to show. */
-  note?: string
+  note?: Words
   /** The plane a symmetry search starts from, by element id — or one of
    *  the coordinate planes, by the negative ids of core/symmetry's
    *  BASE_PLANE_SEEDS; null or absent seeds it from the scan's principal
@@ -310,12 +311,12 @@ export function defaultMethod(kind: ElementKind, hasScan = true): string {
 export function orientedDraft(
   d: Pick<Draft, 'fit' | 'orient'> | null,
   elements: readonly Pick<Element, 'id' | 'fit'>[],
-): { fit: FitData | undefined; deviationDeg: number; warning: string | null } {
+): { fit: FitData | undefined; deviationDeg: number; warning: Message | null } {
   if (!d?.fit) return { fit: undefined, deviationDeg: 0, warning: null }
   if (!d.orient || !isOrientable(d.fit)) return { fit: d.fit, deviationDeg: 0, warning: null }
   const normal = referenceNormal(d.orient.ref, (id) => elements.find((e) => e.id === id)?.fit)
   if (!normal) {
-    return { fit: d.fit, deviationDeg: 0, warning: 'The reference plane is unavailable.' }
+    return { fit: d.fit, deviationDeg: 0, warning: msg('field.orient.unavailable') }
   }
   try {
     return orientFit(d.fit, { normal }, d.orient.relation)
@@ -323,7 +324,7 @@ export function orientedDraft(
     return {
       fit: d.fit,
       deviationDeg: 0,
-      warning: e instanceof OrientError ? e.message : 'Alignment failed.',
+      warning: e instanceof OrientError ? e.words : msg('field.orient.failed'),
     }
   }
 }
@@ -362,7 +363,7 @@ export function evalConstructDraft(d: Draft, elements: readonly Pick<Element, 'i
   const fits: FitData[] = []
   for (const id of d.refs) {
     const el = elements.find((e) => e.id === id)
-    if (!el?.fit) return { ...d, status: 'failed', fit: undefined, message: 'A reference is unavailable.' }
+    if (!el?.fit) return { ...d, status: 'failed', fit: undefined, message: msg('construct.error.refUnavailable') }
     fits.push(el.fit)
   }
   try {
@@ -373,7 +374,7 @@ export function evalConstructDraft(d: Draft, elements: readonly Pick<Element, 'i
       ...d,
       status: 'failed',
       fit: undefined,
-      message: e instanceof ConstructionError ? e.message : 'Construction failed.',
+      message: e instanceof ConstructionError ? e.words : msg('construct.error.failed'),
     }
   }
 }
@@ -413,7 +414,7 @@ export function reevaluateConstructions(
     }
     if (fits.length !== refs.length) {
       byId.delete(el.id)
-      return { ...el, fit: undefined, measured: undefined, message: 'A source element is unavailable.' }
+      return { ...el, fit: undefined, measured: undefined, message: msg('construct.error.sourceUnavailable') }
     }
     try {
       const fit = evaluateConstruction(method, fits, params, modelSize)
@@ -429,7 +430,7 @@ export function reevaluateConstructions(
         ...el,
         fit: undefined,
         measured: undefined,
-        message: e instanceof ConstructionError ? e.message : 'Construction failed.',
+        message: e instanceof ConstructionError ? e.words : msg('construct.error.failed'),
       }
     }
   }

@@ -45,10 +45,13 @@ export type PieceCount = Omit<PieceSurvey, 'islandMask' | 'islandCentres'>
  *  makes a band of it longer or shorter along a direction (core/stretch);
  *  Magic extend puts whole units of a repeating part in, or takes them out
  *  (core/pattern); Smart scale scales it, its walls kept printable
- *  (core/smartScale). */
+ *  (core/smartScale). Delete and Flip take the triangles with all three
+ *  corners in `vertices`, or — `triangles` given, three vertices each — just
+ *  those: the marking on screen tells the sides of a sharp edge apart, which
+ *  its vertices alone do not (core/edit namedTriangles). */
 export type ScanEditRequest =
-  | { type: 'delete-marked'; vertices: Uint32Array }
-  | { type: 'flip'; vertices?: Uint32Array }
+  | { type: 'delete-marked'; vertices: Uint32Array; triangles?: Uint32Array }
+  | { type: 'flip'; vertices?: Uint32Array; triangles?: Uint32Array }
   | { type: 'cut'; origin: Vec3; normal: Vec3; cap: boolean }
   | { type: 'mirror'; origin: Vec3; normal: Vec3; mode: MirrorMode }
   | { type: 'fill-holes'; maxSize: number; mode: FillMode; at?: Vec3 }

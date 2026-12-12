@@ -9,7 +9,6 @@
 // navigation, the colour scheme, the export forms, the sharp edges.
 
 import { create } from 'zustand'
-import { elementKindInfo } from '../core/elements/kinds'
 import {
   creationMethod,
   takesSurface,
@@ -84,6 +83,7 @@ import type {
 } from '../core/types'
 import { blockedRefs, defaultMethod, dependentsOf, type DimensionDraft, type Draft, draftFromElement, type Element, elementColor, evalConstructDraft, freshCounters, freshDraft, keptOf, nextPointPick, reevaluateConstructions, type SelectMode, transformSource, unlinkedSource, withoutRegion } from './elementModel'
 import { type AlignDraft, type AlignmentProposal, alignSlotPicks, withSlotPicks, withSlotRef } from './alignModel'
+import { msg, t as inLanguage, type Words } from '../i18n'
 import { basePlaneRefs, centreShadowDraft, constructionRefsOf, dimensionRefsOf, type Section, sectionMeasureRefs, type SectionDraft, sectionDraftReady, sectionKeyOf, type SectionKind, specFields, settleSectionDraft } from './sectionModel'
 export { type Section, type SectionDraft, sectionDraftColorOf, sectionDraftReady } from './sectionModel'
 export { alignCenterOf, type AlignDraft, alignmentPreview, type AlignmentProposal, type AlignPreview, alignSlotPicks } from './alignModel'
@@ -113,11 +113,11 @@ interface AppState {
    *  plane — as the word the viewport shows over the part meanwhile, or
    *  null. The strip's status line says what is being searched for. */
   working: string | null
-  statusText: string
+  statusText: Words
   /** How far the job the status line describes has got, 0 to 1, when it
    *  says — a progress message from the worker — or null. */
   progress: number | null
-  errorText: string | null
+  errorText: Words | null
   elements: Element[]
   draft: Draft | null
   /** The last draft closed unfinished with a marked surface still on it. A
@@ -224,8 +224,8 @@ interface AppState {
   /** Imprint & privacy dialog, opened from the status strip. */
   imprintOpen: boolean
 
-  setStatus: (text: string) => void
-  setError: (text: string | null) => void
+  setStatus: (text: Words) => void
+  setError: (text: Words | null) => void
   setWorking: (label: string | null) => void
   beginLoad: (name: string) => void
   finishLoad: (
@@ -234,9 +234,9 @@ interface AppState {
     modelSize: number,
     modelCenter: Vec3,
   ) => void
-  loadFailed: (message: string) => void
+  loadFailed: (message: Words) => void
   resolveFit: (id: number, r: FitOutput) => void
-  failFit: (id: number, message: string) => void
+  failFit: (id: number, message: Words) => void
   removeElement: (id: number) => void
   /** A constructed element frozen where it stands — see unlinkedSource. */
   unlinkElement: (id: number) => void
@@ -274,10 +274,10 @@ interface AppState {
   setDraftParam: (index: number, value: number) => void
   /** Every number of a construction at once — what a search on the scan
    *  hands back — with a note on how it was got. */
-  setDraftParams: (params: number[], note?: string) => void
+  setDraftParams: (params: number[], note?: Words) => void
   /** The draft is waiting on the scan: a centroid being measured, a symmetry
    *  plane being searched for. */
-  setDraftWorking: (note?: string) => void
+  setDraftWorking: (note?: Words) => void
   setDraftSeed: (id: number | null) => void
   /** Extend the open draft's cylinder or plane by one side, in millimetres
    *  past the measured surface. Driven by both the panel's fields and the
@@ -302,7 +302,7 @@ interface AppState {
   setDraftOrientRef: (ref: number | null) => void
   setDraftOrientRelation: (relation: OrientRelation) => void
   resolveDraft: (r: FitOutput) => void
-  failDraft: (message: string) => void
+  failDraft: (message: Words) => void
   cancelDraft: () => void
   /** The box emptied and the kind kept in hand — same method, same
    *  settings: what Create leaves behind for the next element, and Escape's
@@ -342,7 +342,7 @@ interface AppState {
    *  draft has since moved on from is kept as the preview until the next one
    *  lands, but does not make the draft ready. */
   resolveSectionDraft: (cutKey: string, cut: SectionCut) => void
-  failSectionDraft: (message: string) => void
+  failSectionDraft: (message: Words) => void
   /** Turn the draft into a section, or write it back over the one being
    *  edited. Returns the section's id, or null if not ready. */
   commitSection: () => number | null
@@ -352,13 +352,13 @@ interface AppState {
   /** A cut taken for a section whose frame is `cutKey` — on project load,
    *  where the frames are saved and the polylines cut again. */
   resolveSection: (id: number, cutKey: string, cut: SectionCut) => void
-  failSection: (id: number, message: string) => void
+  failSection: (id: number, message: Words) => void
   startAlignment: () => void
   /** Open the alignment editor on a proposal: every slot filled with its
    *  picks — the face the part stands on facing down, X along the second
    *  direction — and `note` saying what the proposal was read from. Nothing
    *  moves until it is applied, and every choice can still be changed. */
-  proposeAlignment: (proposal: AlignmentProposal, note: string) => void
+  proposeAlignment: (proposal: AlignmentProposal, note: Words) => void
   cancelAlignment: () => void
   setAlignmentRef: (slot: AlignSlot, id: number | null) => void
   setAlignmentAxis: (slot: 'primary' | 'secondary', axis: AxisDir) => void
@@ -651,7 +651,7 @@ export const useStore = create<AppState>()((set, get) => ({
     set({
       busy: true,
       fileName: name,
-      statusText: 'Reading file…',
+      statusText: msg('status.reading'),
       errorText: null,
       ...freshScanState(),
     }),
@@ -819,7 +819,7 @@ export const useStore = create<AppState>()((set, get) => ({
             fit: undefined,
             message: undefined,
             note: selection
-              ? `The search is confined to the ${selection.length.toLocaleString('en-US')} marked points.`
+              ? msg('status.confined', { n: selection.length })
               : undefined,
             status: 'empty' as const,
           },
@@ -881,7 +881,7 @@ export const useStore = create<AppState>()((set, get) => ({
         {
           id,
           kind: 'point' as const,
-          name: `${elementKindInfo('point').label} ${ofKind}`,
+          name: `${inLanguage('kind.point')} ${ofKind}`,
           color: elementColor(num),
           source: { type: 'picked' } as ElementSource,
           status: 'done' as const,
@@ -1140,7 +1140,7 @@ export const useStore = create<AppState>()((set, get) => ({
             id,
             kind: d.kind,
             // The name typed in the box, or the kind's next one.
-            name: d.name?.trim() || `${elementKindInfo(d.kind).label} ${ofKind}`,
+            name: d.name?.trim() || `${inLanguage(`kind.${d.kind}`)} ${ofKind}`,
             color: elementColor(num),
             source,
             status: 'done' as const,
@@ -1391,7 +1391,7 @@ export const useStore = create<AppState>()((set, get) => ({
         ...s.sections,
         {
           id,
-          name: d.name?.trim() || `Section ${n}`,
+          name: d.name?.trim() || inLanguage('section.name', { no: n }),
           color: elementColor(num),
           visible: true,
           frame,
@@ -1796,7 +1796,9 @@ export const useStore = create<AppState>()((set, get) => ({
         const renamed = Boolean(typed) && typed !== old?.name
         const regroup =
           !renamed && old !== undefined && stemKey(dimensionTypeInfo(old.type)) !== key
-        const name = regroup ? `${info.stem} ${n}` : typed || (old?.name ?? '')
+        // A default name is written once, in the language on screen, and is the
+        // person's own from then on. i18n-ok: the type's word and a number
+        const name = regroup ? `${inLanguage.words(info.stem)} ${n}` : typed || (old?.name ?? '')
         return {
           dimensions: s.dimensions.map((d) =>
             d.id === dd.editId
@@ -1821,7 +1823,8 @@ export const useStore = create<AppState>()((set, get) => ({
           {
             id: s.nextDimensionId,
             type: dd.type,
-            name: dd.name?.trim() || `${info.stem} ${n}`,
+            // i18n-ok: the type's word and a number, as above
+            name: dd.name?.trim() || `${inLanguage.words(info.stem)} ${n}`,
             refs: dd.refs as number[],
             anchor: dd.anchor,
             visible: true,

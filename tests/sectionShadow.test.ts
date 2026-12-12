@@ -10,6 +10,7 @@ import { sectionFrameAlong, type SectionFrame } from '../src/core/section/frame'
 import type { Pt } from '../src/core/geometry/outline'
 import type { Vec3 } from '../src/core/types'
 import { boxMesh, cylinderMesh } from './helpers'
+import { english } from '../src/i18n'
 
 const quiet = () => {}
 
@@ -372,9 +373,9 @@ describe('a shadow as a section', () => {
     const { describeCut, frameKey } = await import('../src/core/section/frame')
     const { sectionKeyOf } = await import('../src/state/sectionModel')
     // A shadow has no offset to tell: it is drawn in the middle of the part.
-    expect(describeCut('Plane 1', 3, 0, 'shadow')).toBe('shadow onto Plane 1')
-    expect(describeCut('Plane 1', 3, 4.25, 'shadow')).toBe('shadow onto Plane 1, tilted 4.3°')
-    expect(describeCut('Plane 1', -2, 0)).toBe('along Plane 1, −2.000 mm')
+    expect(english(describeCut('Plane 1', 3, 0, 'shadow'))).toBe('shadow onto Plane 1')
+    expect(english(describeCut('Plane 1', 3, 4.25, 'shadow'))).toBe('shadow onto Plane 1, tilted 4.3°')
+    expect(english(describeCut('Plane 1', -2, 0))).toBe('along Plane 1, −2.000 mm')
     // A cut's key is the frame's, as it always was.
     expect(sectionKeyOf(XY, {})).toBe(frameKey(XY))
     expect(sectionKeyOf(XY, { kind: 'cut' })).toBe(frameKey(XY))

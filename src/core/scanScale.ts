@@ -20,6 +20,7 @@ import type { Extension } from './elements/extend'
 import { scaleGuide } from './fit/guide'
 import type { SectionFrame } from './section/frame'
 import type { ElementSource, FitData, Vec3 } from './types'
+import { MessageError, msg, type Message } from '../i18n'
 
 /** The smallest and largest factor a scale takes: past these it is a typing
  *  slip, not a reconstruction's units. */
@@ -60,17 +61,17 @@ export interface ScanScale {
 }
 
 /** Why a factor cannot be applied, or null when it can. */
-export function factorProblem(factor: number): string | null {
-  if (!Number.isFinite(factor) || factor <= 0) return 'The factor must be a positive number.'
-  if (factor < SCALE_MIN || factor > SCALE_MAX) return `A factor of ${factor} is out of reach — it must lie between ${SCALE_MIN} and ${SCALE_MAX}.`
-  if (factor === 1) return 'A factor of 1 leaves the scan as it is.'
+export function factorProblem(factor: number): Message | null {
+  if (!Number.isFinite(factor) || factor <= 0) return msg('scale.problem.positive')
+  if (factor < SCALE_MIN || factor > SCALE_MAX) return msg('scale.problem.reach', { factor, min: SCALE_MIN, max: SCALE_MAX })
+  if (factor === 1) return msg('scale.problem.one')
   return null
 }
 
 /** Why a reference cannot be used, or null when it can. */
-export function referenceProblem(r: ScaleReference): string | null {
-  if (!Number.isFinite(r.measured) || r.measured <= 0) return `${r.label} has no length on the scan to scale from.`
-  if (!Number.isFinite(r.true) || r.true <= 0) return `${r.label} needs its true length — a positive number.`
+export function referenceProblem(r: ScaleReference): Message | null {
+  if (!Number.isFinite(r.measured) || r.measured <= 0) return msg('scale.problem.noLength', { label: r.label })
+  if (!Number.isFinite(r.true) || r.true <= 0) return msg('scale.problem.noTrue', { label: r.label })
   return null
 }
 
@@ -84,7 +85,7 @@ export function combineReferences(references: readonly ScaleReference[]): Combin
   if (references.length === 0) throw new Error('Give at least one reference length.')
   for (const r of references) {
     const problem = referenceProblem(r)
-    if (problem) throw new Error(problem)
+    if (problem) throw new MessageError(problem)
   }
   let sum = 0
   let weights = 0
@@ -184,9 +185,13 @@ export function scaleRigid(m: Rigid, s: number): Rigid {
   return { r: m.r.slice(), t: Float64Array.from(m.t, (v) => v * s) }
 }
 
+/** A unit a file may have been in, by its English word — the agent's readout
+ *  says it as it is, the screen under `scale.unit.<word>`. */
+export type GuessedUnit = 'centimetres' | 'inches' | 'metres'
+
 /** The usual units mix-ups, as factors: a file in cm, m or inches read as
  *  mm, and the other way round. */
-const UNIT_GUESSES: { factor: number; word: string }[] = [
+const UNIT_GUESSES: { factor: number; word: GuessedUnit }[] = [
   { factor: 10, word: 'centimetres' },
   { factor: 25.4, word: 'inches' },
   { factor: 1000, word: 'metres' },
@@ -201,7 +206,7 @@ export const SIZE_PLAUSIBLE_MAX_MM = 5000
 /** Whether a scan this big across, mm, looks like it has no true size — and,
  *  when it is too small, which of the usual units mix-ups would bring it to
  *  a size a part has. */
-export function sizeLooksOff(diagonal: number): { small: boolean; guesses: { factor: number; word: string }[] } | null {
+export function sizeLooksOff(diagonal: number): { small: boolean; guesses: { factor: number; word: GuessedUnit }[] } | null {
   if (!(diagonal > 0) || (diagonal >= SIZE_PLAUSIBLE_MIN_MM && diagonal <= SIZE_PLAUSIBLE_MAX_MM)) return null
   const small = diagonal < SIZE_PLAUSIBLE_MIN_MM
   return { small, guesses: small ? UNIT_GUESSES.filter((g) => diagonal * g.factor >= 10 && diagonal * g.factor <= 2000) : [] }
@@ -218,7 +223,7 @@ export function noTrueSize(
   fileName: string | null,
   diagonal: number,
   scaled: boolean,
-): { why: 'meshroom' | 'small' | 'large'; guesses: { factor: number; word: string }[] } | null {
+): { why: 'meshroom' | 'small' | 'large'; guesses: { factor: number; word: GuessedUnit }[] } | null {
   if (scaled) return null
   const off = sizeLooksOff(diagonal)
   if (off) return { why: off.small ? 'small' : 'large', guesses: off.guesses }
@@ -227,11 +232,14 @@ export function noTrueSize(
 
 /** The same, in a sentence for the agent's readout, mm. */
 export function noTrueSizeText(n: NonNullable<ReturnType<typeof noTrueSize>>, diagonal: number): string {
-  // units-ok: the agent's readout, which is in millimetres always
+  // The agent's readout (session.state): English always, and in millimetres.
+  // units-ok i18n-ok: the agent's readout
   const across = `${+diagonal.toPrecision(3)} mm across`
   const why = n.why === 'meshroom'
-    ? 'It is Meshroom’s output, and photogrammetry gives a part no true size.'
-    : `It is ${across} — ${n.why === 'small' ? 'too small' : 'too large'} for a part, so its units are likely not millimetres.`
+    ? 'It is Meshroom’s output, and photogrammetry gives a part no true size.' // i18n-ok: the agent's readout
+    : `It is ${across} — ${n.why === 'small' ? 'too small' : 'too large'} for a part, so its units are likely not millimetres.` // i18n-ok: the agent's readout
+  // i18n-ok: the agent's readout
   const guesses = n.guesses.length ? ` A file in ${n.guesses.map((g) => `${g.word} would be ×${g.factor}`).join(', ')}.` : ''
+  // i18n-ok: the agent's readout
   return `${why}${guesses} Scale it from a length measured on the real part (scan.scale).`
 }

@@ -9,6 +9,7 @@ import {
 } from '../src/core/dimensions'
 import { evaluateTolerance } from '../src/core/tolerances'
 import type { CircleFit, CylinderFit, PlaneFit, SphereFit, Vec3 } from '../src/core/types'
+import { english } from '../src/i18n'
 
 const DEG = Math.PI / 180
 const measured = { sigma: 0.002, usedPoints: 1234, regionSize: 1300 }
@@ -101,22 +102,22 @@ const tiltedX = (deg: number): Vec3 => [Math.cos(deg * DEG), 0, Math.sin(deg * D
 describe('form', () => {
   it('reads the peak-to-peak form error the fit carries', () => {
     const r = evaluateTolerance('form-flatness', [plane([0, 0, 0], 0, { formError: 0.031 })])
-    expect(r.label).toBe('Flatness')
+    expect(english(r.label)).toBe('Flatness')
     expect(r.raw).toBeCloseTo(0.031, 9)
     expect(r.value).toBe('0.031 mm')
     expect(r.anchor).toEqual([0, 0, 0])
-    expect(r.detail).toMatch(/1,234 points/)
+    expect(english(r.detail!)).toMatch(/1,234 points/)
     expect(evaluateTolerance('form-cylindricity', [cylinder([0, 0, 0], [0, 0, 1])]).raw).toBeCloseTo(0.02, 9)
     expect(evaluateTolerance('form-sphericity', [sphere([1, 1, 1])]).raw).toBeCloseTo(0.005, 9)
     expect(evaluateTolerance('form-circularity', [circle([0, 0, 0], 0.004)]).raw).toBeCloseTo(0.004, 9)
   })
 
   it('has nothing to say about a constructed element, or the wrong kind', () => {
-    expect(evaluateTolerance('form-flatness', [plane([0, 0, 0], 0, { constructed: true })]).invalid).toMatch(
+    expect(english(evaluateTolerance('form-flatness', [plane([0, 0, 0], 0, { constructed: true })]).invalid!)).toMatch(
       /constructed/,
     )
-    expect(evaluateTolerance('form-circularity', [circle([0, 0, 0])]).invalid).toMatch(/constructed/)
-    expect(evaluateTolerance('form-cylindricity', [plane([0, 0, 0])]).invalid).toMatch(/property of a cylinder/)
+    expect(english(evaluateTolerance('form-circularity', [circle([0, 0, 0])]).invalid!)).toMatch(/constructed/)
+    expect(english(evaluateTolerance('form-cylindricity', [plane([0, 0, 0])]).invalid!)).toMatch(/property of a cylinder/)
   })
 })
 
@@ -129,7 +130,7 @@ describe('parallelism', () => {
     })
     // Along the datum normal: ±10 mm of U at sin 0.5°, plus the ±0.02 wave.
     expect(r.raw).toBeCloseTo(20 * Math.sin(0.5 * DEG) + 2 * 0.02 * Math.cos(0.5 * DEG), 5)
-    expect(r.detail).toBe('0.500° off parallel')
+    expect(english(r.detail!)).toBe('0.500° off parallel')
     expect(r.warning).toBeUndefined()
     expect(r.anchor).toEqual([0, 0, 5])
   })
@@ -137,7 +138,7 @@ describe('parallelism', () => {
   it('falls back to the drawn patch, and says so, when there is no surface', () => {
     const r = evaluateTolerance('orient-parallelism', [plane([0, 0, 5], 0.5), plane([0, 0, 0])])
     expect(r.raw).toBeCloseTo(20 * Math.sin(0.5 * DEG), 9)
-    expect(r.warning).toMatch(/drawn patch/)
+    expect(english(r.warning!)).toMatch(/drawn patch/)
   })
 
   it('reads an opposing face the same as a facing one', () => {
@@ -156,7 +157,7 @@ describe('parallelism', () => {
       plane([0, 0, 0]),
     ])
     expect(toPlane.raw).toBeCloseTo(40 * Math.sin(0.3 * DEG), 9)
-    expect(toPlane.detail).toBe('0.300° off parallel')
+    expect(english(toPlane.detail!)).toBe('0.300° off parallel')
     // Axis 0.5° off the datum axis.
     const toAxis = evaluateTolerance('orient-parallelism', [
       cylinder([10, 0, 0], tiltedZ(0.5)),
@@ -179,7 +180,7 @@ describe('parallelism', () => {
       cylinder([0, 0, 8], [1, 0, 0], { coverage: 60 }),
       plane([0, 0, 0]),
     ])
-    expect(r.warning).toMatch(/60° of arc/)
+    expect(english(r.warning!)).toMatch(/60° of arc/)
   })
 })
 
@@ -190,7 +191,7 @@ describe('perpendicularity', () => {
       surfaces: [surfaceOf(feature), null],
     })
     expect(r.raw).toBeCloseTo(20 * Math.sin(0.2 * DEG), 5)
-    expect(r.detail).toBe('0.200° off square')
+    expect(english(r.detail!)).toBe('0.200° off square')
   })
 
   it('reads an axis 0.25° off square to a plane, and 0.5° off square to an axis', () => {
@@ -217,7 +218,7 @@ describe('perpendicularity', () => {
 
 describe('angularity', () => {
   it('needs the basic angle', () => {
-    expect(evaluateTolerance('orient-angularity', [plane([0, 0, 0], 30), plane([0, 0, 0])]).invalid).toMatch(
+    expect(english(evaluateTolerance('orient-angularity', [plane([0, 0, 0], 30), plane([0, 0, 0])]).invalid!)).toMatch(
       /basic angle/,
     )
   })
@@ -246,7 +247,7 @@ describe('angularity', () => {
     }
     const off = evaluateTolerance('orient-angularity', [plane([0, 0, 0], 149.5), datum], { basic: 150 })
     expect(off.raw).toBeCloseTo(20 * Math.sin(0.5 * DEG), 9)
-    expect(off.detail).toBe('0.500° off the basic 150.00°')
+    expect(english(off.detail!)).toBe('0.500° off the basic 150.00°')
     const axis = evaluateTolerance('orient-angularity', [cylinder([0, 0, 0], tiltedX(135)), datum], { basic: 135 })
     expect(axis.raw).toBeLessThan(1e-9)
   })
@@ -256,7 +257,7 @@ describe('angularity', () => {
       basic: 30,
     })
     expect(r.raw).toBeCloseTo(20 * Math.sin(0.5 * DEG), 9)
-    expect(r.detail).toBe('0.500° off the basic 30.00°')
+    expect(english(r.detail!)).toBe('0.500° off the basic 30.00°')
   })
 
   it('takes an axis at a basic angle to a plane', () => {
@@ -278,7 +279,7 @@ describe('coaxiality', () => {
       cylinder([0, 0, 0], [0, 0, 1]),
     ])
     const farEnd = 0.01 + 20 * Math.sin(0.1 * DEG)
-    expect(r.label).toBe('Coaxiality')
+    expect(english(r.label)).toBe('Coaxiality')
     expect(r.raw).toBeCloseTo(2 * farEnd, 9)
     expect(r.value).toBe(`Ø ${(2 * farEnd).toFixed(3)} mm`)
     // Pinned at the end that strays most: +Z end for a tilt towards +X.
@@ -288,21 +289,21 @@ describe('coaxiality', () => {
 
   it('is concentricity for a sphere: twice its centre offset', () => {
     const r = evaluateTolerance('loc-coaxiality', [sphere([0.03, 0.04, 5]), cylinder([0, 0, 0], [0, 0, 1])])
-    expect(r.label).toBe('Concentricity')
+    expect(english(r.label)).toBe('Concentricity')
     expect(r.raw).toBeCloseTo(0.1, 9)
-    expect(r.detail).toMatch(/Centre 0.050 mm/)
+    expect(english(r.detail!)).toMatch(/Centre 0.050 mm/)
   })
 
   it('warns when the feature reaches beyond the measured datum', () => {
     const r = evaluateTolerance('loc-coaxiality', [sphere([0, 0, 100]), cylinder([0, 0, 0], [0, 0, 1])])
-    expect(r.warning).toMatch(/beyond the measured section/)
+    expect(english(r.warning!)).toMatch(/beyond the measured section/)
   })
 })
 
 describe('the registry', () => {
   it('lists the tolerances as their own family', () => {
     expect(dimensionTypeInfo('form-flatness').family).toBe('tolerance')
-    expect(dimensionTypeInfo('orient-parallelism').slots.map((s) => s.label)).toEqual(['Feature', 'Datum'])
+    expect(dimensionTypeInfo('orient-parallelism').slots.map((s) => english(s.label))).toEqual(['Feature', 'Datum'])
     expect(evaluateDimension('form-flatness', [plane([0, 0, 0], 0, { formError: 0.02 })]).raw).toBeCloseTo(0.02, 9)
   })
 
@@ -345,7 +346,7 @@ describe('the registry', () => {
       5,
     )
     const without = evaluateDimensions(dims, elements)
-    expect(without[0].value.warning).toMatch(/drawn patch/)
+    expect(english(without[0].value.warning!)).toMatch(/drawn patch/)
     expect(without[0].title).toBe('Top → Base')
   })
 })

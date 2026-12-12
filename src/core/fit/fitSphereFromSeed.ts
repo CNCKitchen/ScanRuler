@@ -7,6 +7,7 @@
 // surface plainly is not a ball of that size.
 
 import type { AxialWindow, FitSettings, MeshGraph, SphereFitOutput } from '../types'
+import { msg, type Message } from '../../i18n'
 import { FitError } from './errors'
 import { guidedEstimate, guidedSeeds, guideRefusal, hasGuide, judgeRound, radialFrom, type FitGuide, type GuideSeen } from './guide'
 import { heldRadius, heldRefusal as heldRefusalOf, heldTooFar as heldTooFarAt } from './held'
@@ -83,7 +84,7 @@ export function fitSphereFromSeed(
   if (fit) return fit
   if (held.length) throw new FitError(heldRefusal(held[held.length - 1]))
   if (guided) throw new FitError(guideRefusal('sphere', guided, seen))
-  throw new FitError("Couldn't fit a sphere at this point — try clicking nearer the middle of a sphere.")
+  throw new FitError(msg('fit.sphere.atPoint'))
 }
 
 /** Best-fit sphere on a hand-painted selection — the marked points as given,
@@ -96,9 +97,7 @@ export function fitSphereOnSelection(
   requireSelection(selection, 'sphere')
   const fin = fitSphereClipped(g.positions, selection, settings.sigma, heldRadius(settings))
   if (!fin || !Number.isFinite(fin.sphere.r) || fin.sphere.r <= 0) {
-    throw new FitError(
-      "Couldn't fit a sphere to the marked surface — it curves too little to place a centre. Mark more of the ball.",
-    )
+    throw new FitError(msg('fit.sphere.marked'))
   }
   if (heldTooFar(fin)) throw new FitError(heldRefusal(fin))
   return sphereOutput(fin, selection)
@@ -110,8 +109,8 @@ function heldTooFar(fin: HeldFit): boolean {
   return fin.free !== undefined && heldTooFarAt(fin.sphere.r, fin.free.r)
 }
 
-function heldRefusal(fin: HeldFit): string {
-  return heldRefusalOf('sphere', fin.sphere.r, fin.free ? fin.free.r : NaN, 'ball')
+function heldRefusal(fin: HeldFit): Message {
+  return heldRefusalOf('sphere', fin.sphere.r, fin.free ? fin.free.r : NaN)
 }
 
 /** The sphere fitted to `region`, as an element takes it. */

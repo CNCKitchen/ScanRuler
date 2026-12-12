@@ -16,7 +16,6 @@ import {
   sectionRefName,
   tiltOf,
   WORLD_AXES,
-  worldPlaneName,
   type SectionRef,
 } from '../core/section/frame'
 import { isShadow, shadowParams, type SectionKind } from '../state/sectionModel'
@@ -24,21 +23,23 @@ import { sectionDraftColorOf, sectionDraftReady, useStore } from '../state/store
 import { InfoDot } from './InfoDot'
 import { NameField, providersFor } from './RefSelect'
 import { tintStyle } from './tint'
+import { useT } from '../i18n/react'
 
 /** What a section or a cut can go along, as a select's options: the
  *  coordinate planes, then the elements on offer. */
 export function PlaneRefOptions({ options }: { options: readonly { id: number; name: string }[] }) {
+  const t = useT()
   return (
     <>
-      <optgroup label="Coordinate planes">
+      <optgroup label={t('section.ref.planes')}>
         {WORLD_AXES.map((a) => (
           <option key={a} value={a}>
-            {worldPlaneName(a)}
+            {t(`plane.${a}`)}
           </option>
         ))}
       </optgroup>
       {options.length > 0 && (
-        <optgroup label="Elements">
+        <optgroup label={t('section.ref.elements')}>
           {options.map((el) => (
             <option key={el.id} value={el.id}>
               {el.name}
@@ -58,6 +59,7 @@ export function SectionEditor({
   onConfirm: () => void
 }) {
   const draft = useStore((s) => s.sectionDraft)
+  const t = useT()
   const elements = useStore((s) => s.elements)
   const sections = useStore((s) => s.sections)
   const color = useStore(sectionDraftColorOf)
@@ -90,68 +92,36 @@ export function SectionEditor({
   const shownOffset = u.text(round(draft.offset))
   const shownLen = (mm: number): string => u.text(mm)
 
-  const hint = !draft.axis
-    ? shadow
-      ? 'Choose the plane to project onto — click an element or one of the XY, YZ, XZ planes in the viewport, or pick it above. The scan is seen along the plane’s normal.'
-      : 'Choose what to cut across — click an element or one of the XY, YZ, XZ planes in the viewport, or pick it above. The plane runs across an element’s direction: a plane’s normal, the axis of a cylinder, cone or line, a circle’s normal.'
-    : orphan
-      ? 'The element this was cut along has gone; the plane stays where it was. Slide or tilt it with the gizmo, or choose another element to move it.'
-      : shadow
-        ? 'The scan’s outline seen along the plane’s normal — its widest extent, every indentation filled — drawn in the middle of the part. Tilt the plane with the rings to look from another way.'
-        : 'Slide the plane along its direction — drag the arrow, type the offset, or click the scan where it should cut — and tilt it by dragging one of the rings, then create.'
+  const hint = t(
+    !draft.axis
+      ? shadow
+        ? 'section.hint.chooseShadow'
+        : 'section.hint.chooseCut'
+      : orphan
+        ? 'section.hint.orphan'
+        : shadow
+          ? 'section.hint.shadow'
+          : 'section.hint.cut',
+  )
 
   return (
     <div className="draftbox" style={{ borderLeftColor: color }} data-test="section-editor">
       <div className="sec-head">
         <span className="dot" style={{ background: color }} />
-        {edited ? `Edit ${edited.name}` : 'New section'}
-        <InfoDot title="Sections">
-          <p>
-            A section is the scan cut with a plane. It becomes a <b>source in the 2D Measure
-            workspace</b>, listed there beside the flatbed image: the cut’s edges lie on the
-            sheet at true size, ready to be snapped to, fitted and measured exactly like a
-            scan image’s edges.
-          </p>
-          <p>
-            The plane is taken <b>across an element’s direction</b> — a plane’s normal, the
-            axis of a cylinder, cone or line, a circle’s normal — or across one of the scan’s
-            <b> coordinate axes</b>: while nothing is chosen, the XY, YZ and XZ planes are
-            offered through the part’s centre, and clicking one takes it. The plane is moved
-            along its direction by the offset. Zero cuts through the element’s own centre — for
-            a face that is the face itself, so offset into the part to cut through its walls —
-            and for a coordinate plane the offset is the plane’s coordinate on that axis.
-          </p>
-          <p>
-            The gizmo on the plane <b>slides</b> it by the arrow and <b>tilts</b> it by the two
-            rings, each about one of the sheet’s own axes through the point the gizmo sits on. A
-            tilted plane is recorded with its tilt off what it was taken across; <b>Square</b>{' '}
-            turns it back. A <b>click on the scan</b> slides the plane, direction and tilt kept,
-            to pass through the point clicked.
-          </p>
-          <p>
-            The plane is fixed when the section is created. Re-fitting or deleting the element
-            it was cut along leaves the section where it is; a datum alignment moves it with
-            the part.
-          </p>
-          <p>
-            A <b>shadow</b> is the whole scan projected along the plane’s normal onto it — the
-            outline the part casts, its widest extent with every indentation filled, where a
-            cut is only what one plane passes through. It is what a straight-walled bin, a foam
-            cutout or a pocket for the part is drawn from: on the 2D sheet, then out as DXF.
-            The outline is read as lines and arcs, the way a sketch is drawn, to the{' '}
-            <b>tolerance</b>, and always lies outside the part: at least the <b>play</b> and at
-            most the play plus twice the tolerance outside its exact silhouette. A positive play
-            is clearance; a negative one, a press fit. Where two lines meet turning by less than{' '}
-            <b>Round below</b> (30° by default) the corner is rounded by an arc tangent to both,
-            so a faceted curve comes out smooth; a sharper corner stays sharp, and 0 keeps them all.
-          </p>
+        {edited ? t('section.edit', { name: edited.name }) : t('section.new')}
+        <InfoDot title={t('section.info.title')}>
+          <p>{t.rich('section.info.what')}</p>
+          <p>{t.rich('section.info.plane')}</p>
+          <p>{t.rich('section.info.gizmo')}</p>
+          <p>{t('section.info.fixed')}</p>
+          <p>{t.rich('section.info.shadow')}</p>
         </InfoDot>
       </div>
 
-      <NameField value={draft.name ?? ''} testId="section-name" fallback={draft.editId === undefined ? `Section ${nextSectionNumber}` : undefined} onChange={setName} />
+      <NameField value={draft.name ?? ''} testId="section-name" fallback={draft.editId === undefined ? t('section.name', { no: nextSectionNumber }) : undefined} onChange={setName} />
 
       <div className="field">
-        <span id="section-kind-label">Kind</span>
+        <span id="section-kind-label">{t('section.kind')}</span>
         <div className="keys" role="radiogroup" aria-labelledby="section-kind-label">
           {(['cut', 'shadow'] as const).map((k) => (
             <button
@@ -161,39 +131,35 @@ export function SectionEditor({
               aria-checked={kind === k}
               className={kind === k ? 'on' : undefined}
               data-test={`section-kind-${k}`}
-              title={
-                k === 'cut'
-                  ? 'The scan where the plane passes through it'
-                  : 'The whole scan projected along the plane’s normal onto it — its outline'
-              }
+              title={t(`section.kind.${k}.title`)}
               onClick={() => setKind(k)}
             >
-              {k === 'cut' ? 'Cut' : 'Shadow'}
+              {t(`section.kind.${k}`)}
             </button>
           ))}
         </div>
       </div>
 
       <label className="field">
-        <span>{shadow ? 'Project onto' : 'Cut along'}</span>
+        <span>{t(shadow ? 'section.ref.projectOnto' : 'section.ref.cutAlong')}</span>
         <select
           data-test="section-ref"
           value={isRadialRef(draft.ref) ? 'radial' : (draft.ref ?? '')}
           onChange={(e) => setRef(parseRef(e.target.value))}
         >
-          <option value="">{orphan ? '(deleted element)' : 'Select…'}</option>
+          <option value="">{t(orphan ? 'section.ref.deleted' : 'section.ref.select')}</option>
           {/* A plane through an axis is made by command; here it is kept,
               or swapped for one of the others. */}
-          {radial && <option value="radial">{refName ?? 'Through an axis'}</option>}
+          {radial && <option value="radial">{refName ? t.words(refName) : t('section.ref.throughAxis')}</option>}
           <PlaneRefOptions options={options} />
         </select>
       </label>
 
       {radial && (
         <label className="field">
-          <span>Angle (°)</span>
+          <span>{t('section.angle')}</span>
           <input
-            type="number"
+            type="number" lang="en"
             step="any"
             data-test="section-angle"
             key={round(radial.angleDeg)}
@@ -219,13 +185,13 @@ export function SectionEditor({
         <label className="field">
           {/* A plane still square to a coordinate axis has a coordinate, not an
               offset: its Z is what the field holds. */}
-          <span>{isWorldAxis(draft.ref) && tilt === 0 ? `${draft.ref.toUpperCase()} (${u.word})` : `Offset (${u.word})`}</span>
+          <span>{isWorldAxis(draft.ref) && tilt === 0 ? `${draft.ref.toUpperCase()} (${u.word})` : t('section.offset', { unit: u.word })}</span>
           <input
-            type="number"
+            type="number" lang="en"
             step="any"
             data-test="section-offset"
             disabled={!draft.axis}
-            title="Where the plane lies along its normal, which is where it cuts the part"
+            title={t('section.offset.title')}
             // Re-keyed on the value, so a grip dragged in the viewport types
             // itself into the field.
             key={shownOffset}
@@ -247,12 +213,12 @@ export function SectionEditor({
       {shadow && (
         <>
           <label className="field">
-            <span>Play ({u.word})</span>
+            <span>{t('section.play', { unit: u.word })}</span>
             <input
-              type="number"
+              type="number" lang="en"
               step="any"
               data-test="section-play"
-              title="How far outside the part the outline lies: positive is clearance, negative a press fit"
+              title={t('section.play.title')}
               key={`play-${shownLen(params.play)}`}
               defaultValue={shownLen(params.play)}
               onBlur={(e) => {
@@ -266,13 +232,13 @@ export function SectionEditor({
             />
           </label>
           <label className="field">
-            <span>Tolerance ({u.word})</span>
+            <span>{t('section.tolerance', { unit: u.word })}</span>
             <input
-              type="number"
+              type="number" lang="en"
               step="any"
               min="0"
               data-test="section-tolerance"
-              title="How closely the lines and arcs follow the outline; it is traced on cells of half of it"
+              title={t('section.tolerance.title')}
               key={`tol-${shownLen(params.tolerance)}`}
               defaultValue={shownLen(params.tolerance)}
               onBlur={(e) => {
@@ -286,14 +252,14 @@ export function SectionEditor({
             />
           </label>
           <label className="field">
-            <span>Round below (°)</span>
+            <span>{t('section.round')}</span>
             <input
-              type="number"
+              type="number" lang="en"
               step="any"
               min="0"
               max="180"
               data-test="section-smooth"
-              title="Corners where the outline turns by less than this are rounded; sharper ones stay sharp. 0 keeps every corner sharp."
+              title={t('section.round.title')}
               key={`smooth-${params.smoothDeg}`}
               defaultValue={params.smoothDeg}
               onBlur={(e) => {
@@ -313,26 +279,24 @@ export function SectionEditor({
               checked={params.extrude}
               onChange={(e) => setShadow({ extrude: e.target.checked })}
             />
-            <span title="A block through the part along the plane’s normal, drawn here and written to the STEP file as a solid">
-              Extrude to the part’s thickness
-            </span>
+            <span title={t('section.extrude.title')}>{t('section.extrude')}</span>
           </label>
         </>
       )}
 
       {tilt > 0 && (
         <div className="field">
-          <span>Tilt</span>
+          <span>{t('section.tilt')}</span>
           <span className="tilt" data-test="section-tilt">
-            {tilt.toFixed(1)}°{refName ? ` off ${refName}` : ''}
+            {refName ? t('section.tilt.off', { tilt: tilt.toFixed(1), ref: refName }) : `${tilt.toFixed(1)}°`}
             {draft.ref !== null && (
               <button
                 type="button"
                 data-test="section-square"
-                title="Turn the plane square to what it was taken across again"
+                title={t('section.square.title')}
                 onClick={() => setRef(draft.ref)}
               >
-                Square
+                {t('section.square')}
               </button>
             )}
           </span>
@@ -345,10 +309,10 @@ export function SectionEditor({
 
       <div className="dro">
         <div className="dro-label">
-          <span>{shadow ? 'Shadow' : 'Cut'}</span>
+          <span>{t(shadow ? 'section.kind.shadow' : 'section.kind.cut')}</span>
           {shadow
-            ? words && <span data-test="section-band">{words.band}</span>
-            : summary && <span data-test="section-points">{summary.points.toLocaleString('en-US')} points</span>}
+            ? words && <span data-test="section-band">{t.words(words.band)}</span>
+            : summary && <span data-test="section-points">{t('count.points', { n: summary.points })}</span>}
         </div>
         <div
           className={
@@ -359,40 +323,38 @@ export function SectionEditor({
           data-test="section-status"
         >
           {draft.status === 'empty' && (
-            <b style={{ fontSize: 12, fontWeight: 400, color: 'var(--dim)' }}>No element chosen</b>
+            <b style={{ fontSize: 12, fontWeight: 400, color: 'var(--dim)' }}>{t('section.status.empty')}</b>
           )}
           {draft.status === 'slicing' && (
             <b>
               <span className="spinner" />
-              {shadow ? 'Projecting…' : 'Cutting…'}
+              {t(shadow ? 'section.status.projecting' : 'section.status.cutting')}
             </b>
           )}
-          {draft.status === 'failed' && <b>{draft.message ?? 'Failed'}</b>}
+          {draft.status === 'failed' && <b>{draft.message ? t.words(draft.message) : t('section.status.failed')}</b>}
           {draft.status === 'ready' &&
             (shadow && words && summary && summary.chains > 0 ? (
               <b className="tinted" style={tintStyle(color, { fontSize: 13 })} data-test="section-shadow-readout">
-                {words.loops} · {words.area}
+                {t.words(words.loops)} · {t.words(words.area)}
               </b>
             ) : summary && summary.chains > 0 ? (
               <b className="tinted" style={tintStyle(color, { fontSize: 13 })}>
-                {summary.chains} edge chain{summary.chains === 1 ? '' : 's'}
+                {t('section.status.chains', { n: summary.chains })}
               </b>
             ) : (
               <b style={{ fontSize: 12, fontWeight: 400, color: 'var(--dim)' }}>
-                {shadow ? 'The scan casts no shadow on this plane' : 'The plane misses the scan'}
+                {t(shadow ? 'section.status.noShadow' : 'section.status.missed')}
               </b>
             ))}
         </div>
         {shape?.widened && draft.status === 'ready' && (
           <p className="hint" data-test="section-shadow-cell">
-            A part this size is traced on {len.fmt(shape.cell, 2)} cells, not{' '}
-            {len.fmt(shape.tolerance / 2, 2)}: features narrower than that may close.
+            {t('section.shadow.widened', { cell: len.fmt(shape.cell, 2), wanted: len.fmt(shape.tolerance / 2, 2) })}
           </p>
         )}
         {shape && params.extrude && draft.status === 'ready' && shape.loops.length > 0 && (
           <p className="hint" data-test="section-extrude-height">
-            A block {len.fmt(shape.extent.max - shape.extent.min, 2)} high, through the part from
-            its lowest point to its highest — exported as a solid with STEP as Solids &amp; faces.
+            {t('section.extrude.height', { height: len.fmt(shape.extent.max - shape.extent.min, 2) })}
           </p>
         )}
       </div>
@@ -403,11 +365,11 @@ export function SectionEditor({
         disabled={!ready}
         onClick={onConfirm}
       >
-        {edited ? 'Save changes' : 'Create section'}
+        {edited ? t('common.saveChanges') : t('section.create')}
       </button>
       <div className="toolrow">
         <button data-test="cancel-section" onClick={onCancel}>
-          Cancel
+          {t('common.cancel')}
         </button>
       </div>
     </div>

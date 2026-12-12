@@ -31,6 +31,11 @@ workspace has:
   when there is one. The scan stays as it is; **Apply** makes the reduced
   mesh or the wrap the edited copy.
 
+The workspace opens with the triangle edges drawn on the part — **Mesh**, in
+the menu over the view bar's **Scan** key — since the triangles are what the
+tools work on. Switched off there it stays off for the next visit; the other
+workspaces draw the scan as they did.
+
 A good order is the one the keys suggest: islands and marked surface off
 first, the normals turned the right way out, then the cut, a mirror, a stretch and a magic extend, then the holes,
 smoothing, a shrink or an expansion, a boolean, the shell, a smart scale or a wrap, and the
@@ -141,9 +146,14 @@ What the scanner saw that is not the part — the clamp that held it, the
 fixture it sat in, a patch of the table, a finger — is marked on the part by
 hand and deleted.
 
-1. Pick **Delete marked**, then **Window**, **Brush** or **Lasso** — the same
-   marking tools a hand-marked fit and the local fine fit use. Marked surface
-   turns orange. The right button rubs out, **Erase** makes the left do the
+1. Pick **Delete marked**, then **Window**, **Brush**, **Lasso** or **Face**
+   — the same marking tools a hand-marked fit and the local fine fit use.
+   **Face** takes a whole face at a click, up to where the surface turns
+   away by more than its angle, and **Expand** and **Contract** take the
+   marking a row of triangles further out or back in, stopping at a sharp
+   edge: from the floor of a debossed letter, one **Expand** adds its walls
+   and nothing of the face around it. Marked surface turns orange, and
+   what is orange is what goes. The right button rubs out, **Erase** makes the left do the
    same, and **Esc** or **Navigate** gives the camera its drags back without
    losing what is marked.
 2. **Delete marked surface…** asks first, with how many points are marked;

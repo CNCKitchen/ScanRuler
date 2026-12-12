@@ -7,6 +7,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useStore } from '../../../../src/state/store'
 import { useLength } from '../../../../src/app/useUnits'
 import { InfoDot } from '../../../../src/ui/InfoDot'
+import { english } from '../../../../src/i18n'
 import { patternAxes, patternCutOf, patternFoundOf } from '../../app/patternSetup'
 import { useMeshTools } from '../../state/meshStore'
 import { ProgressBar } from '../ProgressBar'
@@ -40,7 +41,7 @@ export function MagicExtendTool({ ready, busy, onExtend }: { ready: boolean; bus
     })),
   )
   const progress = useStore((s) => s.progress)
-  const statusText = useStore((s) => s.statusText)
+  const statusText = english(useStore((s) => s.statusText))
   const len = useLength()
   const found = patternFoundOf(m)
   const others = (m.patternSurvey?.found ?? []).filter((f) => f !== found)

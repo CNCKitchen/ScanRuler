@@ -29,6 +29,7 @@ These are what CI runs (`.github/workflows/ci.yml`), in order:
 ```bash
 node scripts/check-plugin-boundary.mjs   # nothing outside plugins/ imports from it
 node scripts/check-units.mjs             # on-screen lengths go through the display units
+node scripts/check-i18n.mjs              # no English written into a file that has been translated
 npm test                                 # vitest, unit + acceptance
 npm --prefix mcp test                    # the MCP server's own tests
 npm run build                            # tsc --noEmit, then vite build
@@ -57,6 +58,12 @@ against the dev server; see docs/development.md for which ones need no scan.
   (millimetres or inches). Do not write `mm` in UI text. A deliberate `mm`
   (an id, a stored field name) carries a `units-ok` comment saying why.
   The agent command API always answers in millimetres.
+- **Words on screen.** Text the user reads is an entry in `src/locales/en/`
+  and in every other language there, added in the same change: `t()` from
+  `useT()` in a component, `msg()` anywhere else (`src/i18n/`, see
+  docs/translating.md). Never build a sentence from translated pieces. What
+  an agent reads stays English (`english()`). So far the 3D Measure
+  workspace is moved over; the check lists the files it holds to that.
 - **Dependency licenses.** Only permissive licenses (list in CONTRIBUTING.md
   section 2 and `.github/workflows/license-check.yml`). Never GPL, LGPL, or
   AGPL code we do not own; do not transcribe algorithms from such projects.

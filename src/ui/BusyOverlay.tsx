@@ -10,6 +10,7 @@
 import { useStore } from '../state/store'
 import { useDeviation } from '../state/deviationStore'
 import { useThickness } from '../state/thicknessStore'
+import { useT } from '../i18n/react'
 
 export function BusyOverlay() {
   const loading = useStore((s) => s.busy)
@@ -20,7 +21,8 @@ export function BusyOverlay() {
   const fitting = useStore(
     (s) => s.draft?.status === 'fitting' || s.elements.some((e) => e.status === 'fitting'),
   )
-  const statusText = useStore((s) => s.statusText)
+  const t = useT()
+  const statusText = t.words(useStore((s) => s.statusText))
   // How far the job has got, when it says: a bar under the spinner.
   const progress = useStore((s) => s.progress)
   const nominalBusy = useDeviation((s) => s.nominalBusy)

@@ -7,6 +7,7 @@
 
 import type { AxialWindow, Cone, ConeFit, FitBase, FitSettings, MeshGraph } from '../types'
 import { coneAxisFromNormals, coneResidual, fitConeClipped, fitConeOnAxis, ransacCone } from './cone'
+import { msg } from '../../i18n'
 import { FitError } from './errors'
 import { axisAgrees, axisOff, guidedEstimate, guidedSeeds, guideRefusal, hasGuide, judgeRound, type FitGuide, type GuideSeen } from './guide'
 import { axialExtents } from './extents'
@@ -129,9 +130,7 @@ export function fitConeFromSeed(
   })
   if (fit) return fit
   if (guided) throw new FitError(guideRefusal('cone', guided, seen))
-  throw new FitError(
-    "Couldn't fit a cone at this point — try clicking in the middle of the tapered surface, away from its edges.",
-  )
+  throw new FitError(msg('fit.cone.atPoint'))
 }
 
 /** Best-fit cone on a hand-painted selection. The axis still has to be
@@ -144,23 +143,21 @@ export function fitConeOnSelection(
   selection: Uint32Array,
   settings: FitSettings,
 ): ConeFit & { region: Uint32Array } {
-  requireSelection(selection, 'conical surface')
+  requireSelection(selection, 'conical surface') // i18n-ok: an id; said by fit.marked.few
 
   const axis = coneAxisFromNormals(g.normals, selection)
   let init: Cone | null = axis ? fitConeOnAxis(g.positions, selection, axis) : null
   if (!init) init = ransacCone(g.positions, g.normals, selection, { seed: 0x5eed })?.cone ?? null
   if (!init) {
-    throw new FitError(
-      "Couldn't find an axis in the marked surface — it curves too little to be told from a plane. Mark more of the way around the cone.",
-    )
+    throw new FitError(msg('fit.cone.marked.axis'))
   }
 
   const fin = fitConeClipped(g.positions, selection, init, settings.sigma)
   if (!fin || !Number.isFinite(fin.cone.r) || fin.cone.r <= 0 || !(Math.abs(fin.cone.phi) < 1.45)) {
-    throw new FitError("Couldn't fit a cone to the marked surface.")
+    throw new FitError(msg('fit.cone.marked'))
   }
   const report = coneReport(g.positions, selection, fin.cone)
-  if (!report) throw new FitError("Couldn't measure the extent of the marked surface.")
+  if (!report) throw new FitError(msg('fit.marked.extent'))
   return coneOutput(report, fin, selection)
 }
 

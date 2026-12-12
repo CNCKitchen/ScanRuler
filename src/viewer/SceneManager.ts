@@ -1147,7 +1147,7 @@ export class SceneManager {
       // previewed on it.
       this.previewMatrix.identity()
       this.setAlignment(null)
-      this.regions.attach(colors, paint, tint, this.scanVertices)
+      this.regions.attach(colors, paint, tint, this.scanVertices, copyOf)
 
       this.modelRadius = Math.max(
         geometry.boundingBox!.min.distanceTo(geometry.boundingBox!.max) / 2,
@@ -1332,7 +1332,7 @@ export class SceneManager {
       true,
       surface,
     )
-    this.regions.rebind(colors, paint, tint, this.scanVertices)
+    this.regions.rebind(colors, paint, tint, this.scanVertices, copyOf)
     // The offsets are the scan's own, laid out again over the new copies.
     // A buffer kept at rest is the old layout's, and the geometry was just
     // disposed: it goes, and the next play lays a new one.
@@ -1388,7 +1388,6 @@ export class SceneManager {
     }
     level(this.colorAttr, 'color', 3)
     level(this.tintAttr, 'tint', 1)
-    level(this.paintAttr, 'paint', 1)
   }
 
   /** The compositor moved colours: the colour buffer and the tint mask that
@@ -2482,6 +2481,15 @@ export class SceneManager {
     return this.regions.paintedVertices()
   }
 
+  /** The triangles marked so far — exactly those that show marked — three
+   *  of the scan's own vertices each. For what takes triangles: the marking
+   *  tells the two sides of a sharp edge apart, which a list of vertices
+   *  does not. */
+  paintedTriangles(): Uint32Array {
+    const index = (this.mesh?.geometry as THREE.BufferGeometry | undefined)?.getIndex()
+    return index ? this.regions.paintedTriangles(index.array) : new Uint32Array(0)
+  }
+
   /** Put a marking back on the part — the surface an element was measured on,
    *  when that element is re-opened for editing. */
   setPaintedVertices(vertices: Uint32Array, colorHex: string): void {
@@ -2498,6 +2506,12 @@ export class SceneManager {
    *  is bare. Reported through onPaintChange, like a gesture. */
   invertPaint(): void {
     this.marking.invertPaint()
+  }
+
+  /** Take the marking one row of triangles further out, or (−1) one row
+   *  back in. Reported through onPaintChange, like a gesture. */
+  growPaint(by: 1 | -1): void {
+    this.marking.growPaint(by)
   }
 
   /** How far along the pick ray the scan is met, or null off it. */
@@ -3266,7 +3280,7 @@ export class SceneManager {
       geometry.computeBoundsTree()
       const own = mesh.positions.length / 3 - mesh.copyOf.length
       const regions = new RegionColors(this.theme.surface)
-      regions.attach(colors, paint, tint, own)
+      regions.attach(colors, paint, tint, own, mesh.copyOf)
       this.other = {
         geometry,
         colorAttr: geometry.getAttribute('color') as THREE.BufferAttribute,
@@ -3387,7 +3401,7 @@ export class SceneManager {
     geometry.disposeBoundsTree?.()
     geometry.dispose()
     const { colors, paint, tint } = this.layOutScan(geometry, positions, indices, normals, wireSlots, copyOf, null, true, surface)
-    this.regions.attach(colors, paint, tint, this.scanVertices)
+    this.regions.attach(colors, paint, tint, this.scanVertices, copyOf)
     geometry.computeBoundsTree()
     this.modelRadius = Math.max(geometry.boundingBox!.min.distanceTo(geometry.boundingBox!.max) / 2, 1e-4)
     this.scanAxis = principalAxis(positions)

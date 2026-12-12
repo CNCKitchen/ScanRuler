@@ -34,11 +34,11 @@ import { runExport, saveBuilt } from './exports'
 import { StaleScan } from '../core/workerClient'
 import { BufferAttribute, BufferGeometry } from 'three'
 import { usePreDeformPreview } from '../state/preDeformPreviewStore'
+import { msg } from '../i18n'
 
 /** What the status strip says the moment the marking tools come out — the
  *  same tools, and so the same instruction, whichever workspace offered them. */
-export const PICK_MARK_TOOL_STATUS =
-  'Pick a marking tool in the panel — Window, Brush or Lasso — then drag on the scan.'
+export const PICK_MARK_TOOL_STATUS = msg('status.pickMarkTool')
 
 /** How a reference comes in. `fromSession`: the app made it from the
  *  session's own work rather than the person choosing a file — another

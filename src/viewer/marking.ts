@@ -11,16 +11,24 @@
  */
 import * as THREE from 'three'
 import { INTERSECTED, NOT_INTERSECTED } from 'three-mesh-bvh'
+import { growFace } from '../core/geometry/faceGrow'
+import { triangleAdjacency } from '../core/geometry/triangleAdjacency'
 import type { RegionColors } from './regionColors'
 import { DEFAULT_THEME, type ViewTheme } from './viewThemes'
 import { frontSurface } from './frontSurface'
 import { modHeld } from '../ui/platform'
 
 /** How a marking gesture takes surface: dragged over it with a round brush,
- *  swept with a rectangular window, or ringed with a freehand lasso. The last
- *  two are screen-space and take everything they enclose in one go, which is
- *  what makes excluding a whole riser or a run of spray practical. */
-export type MarkGesture = 'brush' | 'window' | 'lasso'
+ *  swept with a rectangular window, ringed with a freehand lasso, or a face
+ *  at a click. Window and lasso are screen-space and take everything they
+ *  enclose in one go, which is what makes excluding a whole riser or a run
+ *  of spray practical; a face is read off the mesh — the surface round the
+ *  triangle clicked, up to where it turns away (see faceGrow). */
+export type MarkGesture = 'brush' | 'window' | 'lasso' | 'face'
+
+/** The angle a face ends at when a marker never said: the one Smooth and
+ *  Sharp edges take an edge at. */
+export const DEFAULT_FACE_ANGLE = 30
 
 /** The surface marking: a fit is measured on exactly what it covers, instead
  *  of on a region grown from a click or on the whole scan. */
@@ -51,6 +59,12 @@ export interface PaintBrush {
    *  the cursor. The platform's modifier held at the press inverts this for that
    *  one drag, the way Alt does the erase switch. */
   straight?: boolean
+  /** Where a face ends: how far the surface may turn away and still be the
+   *  face, in degrees. */
+  faceAngle?: number
+  /** The angle is from each triangle to the next, not against the spot
+   *  clicked: a face follows a curved surface all the way — see faceGrow. */
+  faceFollow?: boolean
 }
 
 /** A window, lasso or straight brush line being dragged: where it started, the
@@ -377,6 +391,10 @@ export class SurfaceMarking {
    *  thread, as the rays they were cast along — laid when it lands; see
    *  dab and treeLanded. */
   private heldDabs: { ray: THREE.Ray; erase: boolean }[] = []
+  /** The scan as the surface a face is grown over — its triangles by the
+   *  scan's own vertices, and the triangle across each edge — per geometry,
+   *  made at the first face taken on it. */
+  private surfaces = new WeakMap<THREE.BufferGeometry, { from: ArrayLike<number>; indices: Uint32Array; across: Int32Array }>()
   private paintSphere = new THREE.Sphere()
   /** Scratch for the per-triangle brush test, which runs thousands of times
    *  per stroke and must not allocate. */
@@ -479,8 +497,8 @@ export class SurfaceMarking {
     if (mod && (gesture !== 'brush' || this.ctx.navigates(e))) return false
     const erase = this.eraseFor(e.button === 2, e.altKey)
     this.painting = true
-    if (gesture === 'brush') {
-      if ((this.paint?.straight ?? false) !== mod) {
+    if (gesture === 'brush' || gesture === 'face') {
+      if (gesture === 'brush' && (this.paint?.straight ?? false) !== mod) {
         this.paintErasing = erase
         this.updateRingColor()
         this.beginMarquee('line', erase, e.clientX, e.clientY)
@@ -600,15 +618,127 @@ export class SurfaceMarking {
     const attr = this.ctx.paintAttr()
     if (!this.paint || !mesh || !attr) return
     const index = (mesh.geometry as THREE.BufferGeometry).getIndex()
-    if (!index || !this.ctx.regions.invertPaint(index.array, this.ctx.graphVertex)) return
+    if (!index || !this.ctx.regions.invertPaint(index.array)) return
     attr.needsUpdate = true
     this.ctx.invalidate()
     this.ctx.onPaintChange(this.ctx.regions.paintCount)
   }
 
+  /** Take the marking a row of triangles further out, or (−1) back in — see
+   *  RegionColors.growPaint. Reported like the end of a gesture, as an
+   *  inversion is, and like it only a marking session's marking is moved. */
+  growPaint(by: 1 | -1): void {
+    const mesh = this.ctx.mesh()
+    const attr = this.ctx.paintAttr()
+    if (!this.paint || !mesh || !attr) return
+    const index = (mesh.geometry as THREE.BufferGeometry).getIndex()
+    if (!index || !this.ctx.regions.growPaint(index.array, by)) return
+    attr.needsUpdate = true
+    this.ctx.invalidate()
+    this.ctx.onPaintChange(this.ctx.regions.paintCount)
+  }
+
+  /** The scan as growFace walks it — see surfaces. */
+  private surfaceOf(geometry: THREE.BufferGeometry): { indices: Uint32Array; across: Int32Array } | null {
+    const index = geometry.getIndex()
+    if (!index) return null
+    const pos = (geometry.getAttribute('position') as THREE.BufferAttribute).array
+    const held = this.surfaces.get(geometry)
+    if (held && held.from === pos) return held
+    const drawn = index.array
+    const indices = new Uint32Array(drawn.length)
+    for (let i = 0; i < drawn.length; i++) indices[i] = this.ctx.graphVertex(drawn[i])
+    const surface = { from: pos, indices, across: triangleAdjacency(pos, indices).across }
+    this.surfaces.set(geometry, surface)
+    return surface
+  }
+
+  /**
+   * Mark (or unmark) the face under the cursor: the triangle the pick ray
+   * meets and every triangle reached from it over surface that has not
+   * turned away by more than the marker's angle — see growFace. Marked by
+   * its corners, as every gesture marks.
+   *
+   * Along a drag, a triangle already as the gesture would leave it is passed
+   * over: the face it has just taken is not grown again on every move. The
+   * click itself always takes its face — from a triangle the brush marked,
+   * too.
+   * What a section cuts away is neither clicked nor grown into, as with the
+   * brush.
+   */
+  private markFace(clientX: number, clientY: number, erase: boolean): void {
+    const mesh = this.ctx.mesh()
+    const brush = this.paint
+    const attr = this.ctx.paintAttr()
+    if (!mesh || !brush || !attr) return
+    const geometry = mesh.geometry as THREE.BufferGeometry
+    // Without the tree the ray goes through every triangle: worth it for
+    // the click, not for every move of a drag after it.
+    if (!geometry.boundsTree && this.paintLast) return
+    this.ctx.setPickRay(clientX, clientY)
+    const material = mesh.material as THREE.Material
+    const planes = material?.clippingPlanes?.length ? material.clippingPlanes : []
+    const hit = this.ctx.raycaster
+      .intersectObject(mesh, false)
+      .find((h) => planes.every((pl) => pl.distanceToPoint(h.point) >= -3e-6))
+    if (!hit || hit.faceIndex === undefined || hit.faceIndex === null) return
+    const surface = this.surfaceOf(geometry)
+    if (!surface) return
+    const { indices, across } = surface
+    const regions = this.ctx.regions
+    // The triangles as drawn: the marking is laid on their corners, the
+    // copies a sharp edge was split into each for itself — a face ends at
+    // such an edge, and the face beside it is not marked along it.
+    const drawn = geometry.getIndex()!.array
+    const mask = attr.array as ArrayLike<number>
+    const seed = hit.faceIndex
+    const marked = mask[drawn[3 * seed]] + mask[drawn[3 * seed + 1]] + mask[drawn[3 * seed + 2]]
+    if (this.paintLast && marked === (erase ? 0 : 3)) return
+
+    const pos = (geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array
+    this.ctx.partGroup.updateWorldMatrix(true, false)
+    const toLocal = new THREE.Matrix4().copy(this.ctx.partGroup.matrixWorld).invert()
+    const localPlanes = planes.map((pl) => pl.clone().applyMatrix4(toLocal))
+    const middle = this.scratchA
+    const cutAway =
+      localPlanes.length === 0
+        ? undefined
+        : (t: number): boolean => {
+            const a = 3 * indices[3 * t], b = 3 * indices[3 * t + 1], c = 3 * indices[3 * t + 2]
+            middle.set(
+              (pos[a] + pos[b] + pos[c]) / 3,
+              (pos[a + 1] + pos[b + 1] + pos[c + 1]) / 3,
+              (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3,
+            )
+            return !localPlanes.every((pl) => pl.distanceToPoint(middle) >= -3e-6)
+          }
+    const angle = Math.min(Math.max(brush.faceAngle ?? DEFAULT_FACE_ANGLE, 0), 180)
+    const face = growFace(pos, indices, across, seed, Math.cos((angle * Math.PI) / 180), {
+      follow: brush.faceFollow === true,
+      skip: cutAway,
+    })
+    const before = regions.paintVersion
+    for (let i = 0; i < face.length; i++) {
+      const f = 3 * face[i]
+      regions.markVertex(drawn[f], erase)
+      regions.markVertex(drawn[f + 1], erase)
+      regions.markVertex(drawn[f + 2], erase)
+    }
+    if (regions.paintVersion === before) return
+    attr.needsUpdate = true
+    this.ctx.invalidate()
+  }
+
   /** One dab per few pixels along the segment the pointer covered, so a fast
    *  drag paints a stroke rather than a dotted line. */
   private stroke(x: number, y: number, erase: boolean): void {
+    if (this.paint && this.gestureOf(this.paint) === 'face') {
+      // A face is taken where the cursor is, not along the way there: what
+      // lies between two faces dragged over is not asked for.
+      this.markFace(x, y, erase)
+      this.paintLast = { x, y }
+      return
+    }
     const last = this.paintLast
     const steps = last
       ? Math.min(24, Math.max(1, Math.round(Math.hypot(x - last.x, y - last.y) / 5)))
@@ -631,7 +761,9 @@ export class SurfaceMarking {
    * three corners marked, so a vertex-only rule would show nothing until the
    * brush happened to cover a whole triangle, while handing the fit the two or
    * three corners that fell inside it. What is marked has to be what is
-   * measured — and what is measured has to show.
+   * measured — and what is measured has to show. The corners are the
+   * triangle's own as it is drawn: where a sharp edge was split for shading,
+   * the triangles on the other side of it keep theirs, and stay bare.
    *
    * A ball around the hit point would also reach straight through a thin wall
    * and mark the far side, which is invisible from here and would quietly
@@ -731,7 +863,6 @@ export class SurfaceMarking {
     // keeps a stroke on the face under the cursor is the same one that keeps
     // it off the far wall, so switching it off does both.
     const anyFacing = brush.backfaces === true
-    const own = this.ctx.graphVertex
 
     bvh.shapecast({
       intersectsBounds: (box) => (sphere.intersectsBox(box) ? INTERSECTED : NOT_INTERSECTED),
@@ -753,9 +884,9 @@ export class SurfaceMarking {
           if (edge1.dot(face) <= 0) return false
         }
         const f = triIndex * 3
-        regions.markVertex(own(idx[f]), erase)
-        regions.markVertex(own(idx[f + 1]), erase)
-        regions.markVertex(own(idx[f + 2]), erase)
+        regions.markVertex(idx[f], erase)
+        regions.markVertex(idx[f + 1], erase)
+        regions.markVertex(idx[f + 2], erase)
         return false
       },
     })
@@ -863,15 +994,14 @@ export class SurfaceMarking {
     const marker = this.paint
     if (!mesh || !marker || !this.ctx.paintAttr() || outline.length < 3) return
     const regions = this.ctx.regions
-    const own = this.ctx.graphVertex
-    const before = regions.paintCount
+    const before = regions.paintVersion
     this.ctx.partGroup.updateWorldMatrix(true, false)
     seenInOutline(mesh, this.ctx.camera(), this.ctx.container, outline, marker.backfaces === true, (a, b, c) => {
-      regions.markVertex(own(a), erase)
-      regions.markVertex(own(b), erase)
-      regions.markVertex(own(c), erase)
+      regions.markVertex(a, erase)
+      regions.markVertex(b, erase)
+      regions.markVertex(c, erase)
     })
-    if (regions.paintCount !== before) {
+    if (regions.paintVersion !== before) {
       this.ctx.paintAttr()!.needsUpdate = true
       this.ctx.invalidate()
     }

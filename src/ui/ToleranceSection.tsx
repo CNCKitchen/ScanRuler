@@ -21,6 +21,8 @@ import { useStore } from '../state/store'
 import { dimHolds } from '../state/historyStore'
 import { surfaceSource, useSurfaces } from '../app/surfaces'
 import { useUnits } from '../app/useUnits'
+import { msg } from '../i18n'
+import { useT } from '../i18n/react'
 import { ValueWindow } from './DroValue'
 import { InfoDot } from './InfoDot'
 import { NameField, providersFor, RefSelect } from './RefSelect'
@@ -28,11 +30,8 @@ import { DimensionRow, VerdictNote, WarningNote } from './DimensionRow'
 import { LimitFields, OptionalNumber } from './LimitFields'
 import { ShowAllButton } from './ShowAllButton'
 
-const GROUPS: { id: DimensionGroup; label: string }[] = [
-  { id: 'form', label: 'Form' },
-  { id: 'orientation', label: 'Orientation' },
-  { id: 'location', label: 'Location' },
-]
+/** The groups of the Type list, in its order. */
+const GROUPS = ['form', 'orientation', 'location'] as const satisfies readonly DimensionGroup[]
 
 export function ToleranceSection({
   editorOpen,
@@ -40,6 +39,7 @@ export function ToleranceSection({
   /** True while any editor is open — element, dimension or alignment. */
   editorOpen: boolean
 }) {
+  const t = useT()
   const elements = useStore((s) => s.elements)
   const dimensions = useStore((s) => s.dimensions)
   const dimDraft = useStore((s) => s.dimDraft)
@@ -88,34 +88,24 @@ export function ToleranceSection({
           surfaces: dimDraft.refs.map((id) => (id !== null ? surfaceSource(id) : null)),
           units,
         })
-      : { label: info.label, invalid: 'A referenced element is unavailable.' }
+      : { label: info.label, invalid: msg('dim.invalid.unavailable') }
   }
   const verdict =
     preview?.raw !== undefined && !preview.invalid && dimDraft?.limit && info
       ? judgeLimit(preview.raw, dimDraft.limit, info.unit, units)
       : undefined
   const anyFitted = elements.some((e) => e.fit)
+  // i18n-ok: the type's word and a number, no sentence — the name a new one gets
+  const nextName = info ? `${t.words(info.stem)} ${nextOfDimGroup[stemKey(info)] ?? 1}` : ''
 
   return (
     <div className="group">
       <div className="sec-head">
-        GD&amp;T
-        <InfoDot title="Geometric tolerances">
-          <p>
-            What a drawing&apos;s feature control frames ask for: how flat, round, cylindrical or
-            spherical a feature is on its own, how parallel, square or angled it lies to a datum,
-            and how well it shares the datum&apos;s axis.
-          </p>
-          <p>
-            Each reads the elements you have fitted — a face by its measured surface, a bore or a
-            pin by its axis, a ball by its centre — and is the width of the narrowest zone that still
-            holds the feature, the number to compare against the frame. Datums are elements too:
-            pick the one the drawing names.
-          </p>
-          <p>
-            Type a limit and the reading is judged against it, here, on the pin and in the copied
-            summary.
-          </p>
+        {t('tol.section')}
+        <InfoDot title={t('tol.info.title')}>
+          <p>{t('tol.info.what')}</p>
+          <p>{t('tol.info.reads')}</p>
+          <p>{t('tol.info.limit')}</p>
         </InfoDot>
         {own.length > 0 && <b>{own.length}</b>}
       </div>
@@ -128,7 +118,7 @@ export function ToleranceSection({
           disabled={!anyFitted || dimHolds(dimDraft) || draftOpen}
           onClick={() => startDimension('form-flatness')}
         >
-          New tolerance
+          {t('tol.new')}
         </button>
       ) : (
         dimDraft &&
@@ -136,34 +126,36 @@ export function ToleranceSection({
           <div className="draftbox dimbox">
             <div className="sec-head">
               {dimDraft.editId !== undefined
-                ? `Edit ${dimensions.find((d) => d.id === dimDraft.editId)?.name ?? 'tolerance'}`
-                : 'New tolerance'}
+                ? t('dim.head.edit', {
+                    name: dimensions.find((d) => d.id === dimDraft.editId)?.name ?? t('tol.noun'),
+                  })
+                : t('tol.new')}
             </div>
             <NameField
               value={dimDraft.name ?? ''}
               testId="tol-name"
-              fallback={dimDraft.editId === undefined ? `${info.stem} ${nextOfDimGroup[stemKey(info)] ?? 1}` : undefined}
+              fallback={dimDraft.editId === undefined ? nextName : undefined}
               onChange={(name) => setDimensionName(name)}
             />
             <label className="field">
-              <span>Type</span>
+              <span>{t('dim.field.type')}</span>
               <select
                 data-test="tol-type"
                 value={dimDraft.type}
                 onChange={(e) => setDimensionType(e.target.value)}
               >
-                {GROUPS.map((g) => (
-                  <optgroup key={g.id} label={g.label}>
-                    {TOLERANCE_TYPES.filter((t) => t.group === g.id).map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.label}
+                {GROUPS.map((group) => (
+                  <optgroup key={group} label={t(`dim.group.${group}`)}>
+                    {TOLERANCE_TYPES.filter((tp) => tp.group === group).map((tp) => (
+                      <option key={tp.id} value={tp.id}>
+                        {t.words(tp.label)}
                       </option>
                     ))}
                   </optgroup>
                 ))}
               </select>
             </label>
-            <p className="hint">{info.hint}</p>
+            <p className="hint">{t.words(info.hint)}</p>
             {info.slots.map((slot, i) => (
               <RefSelect
                 key={i}
@@ -178,18 +170,14 @@ export function ToleranceSection({
             {dimDraft.type === 'orient-angularity' && (
               <label className="field">
                 <span>
-                  Basic angle
-                  <InfoDot title="Basic angle">
-                    <p>
-                      The angle the drawing draws the feature at, in a box: the zone is laid at
-                      exactly this angle to the datum, and the value is how far the feature spreads
-                      across it.
-                    </p>
+                  {t('tol.basic')}
+                  <InfoDot title={t('tol.basic')}>
+                    <p>{t('tol.basic.info')}</p>
                   </InfoDot>
                 </span>
                 <OptionalNumber
                   value={dimDraft.basic}
-                  placeholder="type"
+                  placeholder={t('tol.basic.placeholder')}
                   step={0.01}
                   min={0}
                   unit="°"
@@ -208,11 +196,11 @@ export function ToleranceSection({
             {preview && (
               <div className="dro">
                 <div className="dro-label">
-                  <span>{preview.label}</span>
+                  <span>{t.words(preview.label)}</span>
                 </div>
                 <ValueWindow value={preview} testId="tol-preview" over={verdict ? !verdict.pass : false} />
                 {verdict && <VerdictNote verdict={verdict} />}
-                {preview.detail && !preview.invalid && <div className="dro-note">{preview.detail}</div>}
+                {preview.detail && !preview.invalid && <div className="dro-note">{t.words(preview.detail)}</div>}
                 {(preview.warning ?? preview.invalid) && (
                   <WarningNote text={(preview.warning ?? preview.invalid)!} />
                 )}
@@ -225,11 +213,11 @@ export function ToleranceSection({
               disabled={!preview || Boolean(preview.invalid)}
               onClick={commitDimension}
             >
-              {dimDraft.editId !== undefined ? 'Save changes' : 'Add tolerance'}
+              {dimDraft.editId !== undefined ? t('common.saveChanges') : t('tol.add')}
             </button>
             <div className="toolrow">
               <button data-test="cancel-tolerance" onClick={cancelDimension}>
-                Cancel
+                {t('common.cancel')}
               </button>
             </div>
           </div>
@@ -238,10 +226,10 @@ export function ToleranceSection({
 
       {own.length > 0 && (
         <div className="g-label">
-          <span>Tolerances</span>
+          <span>{t('tol.list')}</span>
           <ShowAllButton
             anyVisible={own.some((d) => d.visible !== false)}
-            what="tolerances"
+            titles={{ hide: t('tol.hideAll'), show: t('tol.showAll') }}
             testId="tolerances-show-all"
             onSet={(visible) => setAllDimensionsVisible(visible, 'tolerance')}
           />

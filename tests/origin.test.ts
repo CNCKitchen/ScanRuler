@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { afterEach, describe, expect, it } from 'vitest'
 import { BASE_PLANES } from '../src/core/basePlanes'
+import { english } from '../src/i18n'
 import { WORLD_AXES, type SectionPlaneRef } from '../src/core/section/frame'
 import { defaultMethod } from '../src/state/elementModel'
 import { emptyPlaneSlot, originPickOf } from '../src/state/originPick'
@@ -48,7 +49,7 @@ describe('a plane row clicked while a plane is asked for', () => {
     const pick = originPickOf({ draft, sectionDraft: null }, act)!
     expect(pick.takes('z')).toBe(true)
     expect(pick.picked('z')).toBe(false)
-    expect(pick.title('z')).toBe('Take the XY plane as Plane A')
+    expect(english(pick.title('z'))).toBe('Take the XY plane as Plane A')
     pick.pick('z')
     expect(calls).toEqual([[0, basePlaneIdOf('z')]])
 

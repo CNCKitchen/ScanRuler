@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The surface marking controls — gesture row, brush width, back faces, erase,
-// invert and clear — as one block, so both places that mark scan surface by
+// The surface marking controls — gesture row, brush width, face angle, back
+// faces, erase, a row more or less, invert and clear — as one block, so both
+// places that mark scan surface by
 // hand offer the same tools and the same escape route: an element fitted to
 // exactly the triangles the user chose, and the local fine fit in the
 // deviation workspace.
@@ -11,33 +12,27 @@
 // than either behaviour on its own.
 
 import { useShallow } from 'zustand/react/shallow'
-import { brushRange, useMark, type MarkGesture } from '../state/markStore'
+import { brushRange, FACE_ANGLE_RANGE, useMark, type MarkGesture } from '../state/markStore'
 import { useStore } from '../state/store'
 import { Icon, type IconName } from './icons'
 import { InfoDot } from './InfoDot'
 import { modLabel } from './platform'
 import { useLength } from '../app/useUnits'
+import { msg, type Message, type Words } from '../i18n'
+import { useT } from '../i18n/react'
 
 /** The marking modes, with plain navigation as one of them. A gesture takes
  *  both plain mouse drags away from the camera for as long as it is on, so
- *  which of the four is live has to be as visible as any other mode switch —
- *  and getting the camera back has to be one click, not an escape hatch. */
-const GESTURES: { id: MarkGesture | null; icon: IconName; label: string; title: string }[] = [
-  {
-    id: null,
-    icon: 'navigate',
-    label: 'Navigate',
-    title: 'Marking off — orbit, pan and zoom as usual. What is marked stays marked.',
-  },
-  {
-    id: 'window',
-    icon: 'markWindow',
-    label: 'Window',
-    title: 'Drag a rectangle: every triangle inside it is marked',
-  },
-  { id: 'brush', icon: 'markBrush', label: 'Brush', title: 'Drag over the surface with a round brush' },
-  { id: 'lasso', icon: 'markLasso', label: 'Lasso', title: 'Draw a free outline: everything inside it is marked' },
-]
+ *  which of the five is live has to be as visible as any other mode switch —
+ *  and getting the camera back has to be one click, not an escape hatch.
+ *  Each is named by the keys of its label and its tooltip. */
+const GESTURES = [
+  { id: null, icon: 'navigate', label: 'mark.navigate', title: 'mark.navigate.title' },
+  { id: 'window', icon: 'markWindow', label: 'mark.window', title: 'mark.window.title' },
+  { id: 'brush', icon: 'markBrush', label: 'mark.brush', title: 'mark.brush.title' },
+  { id: 'lasso', icon: 'markLasso', label: 'mark.lasso', title: 'mark.lasso.title' },
+  { id: 'face', icon: 'markFace', label: 'mark.face', title: 'mark.face.title' },
+] as const satisfies readonly { id: MarkGesture | null; icon: IconName; label: string; title: string }[]
 
 interface BrushDiameter {
   diameter: number
@@ -50,7 +45,7 @@ export function BrushNumber({ diameter, setDiameter, testId }: BrushDiameter & {
   const len = useLength()
   return (
     <input
-      type="number"
+      type="number" lang="en"
       step="any"
       min={0}
       data-test={testId}
@@ -62,6 +57,7 @@ export function BrushNumber({ diameter, setDiameter, testId }: BrushDiameter & {
 
 /** The brush's diameter to drag, over the range the part's size gives. */
 export function BrushSlider({ diameter, setDiameter, brush }: BrushDiameter & { brush: { min: number; max: number } }) {
+  const t = useT()
   return (
     <input
       className="slider"
@@ -70,8 +66,45 @@ export function BrushSlider({ diameter, setDiameter, brush }: BrushDiameter & { 
       max={brush.max}
       step={(brush.max - brush.min) / 200}
       value={Math.min(Math.max(diameter, brush.min), brush.max)}
-      aria-label="Brush diameter"
+      aria-label={t('mark.brush.diameter')}
       onChange={(e) => setDiameter(Number(e.target.value))}
+    />
+  )
+}
+
+interface FaceAngle {
+  angle: number
+  setAngle: (deg: number) => void
+}
+
+/** The angle a face ends at, to type, in degrees. */
+export function FaceAngleNumber({ angle, setAngle, testId }: FaceAngle & { testId: string }) {
+  return (
+    <input
+      type="number" lang="en"
+      step={1}
+      min={FACE_ANGLE_RANGE.min}
+      max={FACE_ANGLE_RANGE.max}
+      data-test={testId}
+      value={Number(angle.toFixed(1))}
+      onChange={(e) => e.target.value !== '' && setAngle(Number(e.target.value))}
+    />
+  )
+}
+
+/** And to drag. */
+export function FaceAngleSlider({ angle, setAngle }: FaceAngle) {
+  const t = useT()
+  return (
+    <input
+      className="slider"
+      type="range"
+      min={FACE_ANGLE_RANGE.min}
+      max={FACE_ANGLE_RANGE.max}
+      step={1}
+      value={angle}
+      aria-label={t('mark.face.angle.label')}
+      onChange={(e) => setAngle(Number(e.target.value))}
     />
   )
 }
@@ -83,79 +116,75 @@ export function MarkTools({
 }: {
   /** What a second Escape does from here — the two sessions back out of
    *  different things, and that is the only part of the story that differs. */
-  escapeNote: string
+  escapeNote: Words
   /** Show the running tally. Off where the panel already prints it elsewhere. */
   showCount?: boolean
   /** Rub out the whole marking. */
   onClear: () => void
 }) {
-  // Everything the controls draw, and not `inverts`: that is a request counter for the
-  // viewport that holds the marking, bumped on every Invert and drawn by nobody here.
+  // Everything the controls draw, and not `inverts`, `grows` or `shrinks`: those are
+  // request counters for the viewport that holds the marking, bumped on every Invert,
+  // Expand and Contract and drawn by nobody here.
   const m = useMark(
     useShallow((s) => ({
       backfaces: s.backfaces,
       count: s.count,
       diameter: s.diameter,
       erase: s.erase,
+      faceAngle: s.faceAngle,
+      faceFollow: s.faceFollow,
       gesture: s.gesture,
+      grow: s.grow,
       invert: s.invert,
       setBackfaces: s.setBackfaces,
       setDiameter: s.setDiameter,
       setErase: s.setErase,
+      setFaceAngle: s.setFaceAngle,
+      setFaceFollow: s.setFaceFollow,
       setGesture: s.setGesture,
       setStraight: s.setStraight,
+      shrink: s.shrink,
       straight: s.straight,
     })),
   )
   const modelSize = useStore((s) => s.modelSize)
   const brush = brushRange(modelSize)
   const len = useLength()
+  const t = useT()
 
   return (
     <>
-      <div className="moderow" data-test="mark-gestures">
+      <div className="moderow marks" data-test="mark-gestures">
         {GESTURES.map((g) => (
           <button
             key={g.id ?? 'navigate'}
             className={m.gesture === g.id ? 'withicon on' : 'withicon'}
             data-test={`mark-${g.id ?? 'navigate'}`}
             aria-pressed={m.gesture === g.id}
-            title={g.title}
+            title={t(g.title)}
             // Clicking the live gesture again hands the camera back — the same
             // key that armed it disarms it.
             onClick={() => m.setGesture(m.gesture === g.id ? null : g.id)}
           >
             <Icon name={g.icon} size={16} />
-            {g.label}
+            {t(g.label)}
           </button>
         ))}
       </div>
       <p className="hint">
-        {m.gesture === null
-          ? 'Marking is off — the camera has both drags back.'
-          : 'Left-drag marks, right-drag rubs out.'}
-        <InfoDot title="Marking tools" testId="mark-help">
-          <p>
-            <b>Window</b> marks every triangle inside a dragged rectangle. <b>Brush</b> paints with a
-            round tip, for working along an edge. <b>Lasso</b> takes everything inside a free
-            outline.
-          </p>
-          <p>
-            While a tool is live it takes both plain drags: left marks, right rubs out, and Alt
-            inverts either way. With the brush, {modLabel}-drag draws a straight line. Shift-drag
-            still orbits and the middle button is untouched.
-          </p>
-          <p>
-            <b>Navigate</b>, Esc, or clicking the live tool again hands the drags back to the camera;
-            what is marked stays marked. {escapeNote}
-          </p>
+        {t(m.gesture === null ? 'mark.off' : m.gesture === 'face' ? 'mark.on.face' : 'mark.on')}
+        <InfoDot title={t('mark.info.title')} testId="mark-help">
+          <p>{t.rich('mark.info.tools')}</p>
+          <p>{t.rich('mark.info.face')}</p>
+          <p>{t('mark.info.drags', { mod: modLabel })}</p>
+          <p>{t.rich('mark.info.navigate', { escape: escapeNote })}</p>
         </InfoDot>
       </p>
 
       {m.gesture === 'brush' && (
         <>
           <label className="field">
-            <span>Brush Ø ({len.word()})</span>
+            <span>{t('mark.brush.size', { unit: len.word() })}</span>
             <BrushNumber diameter={m.diameter} setDiameter={m.setDiameter} testId="mark-brush-diameter" />
           </label>
           <BrushSlider diameter={m.diameter} setDiameter={m.setDiameter} brush={brush} />
@@ -166,16 +195,39 @@ export function MarkTools({
               checked={m.straight}
               onChange={(e) => m.setStraight(e.target.checked)}
             />
-            <span>Straight lines</span>
-            <InfoDot title="Straight lines">
-              <p>
-                Each drag marks one straight line from where you press to where you let go. An outline
-                shows what it will take, and nothing is marked until you let go.
-              </p>
-              <p>
-                {modLabel}-drag does the same without this switch, and with the switch on it draws
-                freehand. The line is straight on the screen and lies on whatever surface is under it.
-              </p>
+            <span>{t('mark.straight')}</span>
+            <InfoDot title={t('mark.straight')}>
+              <p>{t('mark.straight.info.line')}</p>
+              <p>{t('mark.straight.info.mod', { mod: modLabel })}</p>
+            </InfoDot>
+          </label>
+        </>
+      )}
+
+      {m.gesture === 'face' && (
+        <>
+          <label className="field">
+            <span>
+              {t('mark.face.angle')}
+              <InfoDot title={t('mark.face.angle.label')}>
+                <p>{t('mark.face.angle.info.edge')}</p>
+                <p>{t('mark.face.angle.info.set')}</p>
+              </InfoDot>
+            </span>
+            <FaceAngleNumber angle={m.faceAngle} setAngle={m.setFaceAngle} testId="mark-face-angle" />
+          </label>
+          <FaceAngleSlider angle={m.faceAngle} setAngle={m.setFaceAngle} />
+          <label className="checkrow">
+            <input
+              type="checkbox"
+              data-test="mark-face-follow"
+              checked={m.faceFollow}
+              onChange={(e) => m.setFaceFollow(e.target.checked)}
+            />
+            <span>{t('mark.face.follow')}</span>
+            <InfoDot title={t('mark.face.follow')}>
+              <p>{t('mark.face.follow.info.on')}</p>
+              <p>{t('mark.face.follow.info.scan')}</p>
             </InfoDot>
           </label>
         </>
@@ -188,19 +240,35 @@ export function MarkTools({
           checked={m.backfaces}
           onChange={(e) => m.setBackfaces(e.target.checked)}
         />
-        <span>Mark through the part</span>
-        <InfoDot title="Mark through the part">
-          <p>
-            Off, only surface you can see is taken: it has to face you, and a window or lasso
-            takes only the surface in front, not what a nearer wall or rib hides behind it. A
-            window dragged over a closed part cannot quietly mark the far wall as well.
-          </p>
-          <p>
-            On, the gesture goes straight through — useful for taking a whole rib or boss in one
-            sweep, and for a scan whose normals came out inverted.
-          </p>
+        <span>{t('mark.through')}</span>
+        <InfoDot title={t('mark.through')}>
+          <p>{t('mark.through.info.off')}</p>
+          <p>{t('mark.through.info.on')}</p>
         </InfoDot>
       </label>
+
+      <div className="toolrow">
+        <button
+          className="withicon"
+          data-test="mark-grow"
+          disabled={m.count === 0}
+          onClick={m.grow}
+          title={t('mark.grow.title')}
+        >
+          <Icon name="markGrow" size={16} />
+          {t('mark.grow')}
+        </button>
+        <button
+          className="withicon"
+          data-test="mark-shrink"
+          disabled={m.count === 0}
+          onClick={m.shrink}
+          title={t('mark.shrink.title')}
+        >
+          <Icon name="markShrink" size={16} />
+          {t('mark.shrink')}
+        </button>
+      </div>
 
       <div className="toolrow">
         <button
@@ -208,30 +276,30 @@ export function MarkTools({
           data-test="mark-erase"
           aria-pressed={m.erase}
           onClick={() => m.setErase(!m.erase)}
-          title="The gesture takes marking away instead of laying it down — the right button always does, and Alt inverts either way"
+          title={t('mark.erase.title')}
         >
           <Icon name="erase" size={16} />
-          {m.erase ? 'Erasing' : 'Erase'}
+          {t(m.erase ? 'mark.erasing' : 'mark.erase')}
         </button>
         <button
           className="withicon"
           data-test="mark-invert"
           disabled={m.count === 0}
           onClick={m.invert}
-          title="Mark everything that is not marked and rub out what is — to take all but a small piece, mark the piece and invert"
+          title={t('mark.invert.title')}
         >
           <Icon name="markInvert" size={16} />
-          Invert
+          {t('mark.invert')}
         </button>
         <button data-test="mark-clear" disabled={m.count === 0} onClick={onClear}>
-          Clear marking
+          {t('mark.clear')}
         </button>
       </div>
 
       {showCount && (
         <div className="kv">
-          <span className="name">Marked</span>
-          <b data-test="mark-count">{m.count.toLocaleString('en-US')} points</b>
+          <span className="name">{t('mark.marked')}</span>
+          <b data-test="mark-count">{t('count.points', { n: m.count })}</b>
         </div>
       )}
     </>
@@ -242,29 +310,30 @@ export function MarkTools({
  * The viewport line for a live marking session: which gesture is live, what the
  * buttons do while it is, and the way back to the camera. Shared for the same
  * reason the controls are — the answer to "why is my drag not orbiting" has to
- * read the same in both workspaces.
+ * read the same in both workspaces. Words for where they are shown: t.words
+ * on screen, english() for an agent.
  */
 export function markChipText(
   gesture: MarkGesture | null,
   count: number,
-  /** What the gesture is being asked to take, e.g. "the surface to fit on". */
-  target: string,
+  /** What the gesture is being asked to take, as the object of the sentence
+   *  with its article: "the surface to fit on". */
+  target: Words,
   /** Where Escape leads from here, idle and with a gesture live. */
-  escape: { idle: string; live: string },
+  escape: { idle: Words; live: Words },
   /** The brush's straight-line switch. */
   straight = false,
-): string {
-  const tally = count === 0 ? '' : ` · ${count.toLocaleString('en-US')} points marked`
-  if (gesture === null) {
-    return `Marking off — orbit and pan as usual · pick a tool in the panel to mark${tally} · ${escape.idle}`
-  }
+): Message {
+  if (gesture === null) return msg('mark.chip.off', { n: count, escape: escape.idle })
   const verb =
     gesture === 'window'
-      ? `Drag a window over ${target}`
+      ? msg('mark.chip.window', { target })
       : gesture === 'lasso'
-        ? `Draw a lasso around ${target}`
-        : straight
-          ? `Drag a straight line over ${target} · ${modLabel}-drag draws freehand`
-          : `Drag the brush over ${target} · ${modLabel}-drag draws a straight line`
-  return `${verb}${tally} · right-drag rubs out · Shift-drag orbits · ${escape.live}`
+        ? msg('mark.chip.lasso', { target })
+        : gesture === 'face'
+          ? msg('mark.chip.face', { target })
+          : straight
+          ? msg('mark.chip.straight', { target, mod: modLabel })
+          : msg('mark.chip.brush', { target, mod: modLabel })
+  return msg('mark.chip.live', { n: count, verb, escape: escape.live })
 }

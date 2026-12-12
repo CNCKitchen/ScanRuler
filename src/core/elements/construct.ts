@@ -23,15 +23,17 @@ import {
 } from '../vec'
 import { orthoBasis } from '../fit/linalg'
 import { fmtLen, type DisplayUnits } from '../units'
+import { msg, MessageError, type Message, type Words } from '../../i18n'
 import type { RefRole } from './refs'
 import { refAxis, refPlane, refPoint, type AxisRef } from './refs'
 
-/** A degenerate construction — the message is written for the user. */
-export class ConstructionError extends Error {}
+/** A degenerate construction — the message is written for the user, and
+ *  said in the language on screen where it is shown (i18n MessageError). */
+export class ConstructionError extends MessageError {}
 
 export interface SlotSpec {
   role: RefRole
-  label: string
+  label: Message
   /** Narrows the slot beyond its role to specific element kinds — an
    *  intersection with a cylinder needs the cylinder itself, not any axis. */
   kinds?: readonly ElementKind[]
@@ -39,7 +41,9 @@ export interface SlotSpec {
 
 export interface ParamSpec {
   key: string
-  label: string
+  /** A name of its own in the languages, or a letter that is the same in
+   *  all of them: X. */
+  label: Words
   /** A length: held in millimetres, typed and shown in the display units. */
   unit?: 'mm' // units-ok: an id, the field writes unitWord
   /** Not offered for typing: the number is found from the scan and carried
@@ -59,8 +63,8 @@ export interface CreationMethod {
   id: string
   kind: ElementKind
   mode: 'fit' | 'pick' | 'construct'
-  label: string
-  hint: string
+  label: Message
+  hint: Message
   slots: SlotSpec[]
   params: ParamSpec[]
   /** Picks needed before a pick-mode method has a result — one for a point,
@@ -83,14 +87,26 @@ const XYZ: ParamSpec[] = [
   { key: 'z', label: 'Z', unit: 'mm' }, // units-ok: an id
 ]
 
+const POINT_XYZ: ParamSpec[] = [
+  { key: 'px', label: msg('param.pointX'), unit: 'mm' }, // units-ok: an id
+  { key: 'py', label: msg('param.pointY'), unit: 'mm' }, // units-ok: an id
+  { key: 'pz', label: msg('param.pointZ'), unit: 'mm' }, // units-ok: an id
+]
+
+const CENTER_XYZ: ParamSpec[] = [
+  { key: 'cx', label: msg('param.centerX'), unit: 'mm' }, // units-ok: an id
+  { key: 'cy', label: msg('param.centerY'), unit: 'mm' }, // units-ok: an id
+  { key: 'cz', label: msg('param.centerZ'), unit: 'mm' }, // units-ok: an id
+]
+
 export const CREATION_METHODS: readonly CreationMethod[] = [
   // ---- Point ---------------------------------------------------------------
   {
     id: 'pick',
     kind: 'point',
     mode: 'pick',
-    label: 'Pick on scan',
-    hint: 'Click the point on the scan you want to measure to.',
+    label: msg('method.point-pick'),
+    hint: msg('method.point-pick.hint'),
     slots: [],
     params: [],
   },
@@ -98,8 +114,8 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'point-coords',
     kind: 'point',
     mode: 'construct',
-    label: 'From coordinates',
-    hint: 'A fixed reference point, e.g. a datum from the drawing.',
+    label: msg('method.point-coords'),
+    hint: msg('method.point-coords.hint'),
     slots: [],
     params: XYZ,
   },
@@ -107,8 +123,8 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'point-centroid',
     kind: 'point',
     mode: 'construct',
-    label: 'Centroid of the scan',
-    hint: 'The centre of the volume the scan encloses, read off the mesh the moment this is chosen. An open scan gets the centre of its surface instead, and says so; a marked surface gets the centre of the marking.',
+    label: msg('method.point-centroid'),
+    hint: msg('method.point-centroid.hint'),
     slots: [],
     params: XYZ.map(found),
     surface: true,
@@ -117,11 +133,11 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'point-midpoint',
     kind: 'point',
     mode: 'construct',
-    label: 'Midpoint of two points',
-    hint: 'Halfway between two points or sphere centers.',
+    label: msg('method.point-midpoint'),
+    hint: msg('method.point-midpoint.hint'),
     slots: [
-      { role: 'point', label: 'Point A' },
-      { role: 'point', label: 'Point B' },
+      { role: 'point', label: msg('slot.pointA') },
+      { role: 'point', label: msg('slot.pointB') },
     ],
     params: [],
   },
@@ -129,11 +145,11 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'point-line-plane',
     kind: 'point',
     mode: 'construct',
-    label: 'Line–plane intersection',
-    hint: 'Where a line or cylinder axis pierces a plane.',
+    label: msg('method.point-line-plane'),
+    hint: msg('method.point-line-plane.hint'),
     slots: [
-      { role: 'axis', label: 'Line or cylinder' },
-      { role: 'plane', label: 'Plane' },
+      { role: 'axis', label: msg('slot.lineOrCylinder') },
+      { role: 'plane', label: msg('slot.plane') },
     ],
     params: [],
   },
@@ -141,21 +157,21 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'point-center',
     kind: 'point',
     mode: 'construct',
-    label: 'Centre of a feature',
-    hint: 'The centre of a sphere or a circle, or of a torus’s ring, as a point of its own.',
-    slots: [{ role: 'point', label: 'Sphere, circle or torus', kinds: ['sphere', 'circle', 'torus'] }],
+    label: msg('method.point-center'),
+    hint: msg('method.point-center.hint'),
+    slots: [{ role: 'point', label: msg('slot.sphereCircleOrTorus'), kinds: ['sphere', 'circle', 'torus'] }],
     params: [],
   },
   {
     id: 'point-three-planes',
     kind: 'point',
     mode: 'construct',
-    label: 'Three-plane intersection',
-    hint: 'The corner where three planes meet — two faces and the floor, say.',
+    label: msg('method.point-three-planes'),
+    hint: msg('method.point-three-planes.hint'),
     slots: [
-      { role: 'plane', label: 'Plane A' },
-      { role: 'plane', label: 'Plane B' },
-      { role: 'plane', label: 'Plane C' },
+      { role: 'plane', label: msg('slot.planeA') },
+      { role: 'plane', label: msg('slot.planeB') },
+      { role: 'plane', label: msg('slot.planeC') },
     ],
     params: [],
   },
@@ -163,23 +179,23 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'point-line-line',
     kind: 'point',
     mode: 'construct',
-    label: 'Line–line intersection',
-    hint: 'Where two lines or axes cross. Measured lines never meet exactly: they are taken to cross at the middle of their nearest approach as long as they pass no further apart than Max gap, and refused past it — two skew lines have no intersection.',
+    label: msg('method.point-line-line'),
+    hint: msg('method.point-line-line.hint'),
     slots: [
-      { role: 'axis', label: 'Line or axis A' },
-      { role: 'axis', label: 'Line or axis B' },
+      { role: 'axis', label: msg('slot.lineOrAxisA') },
+      { role: 'axis', label: msg('slot.lineOrAxisB') },
     ],
-    params: [{ key: 'gap', label: 'Max gap', unit: 'mm', initial: 0.1 }], // units-ok: an id
+    params: [{ key: 'gap', label: msg('param.maxGap'), unit: 'mm', initial: 0.1 }], // units-ok: an id
   },
   {
     id: 'point-project',
     kind: 'point',
     mode: 'construct',
-    label: 'Projected onto a plane',
-    hint: 'A point, or the centre of a sphere, circle or torus, dropped square onto a plane.',
+    label: msg('method.point-project'),
+    hint: msg('method.point-project.hint'),
     slots: [
-      { role: 'point', label: 'Point' },
-      { role: 'plane', label: 'Onto plane' },
+      { role: 'point', label: msg('slot.point') },
+      { role: 'plane', label: msg('slot.ontoPlane') },
     ],
     params: [],
   },
@@ -188,11 +204,11 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'line-two-points',
     kind: 'line',
     mode: 'construct',
-    label: 'Through two points',
-    hint: 'The line through two points or sphere centers.',
+    label: msg('method.line-two-points'),
+    hint: msg('method.line-two-points.hint'),
     slots: [
-      { role: 'point', label: 'Point A' },
-      { role: 'point', label: 'Point B' },
+      { role: 'point', label: msg('slot.pointA') },
+      { role: 'point', label: msg('slot.pointB') },
     ],
     params: [],
   },
@@ -200,20 +216,20 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'line-axis',
     kind: 'line',
     mode: 'construct',
-    label: 'Axis of a feature',
-    hint: 'The axis of a cylinder, a cone or a torus, or a circle’s normal through its centre, as a line of its own.',
-    slots: [{ role: 'axis', label: 'Cylinder, cone, torus or circle' }],
+    label: msg('method.line-axis'),
+    hint: msg('method.line-axis.hint'),
+    slots: [{ role: 'axis', label: msg('slot.cylinderConeTorusOrCircle') }],
     params: [],
   },
   {
     id: 'line-plane-plane',
     kind: 'line',
     mode: 'construct',
-    label: 'Plane–plane intersection',
-    hint: 'The edge line where two planes meet.',
+    label: msg('method.line-plane-plane'),
+    hint: msg('method.line-plane-plane.hint'),
     slots: [
-      { role: 'plane', label: 'Plane A' },
-      { role: 'plane', label: 'Plane B' },
+      { role: 'plane', label: msg('slot.planeA') },
+      { role: 'plane', label: msg('slot.planeB') },
     ],
     params: [],
   },
@@ -221,11 +237,11 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'line-plane-point',
     kind: 'line',
     mode: 'construct',
-    label: 'Square to a plane through a point',
-    hint: 'The line through a point along a plane’s normal — the plumb line from a feature to its datum.',
+    label: msg('method.line-plane-point'),
+    hint: msg('method.line-plane-point.hint'),
     slots: [
-      { role: 'plane', label: 'Plane' },
-      { role: 'point', label: 'Through point' },
+      { role: 'plane', label: msg('slot.plane') },
+      { role: 'point', label: msg('slot.throughPoint') },
     ],
     params: [],
   },
@@ -233,11 +249,11 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'line-project',
     kind: 'line',
     mode: 'construct',
-    label: 'Projected onto a plane',
-    hint: 'A line or a feature’s axis laid square onto a plane — a bore’s axis on its datum face, to measure where it runs in that face.',
+    label: msg('method.line-project'),
+    hint: msg('method.line-project.hint'),
     slots: [
-      { role: 'axis', label: 'Line or axis' },
-      { role: 'plane', label: 'Onto plane' },
+      { role: 'axis', label: msg('slot.lineOrAxis') },
+      { role: 'plane', label: msg('slot.ontoPlane') },
     ],
     params: [],
   },
@@ -245,15 +261,15 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'line-coords',
     kind: 'line',
     mode: 'construct',
-    label: 'From coordinates',
-    hint: 'A fixed reference line: its direction, a point on it and the length drawn.',
+    label: msg('method.line-coords'),
+    hint: msg('method.line-coords.hint'),
     slots: [],
     params: [
-      { key: 'dx', label: 'Direction X' },
-      { key: 'dy', label: 'Direction Y' },
-      { key: 'dz', label: 'Direction Z' },
-      ...XYZ.map((p) => ({ ...p, key: 'p' + p.key, label: 'Point ' + p.label })),
-      { key: 'length', label: 'Length', unit: 'mm' }, // units-ok: an id
+      { key: 'dx', label: msg('param.directionX') },
+      { key: 'dy', label: msg('param.directionY') },
+      { key: 'dz', label: msg('param.directionZ') },
+      ...POINT_XYZ,
+      { key: 'length', label: msg('param.length'), unit: 'mm' }, // units-ok: an id
     ],
   },
   // ---- Plane ---------------------------------------------------------------
@@ -261,8 +277,8 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'fit',
     kind: 'plane',
     mode: 'fit',
-    label: 'Fit to scan',
-    hint: 'Click a point on the flat surface in the 3D view.',
+    label: msg('method.plane-fit'),
+    hint: msg('method.plane-fit.hint'),
     slots: [],
     params: [],
   },
@@ -270,12 +286,12 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'plane-three-points',
     kind: 'plane',
     mode: 'construct',
-    label: 'Through three points',
-    hint: 'The plane spanned by three points or sphere centers.',
+    label: msg('method.plane-three-points'),
+    hint: msg('method.plane-three-points.hint'),
     slots: [
-      { role: 'point', label: 'Point A' },
-      { role: 'point', label: 'Point B' },
-      { role: 'point', label: 'Point C' },
+      { role: 'point', label: msg('slot.pointA') },
+      { role: 'point', label: msg('slot.pointB') },
+      { role: 'point', label: msg('slot.pointC') },
     ],
     params: [],
   },
@@ -283,20 +299,20 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'plane-offset',
     kind: 'plane',
     mode: 'construct',
-    label: 'Offset from plane',
-    hint: 'A parallel plane, shifted along the source normal.',
-    slots: [{ role: 'plane', label: 'Plane' }],
-    params: [{ key: 'offset', label: 'Offset', unit: 'mm' }], // units-ok: an id
+    label: msg('method.plane-offset'),
+    hint: msg('method.plane-offset.hint'),
+    slots: [{ role: 'plane', label: msg('slot.plane') }],
+    params: [{ key: 'offset', label: msg('param.offset'), unit: 'mm' }], // units-ok: an id
   },
   {
     id: 'plane-midplane',
     kind: 'plane',
     mode: 'construct',
-    label: 'Midplane of two planes',
-    hint: 'The symmetry plane between two (near-parallel) planes.',
+    label: msg('method.plane-midplane'),
+    hint: msg('method.plane-midplane.hint'),
     slots: [
-      { role: 'plane', label: 'Plane A' },
-      { role: 'plane', label: 'Plane B' },
+      { role: 'plane', label: msg('slot.planeA') },
+      { role: 'plane', label: msg('slot.planeB') },
     ],
     params: [],
   },
@@ -304,11 +320,11 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'plane-offset-point',
     kind: 'plane',
     mode: 'construct',
-    label: 'Parallel through a point',
-    hint: 'A plane parallel to another, through a point or a feature’s centre instead of at a typed offset.',
+    label: msg('method.plane-offset-point'),
+    hint: msg('method.plane-offset-point.hint'),
     slots: [
-      { role: 'plane', label: 'Parallel to' },
-      { role: 'point', label: 'Through point' },
+      { role: 'plane', label: msg('slot.parallelTo') },
+      { role: 'point', label: msg('slot.throughPoint') },
     ],
     params: [],
   },
@@ -316,11 +332,11 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'plane-line-point',
     kind: 'plane',
     mode: 'construct',
-    label: 'Normal to a line through a point',
-    hint: 'The plane square to a line or an axis, through a point — a cross-section of a shaft at a feature. The point’s foot on the line lies in it too, so it is also the plane along the line at that place.',
+    label: msg('method.plane-line-point'),
+    hint: msg('method.plane-line-point.hint'),
     slots: [
-      { role: 'axis', label: 'Line or axis' },
-      { role: 'point', label: 'Through point' },
+      { role: 'axis', label: msg('slot.lineOrAxis') },
+      { role: 'point', label: msg('slot.throughPoint') },
     ],
     params: [],
   },
@@ -328,23 +344,23 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'plane-angle',
     kind: 'plane',
     mode: 'construct',
-    label: 'At an angle about an axis',
-    hint: 'A plane containing a line or an axis, turned about it by an angle. At 0° it lies as near parallel to the zero-angle plane as the axis allows — the plane itself when the axis lies in it — and the angle turns right-handed about the axis.',
+    label: msg('method.plane-angle'),
+    hint: msg('method.plane-angle.hint'),
     slots: [
-      { role: 'axis', label: 'Rotation axis' },
-      { role: 'plane', label: 'Zero-angle plane' },
+      { role: 'axis', label: msg('slot.rotationAxis') },
+      { role: 'plane', label: msg('slot.zeroAnglePlane') },
     ],
-    params: [{ key: 'angle', label: 'Angle (°)', initial: 0 }],
+    params: [{ key: 'angle', label: msg('param.angle'), initial: 0 }],
   },
   {
     id: 'plane-line-plane',
     kind: 'plane',
     mode: 'construct',
-    label: 'Square to a plane through a line',
-    hint: 'The plane that contains a line or an axis and stands square to another plane.',
+    label: msg('method.plane-line-plane'),
+    hint: msg('method.plane-line-plane.hint'),
     slots: [
-      { role: 'axis', label: 'Line it contains' },
-      { role: 'plane', label: 'Square to plane' },
+      { role: 'axis', label: msg('slot.lineItContains') },
+      { role: 'plane', label: msg('slot.squareToPlane') },
     ],
     params: [],
   },
@@ -352,23 +368,23 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'plane-two-lines',
     kind: 'plane',
     mode: 'construct',
-    label: 'Through two lines',
-    hint: 'The plane containing two lines or axes that cross or run parallel. Measured lines never cross exactly: they are taken to as long as they pass no further apart than Max gap, and refused past it — two skew lines lie in no one plane.',
+    label: msg('method.plane-two-lines'),
+    hint: msg('method.plane-two-lines.hint'),
     slots: [
-      { role: 'axis', label: 'Line or axis A' },
-      { role: 'axis', label: 'Line or axis B' },
+      { role: 'axis', label: msg('slot.lineOrAxisA') },
+      { role: 'axis', label: msg('slot.lineOrAxisB') },
     ],
-    params: [{ key: 'gap', label: 'Max gap', unit: 'mm', initial: 0.1 }], // units-ok: an id
+    params: [{ key: 'gap', label: msg('param.maxGap'), unit: 'mm', initial: 0.1 }], // units-ok: an id
   },
   {
     id: 'plane-tangent-sphere',
     kind: 'plane',
     mode: 'construct',
-    label: 'Tangent to a sphere',
-    hint: 'The plane touching a sphere on the side facing a point.',
+    label: msg('method.plane-tangent-sphere'),
+    hint: msg('method.plane-tangent-sphere.hint'),
     slots: [
-      { role: 'point', label: 'Sphere', kinds: ['sphere'] },
-      { role: 'point', label: 'Toward point' },
+      { role: 'point', label: msg('slot.sphere'), kinds: ['sphere'] },
+      { role: 'point', label: msg('slot.towardPoint') },
     ],
     params: [],
   },
@@ -376,11 +392,11 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'plane-tangent-cylinder',
     kind: 'plane',
     mode: 'construct',
-    label: 'Tangent to a cylinder',
-    hint: 'The plane touching a cylinder along its length, on the side facing a point — the flat a shaft would rest on.',
+    label: msg('method.plane-tangent-cylinder'),
+    hint: msg('method.plane-tangent-cylinder.hint'),
     slots: [
-      { role: 'axis', label: 'Cylinder', kinds: ['cylinder'] },
-      { role: 'point', label: 'Toward point' },
+      { role: 'axis', label: msg('slot.cylinder'), kinds: ['cylinder'] },
+      { role: 'point', label: msg('slot.towardPoint') },
     ],
     params: [],
   },
@@ -388,31 +404,31 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'plane-coords',
     kind: 'plane',
     mode: 'construct',
-    label: 'From coordinates',
-    hint: 'A fixed datum plane: a normal direction and a point it passes through.',
+    label: msg('method.plane-coords'),
+    hint: msg('method.plane-coords.hint'),
     slots: [],
     params: [
-      { key: 'nx', label: 'Normal X' },
-      { key: 'ny', label: 'Normal Y' },
-      { key: 'nz', label: 'Normal Z' },
-      ...XYZ.map((p) => ({ ...p, key: 'p' + p.key, label: 'Point ' + p.label })),
+      { key: 'nx', label: msg('param.normalX') },
+      { key: 'ny', label: msg('param.normalY') },
+      { key: 'nz', label: msg('param.normalZ') },
+      ...POINT_XYZ,
     ],
   },
   {
     id: 'plane-symmetry',
     kind: 'plane',
     mode: 'construct',
-    label: 'Symmetry plane of the scan',
-    hint: 'The mirror plane the part matches itself across, found by reflecting the scan and fitting the reflection back onto it — from the best of the three principal planes, or from a plane you choose as the seed. Mark the surface by hand to keep a fixture or a broken patch out of the search.',
+    label: msg('method.plane-symmetry'),
+    hint: msg('method.plane-symmetry.hint'),
     slots: [],
     params: [
-      found({ key: 'nx', label: 'Normal X' }),
-      found({ key: 'ny', label: 'Normal Y' }),
-      found({ key: 'nz', label: 'Normal Z' }),
-      ...XYZ.map((p) => found({ ...p, key: 'p' + p.key, label: 'Point ' + p.label })),
-      found({ key: 'rms', label: 'Mirror RMS', unit: 'mm' }), // units-ok: an id
-      found({ key: 'matched', label: 'Matched samples' }),
-      found({ key: 'sampled', label: 'Samples' }),
+      found({ key: 'nx', label: msg('param.normalX') }),
+      found({ key: 'ny', label: msg('param.normalY') }),
+      found({ key: 'nz', label: msg('param.normalZ') }),
+      ...POINT_XYZ.map(found),
+      found({ key: 'rms', label: msg('param.mirrorRMS'), unit: 'mm' }), // units-ok: an id
+      found({ key: 'matched', label: msg('param.matchedSamples') }),
+      found({ key: 'sampled', label: msg('param.samples') }),
     ],
     surface: true,
   },
@@ -421,8 +437,8 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'fit',
     kind: 'sphere',
     mode: 'fit',
-    label: 'Fit to scan',
-    hint: 'Click a point on the sphere in the 3D view.',
+    label: msg('method.sphere-fit'),
+    hint: msg('method.sphere-fit.hint'),
     slots: [],
     params: [],
   },
@@ -430,8 +446,8 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'fit',
     kind: 'cylinder',
     mode: 'fit',
-    label: 'Fit to scan',
-    hint: 'Click a point on the cylindrical surface in the 3D view.',
+    label: msg('method.cylinder-fit'),
+    hint: msg('method.cylinder-fit.hint'),
     slots: [],
     params: [],
   },
@@ -439,8 +455,8 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'fit',
     kind: 'cone',
     mode: 'fit',
-    label: 'Fit to scan',
-    hint: 'Click a point on the tapered surface in the 3D view.',
+    label: msg('method.cone-fit'),
+    hint: msg('method.cone-fit.hint'),
     slots: [],
     params: [],
   },
@@ -448,8 +464,8 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'fit',
     kind: 'torus',
     mode: 'fit',
-    label: 'Fit to scan',
-    hint: 'Click a point on the middle of a round — a fillet, a bend, an O-ring seat — in the 3D view.',
+    label: msg('method.torus-fit'),
+    hint: msg('method.torus-fit.hint'),
     slots: [],
     params: [],
   },
@@ -458,8 +474,8 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'circle-points',
     kind: 'circle',
     mode: 'pick',
-    label: 'Through picked points (3+)',
-    hint: 'Click three or more points around the feature — a hole rim, a boss edge. More points refine the fit.',
+    label: msg('method.circle-points'),
+    hint: msg('method.circle-points.hint'),
     slots: [],
     params: [],
     minPicks: 3,
@@ -468,11 +484,11 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'circle-plane-cylinder',
     kind: 'circle',
     mode: 'construct',
-    label: 'Plane–cylinder intersection',
-    hint: "The circle where a cylinder crosses a plane — a bore's rim, a boss at its base.",
+    label: msg('method.circle-plane-cylinder'),
+    hint: msg('method.circle-plane-cylinder.hint'),
     slots: [
-      { role: 'plane', label: 'Plane' },
-      { role: 'axis', label: 'Cylinder', kinds: ['cylinder'] },
+      { role: 'plane', label: msg('slot.plane') },
+      { role: 'axis', label: msg('slot.cylinder'), kinds: ['cylinder'] },
     ],
     params: [],
   },
@@ -480,11 +496,11 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'circle-plane-sphere',
     kind: 'circle',
     mode: 'construct',
-    label: 'Plane–sphere intersection',
-    hint: 'The circle where a sphere crosses a plane.',
+    label: msg('method.circle-plane-sphere'),
+    hint: msg('method.circle-plane-sphere.hint'),
     slots: [
-      { role: 'plane', label: 'Plane' },
-      { role: 'point', label: 'Sphere', kinds: ['sphere'] },
+      { role: 'plane', label: msg('slot.plane') },
+      { role: 'point', label: msg('slot.sphere'), kinds: ['sphere'] },
     ],
     params: [],
   },
@@ -492,15 +508,15 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     id: 'circle-coords',
     kind: 'circle',
     mode: 'construct',
-    label: 'From coordinates',
-    hint: 'A fixed reference circle: its diameter, the normal of its plane and its center.',
+    label: msg('method.circle-coords'),
+    hint: msg('method.circle-coords.hint'),
     slots: [],
     params: [
-      { key: 'd', label: 'Diameter', unit: 'mm' }, // units-ok: an id
-      { key: 'nx', label: 'Normal X' },
-      { key: 'ny', label: 'Normal Y' },
-      { key: 'nz', label: 'Normal Z' },
-      ...XYZ.map((p) => ({ ...p, key: 'c' + p.key, label: 'Center ' + p.label })),
+      { key: 'd', label: msg('param.diameter'), unit: 'mm' }, // units-ok: an id
+      { key: 'nx', label: msg('param.normalX') },
+      { key: 'ny', label: msg('param.normalY') },
+      { key: 'nz', label: msg('param.normalZ') },
+      ...CENTER_XYZ,
     ],
   },
 ]
@@ -547,13 +563,20 @@ function planeAt(center: Vec3, normal: Vec3, fallbackSize: number) {
   }
 }
 
-const need = <T>(v: T | null, what: string): T => {
-  if (v === null) throw new ConstructionError(`Missing ${what}.`)
+/** What a construction can find missing in a reference: each a sentence of
+ *  its own in the languages, `construct.missing.<this>`. */
+type Missing =
+  | 'lineOrAxisA' | 'lineOrAxisB' | 'lineOrCylinderAxis' | 'lineOrAxis' | 'line' | 'axisFromCylinder' | 'rotationAxis'
+  | 'plane' | 'planeA' | 'planeB' | 'planeC' | 'sourcePlane' | 'zeroAnglePlane'
+  | 'pointFromA' | 'pointFromB' | 'pointFromC' | 'pointFromFeature' | 'pointFromPoint'
+
+const need = <T>(v: T | null, what: Missing): T => {
+  if (v === null) throw new ConstructionError(msg(`construct.missing.${what}`))
   return v
 }
 
-function pointOf(fit: FitData, label: string): Vec3 {
-  return need(refPoint(fit), `a point from ${label}`)
+function pointOf(fit: FitData, from: 'A' | 'B' | 'C' | 'Feature' | 'Point'): Vec3 {
+  return need(refPoint(fit), `pointFrom${from}`)
 }
 
 /** Two planes are "parallel" for construction purposes below this angle. */
@@ -605,10 +628,10 @@ function nearestApproach(
   fb: FitData,
   maxGap: number,
 ): { a: AxisRef; b: AxisRef; onA: Vec3; onB: Vec3 } | { parallel: true; a: AxisRef; b: AxisRef } {
-  const a = need(refAxis(fa), 'line or axis A')
-  const b = need(refAxis(fb), 'line or axis B')
+  const a = need(refAxis(fa), 'lineOrAxisA')
+  const b = need(refAxis(fb), 'lineOrAxisB')
   if (acuteAngle(a.dir, b.dir) < INTERSECT_MIN_ANGLE) return { parallel: true, a, b }
-  if (!(maxGap >= 0)) throw new ConstructionError('Enter the largest gap the two lines may pass apart and still be taken to cross.')
+  if (!(maxGap >= 0)) throw new ConstructionError(msg('construct.error.enterGap'))
   const w = sub(a.origin, b.origin)
   const ab = dot(a.dir, b.dir)
   const d = dot(a.dir, w)
@@ -617,7 +640,7 @@ function nearestApproach(
   const onA = addScaled(a.origin, a.dir, (ab * e - d) / denom)
   const onB = addScaled(b.origin, b.dir, (e - ab * d) / denom)
   if (len(sub(onA, onB)) > maxGap)
-    throw new ConstructionError('The lines are skew: at their nearest they pass further apart than Max gap, so they do not cross. Raise Max gap to take the middle of that nearest approach, or check the two references.')
+    throw new ConstructionError(msg('construct.error.skew'))
   return { a, b, onA, onB }
 }
 
@@ -642,25 +665,23 @@ export function evaluateConstruction(
     case 'point-centroid': {
       const [x, y, z] = params
       if (![x, y, z].every(Number.isFinite))
-        throw new ConstructionError(
-          method === 'point-centroid' ? 'The centroid has not been measured yet.' : 'Enter all three coordinates.',
-        )
+        throw new ConstructionError(msg(method === 'point-centroid' ? 'construct.error.centroidNotMeasured' : 'construct.error.enterCoordinates'))
       return { kind: 'point', center: [x, y, z], ...NO_FIT_STATS } satisfies PointFit
     }
 
     case 'point-midpoint': {
-      const a = pointOf(refs[0], 'point A')
-      const b = pointOf(refs[1], 'point B')
+      const a = pointOf(refs[0], 'A')
+      const b = pointOf(refs[1], 'B')
       return { kind: 'point', center: mid(a, b), ...NO_FIT_STATS } satisfies PointFit
     }
 
     case 'point-line-plane': {
-      const axis = need(refAxis(refs[0]), 'a line or cylinder axis')
-      const pl = need(refPlane(refs[1]), 'the plane')
+      const axis = need(refAxis(refs[0]), 'lineOrCylinderAxis')
+      const pl = need(refPlane(refs[1]), 'plane')
       // Both are taken as unbounded, as everywhere else here — the pierce point
       // is allowed to sit beyond the measured section of either.
       if (90 - acuteAngle(axis.dir, pl.normal) < INTERSECT_MIN_ANGLE)
-        throw new ConstructionError('The line runs parallel to the plane — they never meet.')
+        throw new ConstructionError(msg('construct.error.lineParallelPlane'))
       const t = dot(sub(pl.center, axis.origin), pl.normal) / dot(axis.dir, pl.normal)
       return {
         kind: 'point',
@@ -670,10 +691,10 @@ export function evaluateConstruction(
     }
 
     case 'line-two-points': {
-      const a = pointOf(refs[0], 'point A')
-      const b = pointOf(refs[1], 'point B')
+      const a = pointOf(refs[0], 'A')
+      const b = pointOf(refs[1], 'B')
       const dir = normalize(sub(b, a))
-      if (!dir) throw new ConstructionError('The two points coincide — no line direction.')
+      if (!dir) throw new ConstructionError(msg('construct.error.pointsCoincide'))
       return {
         kind: 'line',
         center: mid(a, b),
@@ -684,7 +705,7 @@ export function evaluateConstruction(
     }
 
     case 'line-axis': {
-      const axis = need(refAxis(refs[0]), 'an axis from the cylinder')
+      const axis = need(refAxis(refs[0]), 'axisFromCylinder')
       return {
         kind: 'line',
         center: axis.origin,
@@ -695,10 +716,10 @@ export function evaluateConstruction(
     }
 
     case 'line-plane-plane': {
-      const pa = need(refPlane(refs[0]), 'plane A')
-      const pb = need(refPlane(refs[1]), 'plane B')
+      const pa = need(refPlane(refs[0]), 'planeA')
+      const pb = need(refPlane(refs[1]), 'planeB')
       if (acuteAngle(pa.normal, pb.normal) < INTERSECT_MIN_ANGLE)
-        throw new ConstructionError('The planes are parallel — they have no intersection line.')
+        throw new ConstructionError(msg('construct.error.planesParallel'))
       const dirRaw = cross(pa.normal, pb.normal)
       const dir = normalize(dirRaw)!
       // A point on both planes: p = (da·(nb×d) + db·(d×na)) / |d|²
@@ -717,15 +738,15 @@ export function evaluateConstruction(
     }
 
     case 'plane-three-points': {
-      const a = pointOf(refs[0], 'point A')
-      const b = pointOf(refs[1], 'point B')
-      const c = pointOf(refs[2], 'point C')
+      const a = pointOf(refs[0], 'A')
+      const b = pointOf(refs[1], 'B')
+      const c = pointOf(refs[2], 'C')
       const ab = sub(b, a)
       const ac = sub(c, a)
       const nRaw = cross(ab, ac)
       const span = Math.max(len(ab), len(ac))
       if (span < 1e-9 || len(nRaw) < 1e-6 * span * span)
-        throw new ConstructionError('The three points are collinear — they do not span a plane.')
+        throw new ConstructionError(msg('construct.error.pointsCollinear'))
       const normal = normalize(nRaw)!
       const center: Vec3 = [
         (a[0] + b[0] + c[0]) / 3,
@@ -755,9 +776,9 @@ export function evaluateConstruction(
     }
 
     case 'plane-offset': {
-      const p = need(refPlane(refs[0]), 'the source plane')
+      const p = need(refPlane(refs[0]), 'sourcePlane')
       const [offset] = params
-      if (!Number.isFinite(offset)) throw new ConstructionError('Enter the offset distance.')
+      if (!Number.isFinite(offset)) throw new ConstructionError(msg('construct.error.enterOffset'))
       return {
         ...p,
         ...NO_FIT_STATS,
@@ -766,12 +787,12 @@ export function evaluateConstruction(
     }
 
     case 'plane-midplane': {
-      const pa = need(refPlane(refs[0]), 'plane A')
-      const pb = need(refPlane(refs[1]), 'plane B')
+      const pa = need(refPlane(refs[0]), 'planeA')
+      const pb = need(refPlane(refs[1]), 'planeB')
       // At a right angle the two bisecting planes are equally valid, and the
       // sign alignment below would pick one of them arbitrarily — refuse.
       if (90 - acuteAngle(pa.normal, pb.normal) < INTERSECT_MIN_ANGLE)
-        throw new ConstructionError('The planes are perpendicular — no midplane between them.')
+        throw new ConstructionError(msg('construct.error.planesPerpendicular'))
       // Opposing faces have opposing normals; align B to A so the average
       // means something either way.
       const nb: Vec3 = dot(pa.normal, pb.normal) < 0 ? scale(pb.normal, -1) : pb.normal
@@ -800,21 +821,21 @@ export function evaluateConstruction(
     }
 
     case 'point-center': {
-      return { kind: 'point', center: pointOf(refs[0], 'the feature'), ...NO_FIT_STATS } satisfies PointFit
+      return { kind: 'point', center: pointOf(refs[0], 'Feature'), ...NO_FIT_STATS } satisfies PointFit
     }
 
     case 'point-three-planes': {
-      const [a, b, c] = [0, 1, 2].map((i) => need(refPlane(refs[i]), `plane ${'ABC'[i]}`))
+      const [a, b, c] = [0, 1, 2].map((i) => need(refPlane(refs[i]), (['planeA', 'planeB', 'planeC'] as const)[i]))
       for (const [x, y, nx, ny] of [[a, b, 'A', 'B'], [a, c, 'A', 'C'], [b, c, 'B', 'C']] as const) {
         if (acuteAngle(x.normal, y.normal) < INTERSECT_MIN_ANGLE)
-          throw new ConstructionError(`Planes ${nx} and ${ny} are parallel — the three meet in no point.`)
+          throw new ConstructionError(msg('construct.error.twoPlanesParallel', { a: nx, b: ny }))
       }
       const bc = cross(b.normal, c.normal)
       const det = dot(a.normal, bc)
       // Each pair crosses, but all three may share one line: then they meet
       // along it, not at a point.
       if (Math.abs(det) < Math.sin((INTERSECT_MIN_ANGLE * Math.PI) / 180))
-        throw new ConstructionError('The three planes share a line — they meet along it, not at a point.')
+        throw new ConstructionError(msg('construct.error.planesShareLine'))
       const [da, db, dc] = [a, b, c].map((q) => dot(q.normal, q.center))
       const center = scale(add(add(scale(bc, da), scale(cross(c.normal, a.normal), db)), scale(cross(a.normal, b.normal), dc)), 1 / det)
       return { kind: 'point', center, ...NO_FIT_STATS } satisfies PointFit
@@ -822,19 +843,19 @@ export function evaluateConstruction(
 
     case 'point-line-line': {
       const near = nearestApproach(refs[0], refs[1], params[0])
-      if ('parallel' in near) throw new ConstructionError('The lines run parallel — they never cross.')
+      if ('parallel' in near) throw new ConstructionError(msg('construct.error.linesParallel'))
       return { kind: 'point', center: mid(near.onA, near.onB), ...NO_FIT_STATS } satisfies PointFit
     }
 
     case 'point-project': {
-      const point = pointOf(refs[0], 'the point')
-      const pl = need(refPlane(refs[1]), 'the plane')
+      const point = pointOf(refs[0], 'Point')
+      const pl = need(refPlane(refs[1]), 'plane')
       return { kind: 'point', center: ontoPlane(point, pl), ...NO_FIT_STATS } satisfies PointFit
     }
 
     case 'line-plane-point': {
-      const pl = need(refPlane(refs[0]), 'the plane')
-      const point = pointOf(refs[1], 'the point')
+      const pl = need(refPlane(refs[0]), 'plane')
+      const point = pointOf(refs[1], 'Point')
       const foot = ontoPlane(point, pl)
       // Drawn from the point down to the plane, and a little past both.
       const span = len(sub(point, foot))
@@ -848,11 +869,11 @@ export function evaluateConstruction(
     }
 
     case 'line-project': {
-      const axis = need(refAxis(refs[0]), 'a line or an axis')
-      const pl = need(refPlane(refs[1]), 'the plane')
+      const axis = need(refAxis(refs[0]), 'lineOrAxis')
+      const pl = need(refPlane(refs[1]), 'plane')
       const along = sub(axis.dir, scale(pl.normal, dot(axis.dir, pl.normal)))
       if (len(along) < Math.sin((INTERSECT_MIN_ANGLE * Math.PI) / 180))
-        throw new ConstructionError('The line stands square to the plane — it projects to a single point: Line–plane intersection gives that point.')
+        throw new ConstructionError(msg('construct.error.lineSquareProjects'))
       return {
         kind: 'line',
         center: ontoPlane(axis.origin, pl),
@@ -865,9 +886,9 @@ export function evaluateConstruction(
     case 'line-coords': {
       const [dx, dy, dz, px, py, pz, length] = params
       if (![dx, dy, dz, px, py, pz].every(Number.isFinite))
-        throw new ConstructionError('Enter the direction and a point on the line.')
+        throw new ConstructionError(msg('construct.error.enterLine'))
       const dir = normalize([dx, dy, dz])
-      if (!dir) throw new ConstructionError('The direction must not be zero.')
+      if (!dir) throw new ConstructionError(msg('construct.error.zeroDirection'))
       return {
         kind: 'line',
         center: [px, py, pz],
@@ -878,8 +899,8 @@ export function evaluateConstruction(
     }
 
     case 'plane-offset-point': {
-      const pl = need(refPlane(refs[0]), 'the plane')
-      const point = pointOf(refs[1], 'the point')
+      const pl = need(refPlane(refs[0]), 'plane')
+      const point = pointOf(refs[1], 'Point')
       // The source's patch, slid along its normal to the point.
       return {
         ...pl,
@@ -889,31 +910,31 @@ export function evaluateConstruction(
     }
 
     case 'plane-line-point': {
-      const axis = need(refAxis(refs[0]), 'a line or an axis')
-      const point = pointOf(refs[1], 'the point')
+      const axis = need(refAxis(refs[0]), 'lineOrAxis')
+      const point = pointOf(refs[1], 'Point')
       return { ...planeAt(point, axis.dir, fallbackSize), ...NO_FIT_STATS } satisfies PlaneFit
     }
 
     case 'plane-angle': {
-      const axis = need(refAxis(refs[0]), 'the rotation axis')
-      const pl = need(refPlane(refs[1]), 'the zero-angle plane')
+      const axis = need(refAxis(refs[0]), 'rotationAxis')
+      const pl = need(refPlane(refs[1]), 'zeroAnglePlane')
       const [deg] = params
-      if (!Number.isFinite(deg)) throw new ConstructionError('Enter the angle.')
+      if (!Number.isFinite(deg)) throw new ConstructionError(msg('construct.error.enterAngle'))
       // At 0°: the plane through the axis whose normal is the zero plane's,
       // less its part along the axis — the zero plane itself when the axis
       // lies in it. Undefined when the axis stands square to that plane.
       const zero = normalize(sub(pl.normal, scale(axis.dir, dot(pl.normal, axis.dir))))
       if (!zero || acuteAngle(axis.dir, pl.normal) < INTERSECT_MIN_ANGLE)
-        throw new ConstructionError('The axis stands square to the zero-angle plane — every plane through it is square to that plane, so none is at 0°. Pick a plane the axis does not pierce square.')
+        throw new ConstructionError(msg('construct.error.axisSquareZeroPlane'))
       return planeThroughAxis(axis, rotateAbout(zero, axis.dir, (deg * Math.PI) / 180), pl.center, fallbackSize)
     }
 
     case 'plane-line-plane': {
-      const axis = need(refAxis(refs[0]), 'the line')
-      const pl = need(refPlane(refs[1]), 'the plane')
+      const axis = need(refAxis(refs[0]), 'line')
+      const pl = need(refPlane(refs[1]), 'plane')
       const normal = normalize(cross(axis.dir, pl.normal))
       if (!normal || acuteAngle(axis.dir, pl.normal) < INTERSECT_MIN_ANGLE)
-        throw new ConstructionError('The line stands square to the plane — every plane through it is square to the plane. At an angle about an axis picks one.')
+        throw new ConstructionError(msg('construct.error.lineSquarePlane'))
       return planeThroughAxis(axis, normal, pl.center, fallbackSize)
     }
 
@@ -925,7 +946,7 @@ export function evaluateConstruction(
         const off = sub(across, scale(near.a.dir, dot(across, near.a.dir)))
         const normal = normalize(cross(near.a.dir, off))
         if (!normal || len(off) < 1e-6 * Math.max(1, fallbackSize))
-          throw new ConstructionError('The two lines are one — they do not fix a plane.')
+          throw new ConstructionError(msg('construct.error.linesAreOne'))
         return planeThroughAxis(near.a, normal, mid(near.a.origin, near.b.origin), fallbackSize)
       }
       const normal = normalize(cross(near.a.dir, near.b.dir))!
@@ -934,9 +955,9 @@ export function evaluateConstruction(
 
     case 'plane-tangent-sphere': {
       const sphere = refs[0]
-      if (sphere.kind !== 'sphere') throw new ConstructionError('Missing the sphere.')
-      const toward = normalize(sub(pointOf(refs[1], 'the point'), sphere.center))
-      if (!toward) throw new ConstructionError('The point is the sphere’s centre — it faces no side.')
+      if (sphere.kind !== 'sphere') throw new ConstructionError(msg('construct.error.missingSphere'))
+      const toward = normalize(sub(pointOf(refs[1], 'Point'), sphere.center))
+      if (!toward) throw new ConstructionError(msg('construct.error.pointAtSphereCentre'))
       return {
         ...planeAt(addScaled(sphere.center, toward, sphere.radius), toward, Math.max(fallbackSize, sphere.radius * 2)),
         ...NO_FIT_STATS,
@@ -945,11 +966,11 @@ export function evaluateConstruction(
 
     case 'plane-tangent-cylinder': {
       const cyl = refs[0]
-      if (cyl.kind !== 'cylinder') throw new ConstructionError('Missing the cylinder.')
-      const point = pointOf(refs[1], 'the point')
+      if (cyl.kind !== 'cylinder') throw new ConstructionError(msg('construct.error.missingCylinder'))
+      const point = pointOf(refs[1], 'Point')
       const foot = footOnLine(point, cyl.center, cyl.axis)
       const toward = normalize(sub(point, foot))
-      if (!toward) throw new ConstructionError('The point lies on the cylinder’s axis — it faces no side.')
+      if (!toward) throw new ConstructionError(msg('construct.error.pointOnCylinderAxis'))
       const axis = { origin: addScaled(cyl.center, toward, cyl.radius), dir: cyl.axis, halfLength: cyl.length / 2 }
       return planeThroughAxis(axis, toward, addScaled(foot, toward, cyl.radius), fallbackSize)
     }
@@ -957,9 +978,9 @@ export function evaluateConstruction(
     case 'plane-coords': {
       const [nx, ny, nz, px, py, pz] = params
       if (![nx, ny, nz, px, py, pz].every(Number.isFinite))
-        throw new ConstructionError('Enter the normal direction and a point on the plane.')
+        throw new ConstructionError(msg('construct.error.enterPlane'))
       const normal = normalize([nx, ny, nz])
-      if (!normal) throw new ConstructionError('The normal direction must not be zero.')
+      if (!normal) throw new ConstructionError(msg('construct.error.zeroNormal'))
       return {
         ...planeAt([px, py, pz], normal, fallbackSize),
         ...NO_FIT_STATS,
@@ -969,9 +990,9 @@ export function evaluateConstruction(
     case 'plane-symmetry': {
       const [nx, ny, nz, px, py, pz, rms, matched, sampled] = params
       if (![nx, ny, nz, px, py, pz].every(Number.isFinite))
-        throw new ConstructionError('Find the symmetry plane first.')
+        throw new ConstructionError(msg('construct.error.findSymmetryFirst'))
       const normal = normalize([nx, ny, nz])
-      if (!normal) throw new ConstructionError('The symmetry plane has no direction.')
+      if (!normal) throw new ConstructionError(msg('construct.error.symmetryNoDirection'))
       return {
         ...planeAt([px, py, pz], normal, fallbackSize),
         // The mirror registration's residual stands where a fit's sigma
@@ -984,17 +1005,15 @@ export function evaluateConstruction(
     }
 
     case 'circle-plane-cylinder': {
-      const pl = need(refPlane(refs[0]), 'the plane')
+      const pl = need(refPlane(refs[0]), 'plane')
       const cyl = refs[1]
       if (cyl.kind !== 'cylinder')
-        throw new ConstructionError('The second reference must be a cylinder.')
+        throw new ConstructionError(msg('construct.error.secondMustBeCylinder'))
       const tilt = acuteAngle(cyl.axis, pl.normal)
       if (90 - tilt < INTERSECT_MIN_ANGLE)
-        throw new ConstructionError('The cylinder runs parallel to the plane — they never meet.')
+        throw new ConstructionError(msg('construct.error.cylinderParallelPlane'))
       if (tilt > SECTION_MAX_TILT)
-        throw new ConstructionError(
-          `The cylinder leans ${tilt.toFixed(1)}° against the plane — the section is an ellipse, not a circle.`,
-        )
+        throw new ConstructionError(msg('construct.error.cylinderLeans', { tilt: tilt.toFixed(1) }))
       const t = dot(sub(pl.center, cyl.center), pl.normal) / dot(cyl.axis, pl.normal)
       return {
         kind: 'circle',
@@ -1006,17 +1025,13 @@ export function evaluateConstruction(
     }
 
     case 'circle-plane-sphere': {
-      const pl = need(refPlane(refs[0]), 'the plane')
+      const pl = need(refPlane(refs[0]), 'plane')
       const sph = refs[1]
       if (sph.kind !== 'sphere')
-        throw new ConstructionError('The second reference must be a sphere.')
+        throw new ConstructionError(msg('construct.error.secondMustBeSphere'))
       const d = dot(sub(sph.center, pl.center), pl.normal)
       if (Math.abs(d) >= sph.radius) {
-        throw new ConstructionError(
-          Math.abs(d) - sph.radius < sph.radius * 1e-6
-            ? 'The plane only touches the sphere — the circle would have no size.'
-            : 'The plane misses the sphere — there is no intersection.',
-        )
+        throw new ConstructionError(msg(Math.abs(d) - sph.radius < sph.radius * 1e-6 ? 'construct.error.planeTouchesSphere' : 'construct.error.planeMissesSphere'))
       }
       return {
         kind: 'circle',
@@ -1030,10 +1045,10 @@ export function evaluateConstruction(
     case 'circle-coords': {
       const [d, nx, ny, nz, cx, cy, cz] = params
       if (![d, nx, ny, nz, cx, cy, cz].every(Number.isFinite))
-        throw new ConstructionError('Enter the diameter, the normal direction and the center.')
-      if (!(d > 0)) throw new ConstructionError('The diameter must be positive.')
+        throw new ConstructionError(msg('construct.error.enterCircle'))
+      if (!(d > 0)) throw new ConstructionError(msg('construct.error.diameterPositive'))
       const normal = normalize([nx, ny, nz])
-      if (!normal) throw new ConstructionError('The normal direction must not be zero.')
+      if (!normal) throw new ConstructionError(msg('construct.error.zeroNormal'))
       return {
         kind: 'circle',
         center: [cx, cy, cz],
@@ -1044,7 +1059,7 @@ export function evaluateConstruction(
     }
 
     default:
-      throw new ConstructionError(`Unknown construction "${method}".`)
+      throw new ConstructionError(msg('construct.error.unknown', { method }))
   }
 }
 
@@ -1052,79 +1067,75 @@ export function evaluateConstruction(
  *  its lengths in `units` (a position's coordinates bare). */
 export function describeConstruction(
   method: string,
-  refNames: string[],
+  refNames: readonly Words[],
   params: number[],
   units: DisplayUnits = 'mm',
-): string {
+): Message {
   const [a, b, c] = refNames
   const bare = (v: number): string => fmtLen(v, units, 3, { bare: true })
   const at = (vs: number[]): string => `(${vs.map(bare).join(', ')})`
+  const direction = (vs: number[]): string => vs.map((v) => v.toFixed(3)).join(', ')
   switch (method) {
     case 'point-coords':
-      return `at ${at(params)}`
+      return msg('construct.is.point-coords', { at: at(params) })
     case 'point-centroid':
-      return `centroid of the scan, at ${at(params)}`
+      return msg('construct.is.point-centroid', { at: at(params) })
     case 'point-midpoint':
-      return `midpoint of ${a} and ${b}`
+      return msg('construct.is.point-midpoint', { a, b })
     case 'point-line-plane':
-      return `where ${a} meets ${b}`
+      return msg('construct.is.point-line-plane', { a, b })
     case 'line-two-points':
-      return `through ${a} and ${b}`
+      return msg('construct.is.line-two-points', { a, b })
     case 'line-axis':
-      return `axis of ${a}`
+      return msg('construct.is.line-axis', { a })
     case 'line-plane-plane':
-      return `intersection of ${a} and ${b}`
+      return msg('construct.is.line-plane-plane', { a, b })
     case 'plane-three-points':
-      return `through ${a}, ${b} and ${c}`
+      return msg('construct.is.plane-three-points', { a, b, c })
     case 'plane-offset':
-      return `${fmtLen(params[0], units, 3)} offset from ${a}`
+      return msg('construct.is.plane-offset', { offset: fmtLen(params[0], units, 3), a })
     case 'plane-midplane':
-      return `midplane of ${a} and ${b}`
+      return msg('construct.is.plane-midplane', { a, b })
     case 'point-center':
-      return `centre of ${a}`
+      return msg('construct.is.point-center', { a })
     case 'point-three-planes':
-      return `where ${a}, ${b} and ${c} meet`
+      return msg('construct.is.point-three-planes', { a, b, c })
     case 'point-line-line':
-      return `where ${a} crosses ${b}, within ${fmtLen(params[0], units, 3)}`
+      return msg('construct.is.point-line-line', { a, b, gap: fmtLen(params[0], units, 3) })
     case 'point-project':
     case 'line-project':
-      return `${a} projected onto ${b}`
+      return msg('construct.is.project', { a, b })
     case 'line-plane-point':
-      return `square to ${a} through ${b}`
+      return msg('construct.is.line-plane-point', { a, b })
     case 'line-coords':
-      return `direction (${params.slice(0, 3).map((v) => v.toFixed(3)).join(', ')}) through ${at(params.slice(3, 6))}`
+      return msg('construct.is.line-coords', { dir: direction(params.slice(0, 3)), at: at(params.slice(3, 6)) })
     case 'plane-offset-point':
-      return `parallel to ${a} through ${b}`
+      return msg('construct.is.plane-offset-point', { a, b })
     case 'plane-line-point':
-      return `square to ${a} through ${b}`
+      return msg('construct.is.plane-line-point', { a, b })
     case 'plane-angle':
-      return `${params[0]}° about ${a} from ${b}`
+      return msg('construct.is.plane-angle', { angle: params[0], a, b })
     case 'plane-line-plane':
-      return `through ${a}, square to ${b}`
+      return msg('construct.is.plane-line-plane', { a, b })
     case 'plane-two-lines':
-      return `through ${a} and ${b}`
+      return msg('construct.is.plane-two-lines', { a, b })
     case 'plane-tangent-sphere':
     case 'plane-tangent-cylinder':
-      return `tangent to ${a} toward ${b}`
+      return msg('construct.is.plane-tangent', { a, b })
     case 'plane-coords':
-      return `normal (${params.slice(0, 3).map((v) => v.toFixed(3)).join(', ')}) through ${at(params.slice(3))}`
+      return msg('construct.is.plane-coords', { normal: direction(params.slice(0, 3)), at: at(params.slice(3)) })
     case 'plane-symmetry': {
       const [, , , , , , rms, matched, sampled] = params
-      const fit =
-        Number.isFinite(rms) && Number.isFinite(matched)
-          ? `, mirror image within ${fmtLen(rms, units, 4)} RMS over ${matched} of ${sampled} samples`
-          : ''
-      return `symmetry plane of the scan${fit}`
+      return Number.isFinite(rms) && Number.isFinite(matched)
+        ? msg('construct.is.plane-symmetry.fit', { rms: fmtLen(rms, units, 4), matched, sampled })
+        : msg('construct.is.plane-symmetry')
     }
     case 'circle-plane-cylinder':
     case 'circle-plane-sphere':
-      return `where ${b} crosses ${a}`
+      return msg('construct.is.circle-plane', { a, b })
     case 'circle-coords':
-      return `Ø ${fmtLen(params[0], units, 3)}, normal (${params
-        .slice(1, 4)
-        .map((v) => v.toFixed(3))
-        .join(', ')}) at ${at(params.slice(4))}`
+      return msg('construct.is.circle-coords', { d: fmtLen(params[0], units, 3), normal: direction(params.slice(1, 4)), at: at(params.slice(4)) })
     default:
-      return method
+      return msg('construct.is.other', { method })
   }
 }

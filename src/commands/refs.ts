@@ -13,6 +13,7 @@
 // arrive; until then they are refused as not implemented.
 
 import { BASE_PLANES } from '../core/basePlanes'
+import { english } from '../i18n'
 import type { ScanSpot } from '../core/geometry/nearest'
 import type { WorldAxis } from '../core/section/frame'
 import type { ElementKind } from '../core/types'
@@ -85,7 +86,7 @@ export function findElement(given: ElementRef): Element {
 /** The element, which must have geometry — a measurement needs one. */
 export function measuredElement(ref: ElementRef, kinds?: readonly ElementKind[]): Element {
   const el = findElement(ref)
-  if (!el.fit) throw new CommandError('invalid_state', `${el.name} has no geometry${el.message ? ` — ${el.message}` : ''}.`)
+  if (!el.fit) throw new CommandError('invalid_state', `${el.name} has no geometry${el.message ? ` — ${english(el.message)}` : ''}.`)
   if (kinds && !kinds.includes(el.kind)) {
     throw new CommandError('invalid_input', `${el.name} is a ${el.kind}; this takes a ${kinds.join(' or ')}.`)
   }

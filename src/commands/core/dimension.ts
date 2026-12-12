@@ -21,6 +21,7 @@ import { describeDimension, evaluatedDimensions } from '../state'
 import { CommandError, type Command } from '../types'
 import { requireMeasureFree, showWorkspace } from './common'
 import { findSection } from './section'
+import { english } from '../../i18n'
 
 const typeIds = () => dimensionTypes().map((t) => t.id)
 
@@ -142,7 +143,7 @@ const add: Command<{
         if (refs.some((r) => r === null) || els.length !== info.slots.length) {
           throw new CommandError(
             'invalid_input',
-            `A ${info.label} ${info.family === 'tolerance' ? 'tolerance' : 'dimension'} takes ${info.slots.map((s) => s.label).join(' and ')} — ${els.map((e) => e.name).join(', ')} do not seat in it.`,
+            `A ${english(info.label)} ${info.family === 'tolerance' ? 'tolerance' : 'dimension'} takes ${info.slots.map((s) => english(s.label)).join(' and ')} — ${els.map((e) => e.name).join(', ')} do not seat in it.`,
           )
         }
         store.startDimension(input.type)
@@ -165,7 +166,7 @@ const add: Command<{
       const pool = dimensionRefsOf(useStore.getState().elements, useStore.getState().sections)
       const fits = dd.refs.map((id) => pool.find((e) => e.id === id)?.fit) as FitData[]
       const preview = evaluateDimension(dd.type, fits, { anchor: dd.anchor, basic: dd.basic })
-      if (preview.invalid) throw new CommandError('invalid_input', `${dimensionTypeInfo(dd.type).label}: ${preview.invalid}`)
+      if (preview.invalid) throw new CommandError('invalid_input', `${english(dimensionTypeInfo(dd.type).label)}: ${english(preview.invalid)}`)
       useStore.getState().commitDimension()
     } finally {
       closeBox()

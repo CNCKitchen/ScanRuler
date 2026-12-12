@@ -20,6 +20,8 @@ import { dimensionRefsOf } from '../state/sectionModel'
 import { usePulse } from '../app/useHints'
 import { surfaceSource, useSurfaces } from '../app/surfaces'
 import { useUnits } from '../app/useUnits'
+import { msg } from '../i18n'
+import { useT } from '../i18n/react'
 import { ValueWindow } from './DroValue'
 import { InfoDot } from './InfoDot'
 import { NameField, providersFor, RefSelect } from './RefSelect'
@@ -46,10 +48,13 @@ export function DimDraftHead({
   nameTestId: string
   onName: (name: string) => void
 }) {
+  const t = useT()
   return (
     <>
       <div className="sec-head">
-        {editId !== undefined ? `Edit ${dimensions.find((d) => d.id === editId)?.name ?? 'dimension'}` : 'New dimension'}
+        {editId !== undefined
+          ? t('dim.head.edit', { name: dimensions.find((d) => d.id === editId)?.name ?? t('dim.noun') })
+          : t('dim.new')}
       </div>
       <NameField value={name ?? ''} testId={nameTestId} fallback={editId === undefined ? nextName : undefined} onChange={onName} />
     </>
@@ -65,7 +70,7 @@ export function DimensionSection({
   /** Fill dimension slot n by picking a new point on the scan. */
   onPickPoint: (slot: number) => void
 }) {
-  const fileName = useStore((s) => s.fileName)
+  const t = useT()
   const elements = useStore((s) => s.elements)
   const sections = useStore((s) => s.sections)
   // What a dimension can be taken from: the elements, and the sections as
@@ -123,9 +128,11 @@ export function DimensionSection({
       ? evaluateDimension(dimDraft.type, fits, { anchor: dimDraft.anchor, units })
       : {
           label: dimInfo.label,
-          invalid: 'A referenced element is unavailable.',
+          invalid: msg('dim.invalid.unavailable'),
         }
   }
+  // i18n-ok: the type's word and a number, no sentence — the name a new one gets
+  const nextName = dimInfo ? `${t.words(dimInfo.stem)} ${nextOfDimGroup[stemKey(dimInfo)] ?? 1}` : ''
   const dimRefsAreSpheres =
     dimDraft?.type === 'dist-point-point' &&
     dimDraft.refs.every((id) => elements.find((e) => e.id === id)?.kind === 'sphere')
@@ -137,85 +144,52 @@ export function DimensionSection({
   return (
     <div className="group">
       <div className="sec-head">
-        Create dimensions
-        <InfoDot title="Dimensions">
-          <p>
-            What you actually read off the part: distances, diameters and angles measured between
-            the elements you have created.
-          </p>
-          <p>
-            Fill a slot from the dropdown, or click the element straight in the viewport — the
-            dimension type switches to match what you pick, so a click on two circles becomes a
-            centre distance without you choosing it.
-          </p>
-          <p>
-            Between two spheres you can also measure the surface gap or the outer span instead of
-            centre to centre — a ball-bar length is centre to centre.
-          </p>
-          <p>
-            <b>Add dimension</b> leaves the box open for the next one of the same type, its
-            slots empty; <b>Cancel</b> or <b>Esc</b> closes it.
-          </p>
-          <p>
-            One box is open at a time: while an element kind is in hand, put it down first with
-            <b> Cancel</b> or <b>Esc</b>.
-          </p>
+        {t('dim.section')}
+        <InfoDot title={t('dim.list')}>
+          <p>{t('dim.info.what')}</p>
+          <p>{t('dim.info.fill')}</p>
+          <p>{t('dim.info.spheres')}</p>
+          <p>{t.rich('dim.info.add')}</p>
+          <p>{t.rich('dim.info.oneBox')}</p>
         </InfoDot>
         {own.length > 0 && <b>{own.length}</b>}
       </div>
 
       {!ownDraft ? (
-        <>
-          <button
-            className={pulseNew ? 'block pulse' : 'block'}
-            data-test="new-dimension"
-            // An empty tolerance box, as Add tolerance leaves for the next,
-            // is no work to keep: a dimension starts over it.
-            disabled={refs.every((e) => !e.fit) || dimHolds(dimDraft) || draftOpen}
-            onClick={() => startDimension('dist-point-point')}
-          >
-            New dimension
-          </button>
-          {refs.every((e) => !e.fit) && fileName && (
-            <p className="hint">Create at least one element first, then measure between them.</p>
-          )}
-        </>
+        <button
+          className={pulseNew ? 'block pulse' : 'block'}
+          data-test="new-dimension"
+          // An empty tolerance box, as Add tolerance leaves for the next,
+          // is no work to keep: a dimension starts over it.
+          disabled={refs.every((e) => !e.fit) || dimHolds(dimDraft) || draftOpen}
+          onClick={() => startDimension('dist-point-point')}
+        >
+          {t('dim.new')}
+        </button>
       ) : (
         dimDraft &&
         dimInfo && (
           <div className="draftbox dimbox">
-            <DimDraftHead editId={dimDraft.editId} name={dimDraft.name} nextName={`${dimInfo.stem} ${nextOfDimGroup[stemKey(dimInfo)] ?? 1}`} dimensions={dimensions} nameTestId="dim-name" onName={(name) => setDimensionName(name)} />
+            <DimDraftHead editId={dimDraft.editId} name={dimDraft.name} nextName={nextName} dimensions={dimensions} nameTestId="dim-name" onName={(name) => setDimensionName(name)} />
             <label className="field">
-              <span>Type</span>
+              <span>{t('dim.field.type')}</span>
               <select
                 data-test="dim-type"
                 value={dimDraft.type}
                 onChange={(e) => setDimensionType(e.target.value)}
               >
-                <optgroup label="Distance">
-                  {DIMENSION_TYPES.filter((t) => t.group === 'distance').map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.label}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Angle">
-                  {DIMENSION_TYPES.filter((t) => t.group === 'angle').map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.label}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Size">
-                  {DIMENSION_TYPES.filter((t) => t.group === 'size').map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.label}
-                    </option>
-                  ))}
-                </optgroup>
+                {(['distance', 'angle', 'size'] as const).map((group) => (
+                  <optgroup key={group} label={t(`dim.group.${group}`)}>
+                    {DIMENSION_TYPES.filter((tp) => tp.group === group).map((tp) => (
+                      <option key={tp.id} value={tp.id}>
+                        {t.words(tp.label)}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
               </select>
             </label>
-            <p className="hint">{dimInfo.hint}</p>
+            <p className="hint">{t.words(dimInfo.hint)}</p>
             {dimInfo.slots.map((slot, i) => (
               <RefSelect
                 key={i}
@@ -232,15 +206,15 @@ export function DimensionSection({
             ))}
             {dimRefsAreSpheres && (
               <label className="field">
-                <span>Measure</span>
+                <span>{t('dim.anchor')}</span>
                 <select
                   data-test="dim-anchor"
                   value={dimDraft.anchor}
                   onChange={(e) => setDimensionAnchor(e.target.value as SphereAnchor)}
                 >
-                  <option value="center">Center to center</option>
-                  <option value="gap">Surface gap (− radii)</option>
-                  <option value="span">Outer span (+ radii)</option>
+                  <option value="center">{t('dim.anchor.center')}</option>
+                  <option value="gap">{t('dim.anchor.gap')}</option>
+                  <option value="span">{t('dim.anchor.span')}</option>
                 </select>
               </label>
             )}
@@ -254,7 +228,7 @@ export function DimensionSection({
             {dimPreview && (
               <div className="dro">
                 <div className="dro-label">
-                  <span>{dimPreview.label}</span>
+                  <span>{t.words(dimPreview.label)}</span>
                 </div>
                 <ValueWindow
                   value={dimPreview}
@@ -263,7 +237,7 @@ export function DimensionSection({
                 />
                 {previewVerdict && <VerdictNote verdict={previewVerdict} />}
                 {dimPreview.detail && !dimPreview.invalid && (
-                  <div className="dro-note">{dimPreview.detail}</div>
+                  <div className="dro-note">{t.words(dimPreview.detail)}</div>
                 )}
                 {(dimPreview.warning ?? dimPreview.invalid) && (
                   <WarningNote text={(dimPreview.warning ?? dimPreview.invalid)!} />
@@ -277,11 +251,11 @@ export function DimensionSection({
               disabled={!dimPreview || Boolean(dimPreview.invalid)}
               onClick={commitDimension}
             >
-              {dimDraft.editId !== undefined ? 'Save changes' : 'Add dimension'}
+              {dimDraft.editId !== undefined ? t('common.saveChanges') : t('dim.add')}
             </button>
             <div className="toolrow">
               <button data-test="cancel-dimension" onClick={cancelDimension}>
-                Cancel
+                {t('common.cancel')}
               </button>
             </div>
           </div>
@@ -290,10 +264,10 @@ export function DimensionSection({
 
       {own.length > 0 && (
         <div className="g-label">
-          <span>Dimensions</span>
+          <span>{t('dim.list')}</span>
           <ShowAllButton
             anyVisible={own.some((d) => d.visible !== false)}
-            what="dimensions"
+            titles={{ hide: t('dim.hideAll'), show: t('dim.showAll') }}
             testId="dimensions-show-all"
             onSet={(visible) => setAllDimensionsVisible(visible, 'dimension')}
           />

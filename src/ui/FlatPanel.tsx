@@ -15,6 +15,7 @@ import { formatFlatDetail, formatFlatPrimary } from '../core/flat/summary'
 import type { FlatElementKind } from '../core/flat/types'
 import { IMAGE_ACCEPT, IMAGE_FORMATS } from '../core/formats'
 import { describeCut, sectionRefName, tiltOf } from '../core/section/frame'
+import { english } from '../i18n'
 import {
   flatCountColor,
   flatEditorOpen,
@@ -103,8 +104,9 @@ export function FlatPanel({
   const scanName = useStore((s) => s.fileName)
   const onSection = subject.kind === 'section'
   const activeSection = onSection ? sections.find((x) => x.id === subject.id) : undefined
+  // In English until this workspace's words are in the languages.
   const cutOf = (sec: (typeof sections)[number]) =>
-    describeCut(sectionRefName(sec.ref, scanElements), sec.offset, tiltOf(sec.refDir, sec.frame.normal), sec.kind, len.units)
+    english(describeCut(sectionRefName(sec.ref, scanElements), sec.offset, tiltOf(sec.refDir, sec.frame.normal), sec.kind, len.units))
   const hasSheet = onSection || imageName !== null
   // Anything the report and the CSV would have to say.
   const hasMeasurements =

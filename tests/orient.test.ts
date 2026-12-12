@@ -16,6 +16,7 @@ import {
   relationLabel,
 } from '../src/core/elements/orient'
 import { BASE_PLANES } from '../src/core/basePlanes'
+import { english } from '../src/i18n'
 import { buildSummary } from '../src/core/summary'
 import { blockedRefs, useStore } from '../src/state/store'
 import { acuteAngle, dot, len, sub } from '../src/core/vec'
@@ -179,7 +180,7 @@ describe('aligning a fit to a reference plane', () => {
     if (fit.kind !== 'plane') throw new Error()
     expect(fit.normal).toEqual([0, 0, 1])
     expect(deviationDeg).toBeCloseTo(ORIENT_TOLERANCE_DEG + 1, 6)
-    expect(warning).toMatch(/3\.00° off/)
+    expect(english(warning!)).toMatch(/3\.00° off/)
     expect(
       orientFit({ ...top, normal: tilted(ORIENT_TOLERANCE_DEG - 0.01) }, base, 'normal').warning,
     ).toBeNull()
@@ -190,11 +191,11 @@ describe('aligning a fit to a reference plane', () => {
   })
 
   it('names the relations from the element’s point of view', () => {
-    expect(relationLabel('plane', 'normal')).toBe('Parallel to it')
-    expect(relationLabel('plane', 'inPlane')).toBe('Perpendicular to it')
-    expect(relationLabel('cylinder', 'normal')).toBe('Perpendicular to it')
-    expect(relationLabel('cylinder', 'inPlane')).toBe('Parallel to it')
-    expect(relationLabel('circle', 'normal')).toBe('Parallel to it')
+    expect(english(relationLabel('plane', 'normal'))).toBe('Parallel to it')
+    expect(english(relationLabel('plane', 'inPlane'))).toBe('Perpendicular to it')
+    expect(english(relationLabel('cylinder', 'normal'))).toBe('Perpendicular to it')
+    expect(english(relationLabel('cylinder', 'inPlane'))).toBe('Parallel to it')
+    expect(english(relationLabel('circle', 'normal'))).toBe('Parallel to it')
   })
 })
 

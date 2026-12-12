@@ -102,6 +102,31 @@ against a running dev server (`APP_URL`), from the local scan pair and
 two saved projects (`MEASURE_PROJECT`, `THICKNESS_PROJECT`); it drives the
 app through the agent commands and writes `docs/images/`.
 
+## Clips in the ⓘ cards
+
+An ⓘ card can show a few seconds of the tool in use above its words: give
+`InfoDot` a `clip` ([src/ui/InfoClip.tsx](../src/ui/InfoClip.tsx)). To make
+one, record the viewport alone (Shift-Cmd-5, a selected portion): one thing,
+done once, in ten to fifteen seconds, since it loops. Then, on a Mac:
+
+```bash
+swift -suppress-warnings scripts/make-clip.swift ~/Downloads/recording.mov src/ui/clips/name.mp4
+```
+
+It scales the recording to the card, keeps every second frame and writes
+H.264 with the index at the front, so the clip plays while it loads; fifteen
+seconds come to about 350 kB. It prints the width and height the clip wants
+where it is used:
+
+```tsx
+import nameClip from './clips/name.mp4'
+
+<InfoDot title="…" clip={{ src: nameClip, width: 704, height: 464, caption: 'What is being done, in a sentence.' }}>
+```
+
+The clip is a file of its own in the build, fetched when the cursor reaches
+the ⓘ and not before. A plugin keeps its clips in its own folder.
+
 ## Plugins
 
 Workspaces can be added by plugins: `plugins/<id>/plugin.ts` beside `src/`,

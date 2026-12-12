@@ -19,9 +19,10 @@ import {
 import { acuteAngle, addScaled, cross, dot, normalize } from './vec'
 import { orthoBasis } from './fit/linalg'
 import { ConstructionError, evaluateConstruction } from './elements/construct'
+import { MessageError, msg } from '../i18n'
 
-/** A degenerate datum combination — the message is written for the user. */
-export class AlignmentError extends Error {}
+/** A degenerate datum combination — its words are written for the user. */
+export class AlignmentError extends MessageError {}
 
 /** The three roles of a 3-2-1 alignment: level the part, stop it turning,
  *  set the zero point. */
@@ -77,11 +78,7 @@ export function fitFromAlignPicks(
     return pts[0]
   } catch (e) {
     if (!(e instanceof ConstructionError)) throw e
-    throw new AlignmentError(
-      slot === 'primary'
-        ? 'The three picked points lie on a line — spread them out.'
-        : 'The two picked points coincide — pick them further apart.',
-    )
+    throw new AlignmentError(msg(slot === 'primary' ? 'align.error.pointsOnLine' : 'align.error.pointsCoincide'))
   }
 }
 
@@ -145,9 +142,7 @@ export function computeDatumAlignment(
 ): Rigid {
   const d1raw = datumDirection(primary.fit)
   if (!d1raw)
-    throw new AlignmentError(
-      'Levelling needs a direction — use a plane, cylinder, line, or three picked points.',
-    )
+    throw new AlignmentError(msg('align.error.levelDirection'))
   const d1 = normalize(d1raw)!
   const e1 = axisVector(primary.axis)
 
@@ -156,15 +151,11 @@ export function computeDatumAlignment(
   if (secondary) {
     const d2raw = datumDirection(secondary.fit)
     if (!d2raw)
-      throw new AlignmentError(
-        'The rotation step needs a direction — use a plane, cylinder, line, or two picked points.',
-      )
+      throw new AlignmentError(msg('align.error.rotationDirection'))
     if (axisIndex(secondary.axis) === axisIndex(primary.axis))
-      throw new AlignmentError('Levelling and rotation cannot use the same axis.')
+      throw new AlignmentError(msg('align.error.sameAxis'))
     if (acuteAngle(d1, d2raw) < MIN_CLOCK_ANGLE)
-      throw new AlignmentError(
-        'These two directions are parallel — they cannot set the rotation. Use a different element or points.',
-      )
+      throw new AlignmentError(msg('align.error.parallel'))
     // Project the secondary direction perpendicular to the primary: the
     // primary always wins exactly, the secondary only clocks.
     const d2 = normalize(addScaled(d2raw, d1, -dot(d2raw, d1)))!

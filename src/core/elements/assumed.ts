@@ -21,6 +21,7 @@
 import type { CircleFit, CylinderFit, FitData, SphereFit } from '../types'
 import { applyExtension, type Extension } from './extend'
 import { lengthDecimals, toDisplay, unitWord, type DisplayUnits } from '../units'
+import { msg, type Message } from '../../i18n'
 
 /** The kinds whose defining size is a diameter — the ones an assumed
  *  dimension exists for. */
@@ -44,12 +45,12 @@ function typoLimit(measured: number): number {
 
 /** The sanity check on a typed-in assumed dimension: null when the value is
  *  believable, otherwise one sentence saying how far off it is, in `units`. */
-export function assumedWarning(measured: number, assumed: number, units: DisplayUnits = 'mm'): string | null {
+export function assumedWarning(measured: number, assumed: number, units: DisplayUnits = 'mm'): Message | null {
   if (!Number.isFinite(assumed) || assumed <= 0) return null
   const off = Math.abs(assumed - measured)
   if (off <= typoLimit(measured)) return null
-  const len = (v: number): string => `${fmt(v, units)} ${unitWord(units)}`
-  return `Assumed Ø ${len(assumed)} is ${len(off)} away from the measured Ø ${len(measured)} — check for a typo.`
+  const len = (v: number): string => `${fmt(v, units)} ${unitWord(units)}` // i18n-ok: a figure and its unit
+  return msg('field.assumed.warning', { assumed: len(assumed), off: len(off), measured: len(measured) })
 }
 
 /** The geometry an assumed-dimension export writes: the same center, axis and

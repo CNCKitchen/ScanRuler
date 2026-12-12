@@ -9,7 +9,7 @@
 
 import type { RefObject } from 'react'
 import { creationMethod } from '../core/elements/construct'
-import { elementKindInfo } from '../core/elements/kinds'
+import { basePlaneOf } from '../core/basePlanes'
 import { fitWindow } from '../core/elements/extend'
 import { circleFromPoints, withCircleZone } from '../core/fit/circle'
 import type { FitGuide } from '../core/fit/guide'
@@ -23,6 +23,7 @@ import type { SceneManager } from '../viewer/SceneManager'
 import { forgetSurface, rememberSurface } from './surfaces'
 import { usePrefs } from '../state/prefsStore'
 import { boundLength } from './useUnits'
+import { english, msg, wordsOf, type Message } from '../i18n'
 
 export interface MeasureDeps {
   clientRef: RefObject<MeshWorkerClient | null>
@@ -101,9 +102,11 @@ export function measureWorkspace({ clientRef, sceneRef }: MeasureDeps) {
       return null
     } catch (e) {
       if (!stillCurrent()) return null
-      const message = e instanceof Error ? e.message : String(e)
-      useStore.getState().failFit(elementId, message)
-      return message
+      const words = wordsOf(e)
+      useStore.getState().failFit(elementId, words)
+      // Whoever asked for the fit is told in English: that is an agent, or a
+      // plugin that writes its own line around it.
+      return english(words)
     }
   }
 
@@ -140,7 +143,7 @@ export function measureWorkspace({ clientRef, sceneRef }: MeasureDeps) {
       if (seq !== draftSeq.current || !useStore.getState().draft) return undefined
       draftRegion.current = null
       sceneRef.current?.setPreviewRegion(null)
-      useStore.getState().failDraft(e instanceof Error ? e.message : String(e))
+      useStore.getState().failDraft(wordsOf(e))
       return undefined
     }
   }
@@ -154,7 +157,7 @@ export function measureWorkspace({ clientRef, sceneRef }: MeasureDeps) {
       const fit = withCircleZone(circleFromPoints(points), points)
       useStore.getState().resolveDraft({ ...fit, region: new Uint32Array(0) })
     } catch (e) {
-      useStore.getState().failDraft(e instanceof Error ? e.message : String(e))
+      useStore.getState().failDraft(wordsOf(e))
     }
   }
 
@@ -174,7 +177,7 @@ export function measureWorkspace({ clientRef, sceneRef }: MeasureDeps) {
     } catch (e) {
       if (seq !== draftSeq.current || !useStore.getState().draft) return
       draftRegion.current = null
-      useStore.getState().failDraft(e instanceof Error ? e.message : String(e))
+      useStore.getState().failDraft(wordsOf(e))
     }
   }
 
@@ -204,7 +207,7 @@ export function measureWorkspace({ clientRef, sceneRef }: MeasureDeps) {
       useStore.getState().resolveDraft(result)
     } catch (e) {
       if (seq !== draftSeq.current || !useStore.getState().draft) return
-      useStore.getState().failDraft(e instanceof Error ? e.message : String(e))
+      useStore.getState().failDraft(wordsOf(e))
     }
   }
 
@@ -224,7 +227,7 @@ export function measureWorkspace({ clientRef, sceneRef }: MeasureDeps) {
     const draft = useStore.getState().draft!
     const method = creationMethod(kind, draft.method)
     store.setStatus(
-      method.mode === 'construct' ? 'Select the source elements in the panel.' : method.hint,
+      method.mode === 'construct' ? msg('status.selectSources') : method.hint,
     )
   }
 
@@ -253,10 +256,11 @@ export function measureWorkspace({ clientRef, sceneRef }: MeasureDeps) {
     // The kind is still in hand after a creation — say so the first times,
     // and where the way out is.
     const next = useStore.getState().draft
+    const name = el?.name ?? msg('status.anElement')
     useStore.getState().setStatus(
       next
-        ? `${el?.name ?? 'Element'} created — the ${elementKindInfo(next.kind).noun} stays in hand for the next one; Esc or Cancel puts it down.`
-        : `${el?.name ?? 'Element'} ${editing ? 'updated' : 'created'}.`,
+        ? msg('status.created.inHand', { name, kind: next.kind, noun: msg(`kind.${next.kind}.noun`) })
+        : msg(editing ? 'status.updated' : 'status.created', { name }),
     )
     return id
   }
@@ -272,7 +276,13 @@ export function measureWorkspace({ clientRef, sceneRef }: MeasureDeps) {
     const kept = useStore.getState().discarded
     useStore.getState().setStatus(
       kept?.selection && closing
-        ? `${closing.editId !== undefined ? 'The edit was' : `The ${elementKindInfo(closing.kind).noun} was`} discarded with ${kept.selection.length.toLocaleString('en-US')} marked points on it — Restore in the panel brings it back.`
+        ? closing.editId !== undefined
+          ? msg('status.discarded.edit', { n: kept.selection.length })
+          : msg('status.discarded.new', {
+              kind: closing.kind,
+              noun: msg(`kind.${closing.kind}.noun`),
+              n: kept.selection.length,
+            })
         : '',
     )
   }
@@ -287,8 +297,8 @@ export function measureWorkspace({ clientRef, sceneRef }: MeasureDeps) {
     const seedEl = d.seed != null && d.seed >= 0 ? dimensionRefsOf(s.elements, s.sections).find((e) => e.id === d.seed) : undefined
     const seedFit = seedEl?.fit?.kind === 'plane' ? seedEl.fit : null
     const seedBase = d.seed != null && d.seed < 0 ? baseSeedPlane(d.seed, s.modelCenter, s.modelSize) : null
-    const seedName = seedFit ? seedEl!.name : seedBase ? `the ${seedBase.name}` : null
-    s.setDraftWorking('Searching the scan for its mirror plane…')
+    const seedBaseKey = seedBase ? basePlaneOf(d.seed!)!.key : null
+    s.setDraftWorking(msg('status.symmetry.searching'))
     try {
       const marked = d.selection ?? null
       const r = await clientRef.current!.symmetry(
@@ -298,29 +308,28 @@ export function measureWorkspace({ clientRef, sceneRef }: MeasureDeps) {
       const now = useStore.getState().draft
       if (!now || now.method !== 'plane-symmetry') return
       const loose = r.rms > 0.1
+      // One sentence per thing fitted and per place the search started from.
+      const on = marked ? 'marked' : 'scan'
+      const found = {
+        sigma: boundLength(usePrefs.getState().units).fmt(r.rms, 4),
+        matched: msg('number.count', { n: r.matched }),
+        sampled: msg('number.count', { n: r.sampled }),
+      }
+      const note: Message = seedFit
+        ? msg(`status.symmetry.${on}.seed`, { ...found, seed: seedEl!.name })
+        : seedBaseKey
+          ? msg(`status.symmetry.${on}.plane`, { ...found, plane: msg(seedBaseKey) })
+          : r.candidate < 3
+            ? msg(`status.symmetry.${on}.principal`, { ...found, no: r.candidate + 1 })
+            : msg(`status.symmetry.${on}.face`, found)
       useStore.getState().setDraftParams(
         [...r.normal, ...r.point, r.rms, r.matched, r.sampled],
-        `The mirror image fits the ${marked ? 'marked surface' : 'scan'} to σ ${boundLength(usePrefs.getState().units).fmt(
-          r.rms,
-          4,
-        )} over ${r.matched.toLocaleString('en-US')} of ${r.sampled.toLocaleString(
-          'en-US',
-        )} samples, ${
-          seedName
-            ? `refined from ${seedName}`
-            : r.candidate < 3
-              ? `from principal plane ${r.candidate + 1}`
-              : 'from one of the part’s face directions'
-        }.${
-          loose
-            ? ' A loose match: the part may not be symmetric about any plane, or the seed was far off — try another seed.'
-            : ''
-        }`,
+        loose ? msg('status.symmetry.loose', { note }) : note,
       )
     } catch (e) {
       const now = useStore.getState().draft
       if (now && now.method === 'plane-symmetry')
-        useStore.getState().failDraft(e instanceof Error ? e.message : 'The symmetry search failed.')
+        useStore.getState().failDraft(e instanceof Error ? wordsOf(e) : msg('status.symmetry.failed'))
     }
   }
 
@@ -328,7 +337,7 @@ export function measureWorkspace({ clientRef, sceneRef }: MeasureDeps) {
    *  come off the scan, not the keyboard. */
   const measureCentroid = () => {
     const marked = useStore.getState().draft?.selection ?? null
-    useStore.getState().setDraftWorking('Measuring the centroid…')
+    useStore.getState().setDraftWorking(msg('status.centroid.measuring'))
     return clientRef.current!.centroid(marked).then(
       (c) => {
         const now = useStore.getState().draft
@@ -337,16 +346,16 @@ export function measureWorkspace({ clientRef, sceneRef }: MeasureDeps) {
         useStore.getState().setDraftParams(
           [at[0], at[1], at[2]],
           marked
-            ? `The centroid of the ${marked.length.toLocaleString('en-US')} marked points' surface — of its area, not of a volume.`
+            ? msg('status.centroid.marked', { n: marked.length })
             : c.closed
-              ? `The centroid of the enclosed volume, ${volumeText(c.volumeMm3)}.`
-              : 'The scan is open — this is the centroid of its surface, not of a volume.',
+              ? msg('status.centroid.closed', { volume: volumeText(c.volumeMm3) })
+              : msg('status.centroid.open'),
         )
       },
       (e: unknown) => {
         const now = useStore.getState().draft
         if (now && now.method === 'point-centroid')
-          useStore.getState().failDraft(e instanceof Error ? e.message : 'The centroid could not be measured.')
+          useStore.getState().failDraft(e instanceof Error ? wordsOf(e) : msg('status.centroid.failed'))
       },
     )
   }
@@ -392,5 +401,5 @@ export function measureWorkspace({ clientRef, sceneRef }: MeasureDeps) {
  *  millimetres, cubic inches beside inches. */
 function volumeText(mm3: number): string {
   const len = boundLength(usePrefs.getState().units)
-  return len.units === 'in' ? len.vol(mm3, 1) : `${(mm3 / 1000).toFixed(2)} cm³`
+  return len.units === 'in' ? len.vol(mm3, 1) : `${(mm3 / 1000).toFixed(2)} cm³` // i18n-ok: a number with its unit
 }

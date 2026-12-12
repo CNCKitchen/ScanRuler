@@ -705,6 +705,26 @@ const ICONS = {
       <path className="i-a i-ds" d="M4 21.5h16" />
     </>
   ),
+  markFace: (
+    <>
+      <path className="i-g" d="M4 7.5v9l8 4.5 8-4.5v-9" />
+      <path d="M12 12v9" />
+      <path className="i-f" d="m12 3 8 4.5-8 4.5-8-4.5Z" />
+      <circle className="i-adt" cx="12" cy="7.5" r="1.7" />
+    </>
+  ),
+  markGrow: (
+    <>
+      <circle className="i-f i-ds" cx="12" cy="12" r="8.5" />
+      <path d="M12 8v8M8 12h8" />
+    </>
+  ),
+  markShrink: (
+    <>
+      <circle className="i-f i-ds" cx="12" cy="12" r="8.5" />
+      <path d="M8 12h8" />
+    </>
+  ),
   markInvert: (
     <>
       <circle className="i-g" cx="12" cy="12" r="8.5" />

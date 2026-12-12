@@ -7,7 +7,7 @@ import { draftHolds, useStore, type SelectMode } from '../state/store'
 import { dimHolds } from '../state/historyStore'
 import { sectionElementsOf, useFlat } from '../state/flatStore'
 import { usePulse } from '../app/useHints'
-import { ELEMENT_KINDS, elementKindInfo } from '../core/elements/kinds'
+import { ELEMENT_KINDS } from '../core/elements/kinds'
 import { describeCut, sectionRefName, tiltOf } from '../core/section/frame'
 import { describeShadow } from '../core/section/shadow'
 import { isExtruded } from '../state/sectionModel'
@@ -38,6 +38,8 @@ import { CombControls } from './CombControls'
 import { ExportMeshButton } from './ExportMeshButton'
 import type { MeshFormat } from '../core/exportMesh'
 import { useUnits } from '../app/useUnits'
+import type { Words } from '../i18n'
+import { useT } from '../i18n/react'
 
 /** The picture on each element type's key. */
 const KIND_ICON: Record<(typeof ELEMENT_KINDS)[number]['id'], IconName> = {
@@ -121,7 +123,7 @@ export function Panel({
   /** Bake a typed-in move / rotate into the part. */
   onApplyManual: (m: Rigid) => void
   onResetAlignment: () => void
-  scaleRefusal: () => string | null
+  scaleRefusal: () => Words | null
   onApplyScale: (factor: number, references: ScaleReference[]) => void
   onExportStep: () => void
   /** Save the scan as an STL in the pose it is currently shown in. */
@@ -135,12 +137,16 @@ export function Panel({
   const busy = useStore((s) => s.busy)
   // Every reading in the lists is written in the units shown.
   const units = useUnits()
+  const t = useT()
   /** What a constructed row says on hover: what it is built from, and that it
    *  follows them (issue 46). */
   const linkedTitle = (el: Element): string | undefined => {
     if (el.source.type !== 'constructed' || !unlinkedSource(el)) return undefined
-    const names = el.source.refs.map((id) => basePlaneOf(id)?.name ?? elements.find((e) => e.id === id)?.name ?? '?')
-    return `${el.name}: ${describeConstruction(el.source.method, names, el.source.params, units)} — linked, it follows its sources. Open it to unlink.`
+    const names = el.source.refs.map((id) => {
+      const base = basePlaneOf(id)
+      return base ? t(base.key) : elements.find((e) => e.id === id)?.name ?? '?'
+    })
+    return t('panel.elements.linked', { name: el.name, what: describeConstruction(el.source.method, names, el.source.params, units) })
   }
   const triangleCount = useStore((s) => s.triangleCount)
   const elements = useStore((s) => s.elements)
@@ -215,16 +221,10 @@ export function Panel({
     <aside className="panel">
       <div className="group">
         <div className="sec-head">
-          Model
-          <InfoDot title="The scan">
-            <p>
-              The part as measured — an <b>STL</b>, <b>PLY</b> or <b>OBJ</b> from your scanner. Drop
-              it anywhere in the window, or use the button.
-            </p>
-            <p>
-              Units are assumed to be millimetres. Nothing is uploaded: the file is read and the
-              whole measurement runs in this browser.
-            </p>
+          {t('panel.model')}
+          <InfoDot title={t('panel.model.info.title')}>
+            <p>{t.rich('panel.model.info.formats')}</p>
+            <p>{t('panel.model.info.local')}</p>
           </InfoDot>
         </div>
         <ModelSlotBlock
@@ -249,32 +249,13 @@ export function Panel({
       {sectionDraft === null && (
         <div className="group">
           <div className="sec-head">
-            Create element
-            <InfoDot title="Elements">
-              <p>
-                Every measurement here starts with an element — a plane, a cylinder, a sphere, a
-                circle, a point or a line. Dimensions are then measured between them, never between
-                raw triangles.
-              </p>
-              <p>
-                An element is either <b>fitted</b> to the scan, by clicking the feature and letting
-                the tool find the surface; <b>picked</b> straight off the mesh, for a single point;
-                or <b>constructed</b> from elements you already have — an axis through two circles,
-                a midpoint between two points, a plane offset from another.
-              </p>
-              <p>
-                Which of those a kind offers appears as <i>Created</i> once you choose it.
-              </p>
-              <p>
-                The kind stays in hand after <b>Create</b>, ready for the next one, as a sketch
-                tool does — <b>Cancel</b> or <b>Esc</b> puts it down; on a box with picks in it,
-                <b> Esc</b> first empties the box.
-              </p>
-              <p>
-                <b>Section</b> is not an element but a cut: the scan sliced with a plane taken
-                across an element&apos;s direction, to be measured on the sheet of the 2D Measure
-                workspace.
-              </p>
+            {t('panel.create')}
+            <InfoDot title={t('panel.create.info.title')}>
+              <p>{t('panel.create.info.what')}</p>
+              <p>{t.rich('panel.create.info.how')}</p>
+              <p>{t.rich('panel.create.info.created')}</p>
+              <p>{t.rich('panel.create.info.inHand')}</p>
+              <p>{t.rich('panel.create.info.section')}</p>
             </InfoDot>
           </div>
           <div className={pulseKind && !busy ? 'kindrow featurekeys three pulse' : 'kindrow featurekeys three'}>
@@ -292,21 +273,21 @@ export function Panel({
                 // coordinate planes and typed numbers — can be made all the
                 // same; the ones only a fit makes wait for a scan.
                 disabled={(!fileName && scanFreeMethods(k.id).length === 0) || busy || draft?.editId !== undefined || dimDraft !== null}
-                title={!fileName && scanFreeMethods(k.id).length === 0 ? `A ${k.label.toLowerCase()} is fitted to a scan — open one first` : undefined}
+                title={!fileName && scanFreeMethods(k.id).length === 0 ? t('panel.create.needsScan', { kind: k.id, noun: t(`kind.${k.id}.noun`) }) : undefined}
                 onClick={() => onStartDraft(k.id)}
               >
                 <Icon name={KIND_ICON[k.id]} />
-                <span>{k.label}</span>
+                <span>{t(`kind.${k.id}`)}</span>
               </button>
             ))}
             <button
               data-test="fit-section"
               disabled={!fileName || busy || dimDraft !== null}
-              title="Cut the scan with a plane, to measure the cut in the 2D Measure workspace"
+              title={t('panel.section.title')}
               onClick={onStartSection}
             >
               <Icon name="section" />
-              <span>Section</span>
+              <span>{t('panel.section')}</span>
             </button>
           </div>
         </div>
@@ -321,23 +302,19 @@ export function Panel({
         <div className="group" data-test="discarded-draft">
           <div className="g-label">
             <span>
-              Discarded{' '}
               {discarded.editId !== undefined
-                ? `edit of ${elements.find((e) => e.id === discarded.editId)?.name ?? 'element'}`
-                : elementKindInfo(discarded.kind).noun}
+                ? t('panel.discarded.edit', { name: elements.find((e) => e.id === discarded.editId)?.name ?? t('kind.element.noun') })
+                : t('panel.discarded.new', { kind: discarded.kind, noun: t(`kind.${discarded.kind}.noun`) })}
             </span>
-            <b>{discarded.selection.length.toLocaleString('en-US')} points</b>
+            <b>{t('count.points', { n: discarded.selection.length })}</b>
           </div>
-          <p className="hint">
-            Its marked surface is kept until the next element is started — bring it back to carry
-            on where you were, marking and all.
-          </p>
+          <p className="hint">{t('panel.discarded.hint')}</p>
           <div className="toolrow">
             <button data-test="restore-draft" onClick={onRestoreDraft}>
-              Restore
+              {t('common.restore')}
             </button>
             <button data-test="forget-draft" onClick={forgetDiscarded}>
-              Forget
+              {t('common.forget')}
             </button>
           </div>
         </div>
@@ -361,12 +338,12 @@ export function Panel({
           fill a plane a construction or a section asks for. */}
       <div className="group">
         <div className="g-label">
-          <span>Elements</span>
+          <span>{t('panel.elements')}</span>
           {elements.length > 0 && (
             <>
               <ShowAllButton
                 anyVisible={elements.some((e) => e.visible)}
-                what="elements"
+                titles={{ hide: t('panel.elements.hideAll'), show: t('panel.elements.showAll') }}
                 testId="elements-show-all"
                 onSet={setAllElementsVisible}
               />
@@ -374,7 +351,7 @@ export function Panel({
             </>
           )}
         </div>
-        <OriginGroup pick={originPick} planeTitle={(name) => `The ${name} through the origin — offered wherever a construction or a section asks for a plane`} />
+        <OriginGroup pick={originPick} planeTitle={(name) => t('origin.plane.offered', { name })} />
           {elements.map((el) => (
             <ElementRow
               key={el.id}
@@ -386,12 +363,12 @@ export function Panel({
                 el.status === 'fitting' ? (
                   <b className="working">
                     <span className="spinner" />
-                    fitting
+                    {t('panel.elements.fitting')}
                   </b>
                 ) : el.fit ? (
                   <b>{formatPrimary(el.fit, units)}</b>
                 ) : (
-                  <b className="warn" title={el.message}>
+                  <b className="warn" title={el.message && t.words(el.message)}>
                     ⚠
                   </b>
                 )
@@ -410,10 +387,10 @@ export function Panel({
       {sections.length > 0 && (
         <div className="group">
           <div className="g-label">
-            <span>Sections</span>
+            <span>{t('panel.sections')}</span>
             <ShowAllButton
               anyVisible={sections.some((sec) => sec.visible)}
-              what="sections"
+              titles={{ hide: t('panel.sections.hideAll'), show: t('panel.sections.showAll') }}
               testId="sections-show-all"
               onSet={setAllSectionsVisible}
             />
@@ -439,18 +416,18 @@ export function Panel({
                 visible={sec.visible}
                 reading={
                   sec.cut ? (
-                    <b title={where}>
-                      {shadow ? `${shadow.loops} · ${shadow.area}` : `${chains} edge${chains === 1 ? '' : 's'}`}
-                      {measured > 0 && ` · ${measured} element${measured === 1 ? '' : 's'}`}
+                    <b title={t.words(where)}>
+                      {shadow ? `${t.words(shadow.loops)} · ${t.words(shadow.area)}` : t('panel.sections.edges', { n: chains })}
+                      {measured > 0 && ` · ${t('panel.sections.measured', { n: measured })}`}
                     </b>
                   ) : sec.message ? (
-                    <b className="warn" title={sec.message}>
+                    <b className="warn" title={t.words(sec.message)}>
                       ⚠
                     </b>
                   ) : (
                     <b className="working">
                       <span className="spinner" />
-                      {sec.kind === 'shadow' ? 'projecting' : 'cutting'}
+                      {t(sec.kind === 'shadow' ? 'panel.sections.projecting' : 'panel.sections.cutting')}
                     </b>
                   )
                 }
@@ -463,10 +440,7 @@ export function Panel({
               />
             )
           })}
-          <p className="hint">
-            Measure a section in the <b>2D Measure</b> workspace. What you fit on its sheet is drawn
-            on the cut here and goes into the STEP file with the section.
-          </p>
+          <p className="hint">{t.rich('panel.sections.hint')}</p>
           <CombControls where="part" />
         </div>
       )}
@@ -479,31 +453,12 @@ export function Panel({
           <div className="divider" />
           <label className="field">
             <span>
-              STEP as
-              <InfoDot title="What the STEP file contains">
-                <p>
-                  <b>Solids &amp; faces:</b> each element as geometry CAD can build on — a plane as a
-                  bounded planar face with real edges, a cylinder and a sphere as closed solid
-                  bodies, each its own named body in the tree. Sketch on them, offset them, cut with
-                  them.
-                </p>
-                <p>
-                  <b>Construction surfaces:</b> the same geometry as trimmed analytic surfaces and
-                  curves in one set, with no topology — the form metrology packages hand measured
-                  datums over in. Unmistakably reference geometry rather than a part, and the safer
-                  choice for an importer that chokes on bodies.
-                </p>
-                <p>
-                  Points and lines are points and lines either way. Whatever an element has been
-                  extended to is what gets written, and a sphere, cylinder or circle given an
-                  assumed Ø when it was created is written at that Ø — everything else as measured.
-                </p>
-                <p>
-                  What was measured on a section's sheet in 2D Measure — its points, lines, circles
-                  and arcs — comes too, as curves lying in the cutting plane, in a group named after
-                  the section. Cut a section through a bore, fit its circle on the sheet, and CAD
-                  gets a circle in space to sketch on.
-                </p>
+              {t('panel.step')}
+              <InfoDot title={t('panel.step.info.title')}>
+                <p>{t.rich('panel.step.info.solids')}</p>
+                <p>{t.rich('panel.step.info.surfaces')}</p>
+                <p>{t('panel.step.info.points')}</p>
+                <p>{t('panel.step.info.sections')}</p>
               </InfoDot>
             </span>
             <select
@@ -511,28 +466,17 @@ export function Panel({
               value={stepStyle}
               onChange={(e) => setStepStyle(e.target.value as StepStyle)}
             >
-              <option value="solids">Solids &amp; faces</option>
-              <option value="surfaces">Construction surfaces</option>
+              <option value="solids">{t('panel.step.solids')}</option>
+              <option value="surfaces">{t('panel.step.surfaces')}</option>
             </select>
           </label>
           <label className="field">
             <span>
-              Point cloud as
-              <InfoDot title="What the point cloud contains">
-                <p>
-                  Every vertex of the scan with its normal, where the part now stands — any
-                  alignment or move you applied comes with it — for the reverse-engineering tools
-                  that model over points rather than triangles. Millimetres, like everything here.
-                </p>
-                <p>
-                  <b>PLY:</b> binary and compact, read by Geomagic, CloudCompare, MeshLab, ReCap and
-                  most others. Points only, no faces — a reader that wants a cloud gets a cloud.
-                </p>
-                <p>
-                  <b>XYZ text:</b> one point per line, x y z nx ny nz — the universal fallback, the
-                  same file ASC readers take. Autodesk ReCap turns either into an RCP for AutoCAD
-                  and Inventor.
-                </p>
+              {t('panel.cloud')}
+              <InfoDot title={t('panel.cloud.info.title')}>
+                <p>{t('panel.cloud.info.what')}</p>
+                <p>{t.rich('panel.cloud.info.ply')}</p>
+                <p>{t.rich('panel.cloud.info.xyz')}</p>
               </InfoDot>
             </span>
             <select
@@ -540,13 +484,13 @@ export function Panel({
               value={cloudFormat}
               onChange={(e) => setCloudFormat(e.target.value as CloudFormat)}
             >
-              <option value="ply">PLY (binary, with normals)</option>
-              <option value="xyz">XYZ text (x y z nx ny nz)</option>
+              <option value="ply">{t('panel.cloud.ply')}</option>
+              <option value="xyz">{t('panel.cloud.xyz')}</option>
             </select>
           </label>
           <div className="toolrow">
             <CopyButton
-              label="Copy summary"
+              label={t('panel.copySummary')}
               disabled={elements.every((e) => !e.fit)}
               onCopy={onCopy}
             />
@@ -554,23 +498,23 @@ export function Panel({
               data-test="export-step"
               disabled={elements.every((e) => !e.fit) && !anyMeasuredOnSections && !anyBlock}
               onClick={onExportStep}
-              title="Export the created elements — and what was measured on the sections, and the extruded shadows — as analytic geometry in a STEP file"
+              title={t('panel.exportStep.title')}
             >
-              Export STEP
+              {t('panel.exportStep')}
             </button>
             <ExportMeshButton
               testId="export-mesh"
               disabled={busy}
               onExport={onExportMesh}
-              title="Save the scan as an STL or a 3MF where it now stands — any alignment or move you applied comes with it"
+              title={t('panel.exportMesh.title')}
             />
             <button
               data-test="export-cloud"
               disabled={busy}
               onClick={onExportCloud}
-              title="Save the scan as a point cloud where it now stands — every vertex with its normal, any alignment or move you applied included"
+              title={t('panel.exportCloud.title')}
             >
-              Export cloud
+              {t('panel.exportCloud')}
             </button>
           </div>
         </>
@@ -591,17 +535,18 @@ function ModelSlotBlock({
   busy: boolean
   onOpenScan: (file: File) => void
 }) {
+  const t = useT()
   return (
     <>
       <ModelSlot
         role="Scan"
         name={fileName}
-        detail={`${triangleCount.toLocaleString('en-US')} triangles`}
+        detail={t('count.triangles', { n: triangleCount })}
         dotColor="#8b9099"
         busy={busy}
         onOpen={onOpenScan}
       />
-      {!fileName && <p className="hint">Drop it anywhere in the window.</p>}
+      {!fileName && <p className="hint">{t('model.dropHint')}</p>}
     </>
   )
 }

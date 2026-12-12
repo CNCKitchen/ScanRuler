@@ -219,7 +219,12 @@ body {
   border-bottom: 1px solid var(--line);
   font-size: 12px;
 }
-.recovery-bar select { max-width: min(420px, 90vw); }
+/* A set width, so the buttons after it stay put whatever the file is called. */
+.recovery-bar select {
+  width: min(440px, 90vw);
+  overflow: hidden;
+  white-space: nowrap;
+}
 .connector-bar {
   display: flex;
   flex-wrap: wrap;
@@ -546,12 +551,24 @@ button.infodot {
   border: 1px solid var(--line-strong);
   background: transparent;
   color: var(--dim);
-  font-family: var(--cond);
-  font-size: 11px;
-  font-style: italic;
-  font-weight: 700;
   line-height: 1;
   vertical-align: -2px;
+}
+
+/* The i, drawn to fill the circle inside its rim, so that its dot and stem
+   stand on the circle's own middle. */
+button.infodot svg {
+  display: block;
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+button.infodot svg circle {
+  stroke: none;
 }
 
 button.infodot:hover:not(:disabled),
@@ -598,17 +615,70 @@ button.infodot:focus-visible {
   border: 1px solid var(--line);
   border-radius: var(--r);
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.17);
+  /* A card with a clip is tall: in a low window it scrolls rather than run
+     off the bottom. */
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
 }
 
-.infocard > b {
-  display: block;
+/* The heading and the ✕ that puts the card away. It stays at the top of a
+   card that scrolls, so the ✕ is always in reach. */
+.infocard-head {
+  position: sticky;
+  /* Up into the card's padding, which a sticky offset is measured inside of. */
+  top: -13px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -13px -15px 0;
+  padding: 7px 7px 5px 15px;
+  background: var(--panel);
+}
+
+.infocard-head > b {
+  flex: 1;
+  min-width: 0;
   font-family: var(--cond);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink);
-  margin-bottom: 7px;
+}
+
+button.infocard-close {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r);
+  background: none;
+  color: var(--faint);
+}
+
+button.infocard-close svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+button.infocard-close:hover {
+  color: var(--ink);
+  background: var(--well-deep);
+}
+
+button.infocard-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .infocard-body {
@@ -628,6 +698,33 @@ button.infodot:focus-visible {
 .infocard-body b {
   color: var(--ink);
   font-weight: 600;
+}
+
+/* A clip in the card, between its heading and its words. The frame has the
+   clip's proportions before the clip has loaded, in the stage's colour, so
+   the card neither jumps nor flashes when the picture arrives. */
+.infoclip {
+  margin: 0 0 10px;
+}
+
+.infoclip-frame {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--stage);
+}
+
+.infoclip-frame video {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.infoclip figcaption {
+  margin-top: 5px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--faint);
 }
 
 button.block {
@@ -1097,6 +1194,12 @@ select:focus-visible {
 .moderow button {
   white-space: nowrap;
   padding: 6px 8px;
+}
+
+/* The marking tools: Navigate — the way back to the camera — over the four
+   gestures, two by two. */
+.moderow.marks button:first-child {
+  grid-column: 1 / -1;
 }
 
 /* A latching key in the panel — the erase switch of the surface brush, the

@@ -26,6 +26,7 @@ import { transformFit } from '../alignment'
 import { BASE_PLANES, basePlaneOf } from '../basePlanes'
 import { rigidFromAxisAngle } from '../deviation/rigid'
 import { acuteAngle, addScaled, cross, dot, len, normalize } from '../vec'
+import { english, MessageError, msg, type Message } from '../../i18n'
 
 /** How the element's direction relates to the reference plane: along its
  *  normal (a parallel plane, a perpendicular bore) or lying in the plane (a
@@ -73,7 +74,7 @@ export function refThroughMotion(ref: number, turn: (v: Vec3) => Vec3): number |
  *  element's name. */
 export function referenceName(ref: number, elements: readonly { id: number; name: string }[]): string {
   const base = basePlaneOf(ref)
-  if (base) return `the ${base.name}`
+  if (base) return `the ${base.name}` // i18n-ok: the summary's English, which an agent reads
   return elements.find((e) => e.id === ref)?.name ?? '?'
 }
 
@@ -110,14 +111,14 @@ export function directionOf(fit: OrientableFit): Vec3 {
 /** The words the panel uses for each relation, from the element's point of
  *  view: a plane "parallel to" the reference has its normal along the
  *  reference normal, a cylinder "perpendicular to" it has the same. */
-export function relationLabel(kind: ElementKind, relation: OrientRelation): string {
+export function relationLabel(kind: ElementKind, relation: OrientRelation): Message {
   const planar = kind === 'plane' || kind === 'circle'
-  if (relation === 'normal') return planar ? 'Parallel to it' : 'Perpendicular to it'
-  return planar ? 'Perpendicular to it' : 'Parallel to it'
+  return msg((relation === 'normal') === planar ? 'field.orient.parallel' : 'field.orient.perpendicular')
 }
 
+/** The relation as one word of an English sentence — the summary's. */
 export function relationWord(kind: ElementKind, relation: OrientRelation): string {
-  return relationLabel(kind, relation).split(' ')[0].toLowerCase()
+  return english(relationLabel(kind, relation)).split(' ')[0].toLowerCase()
 }
 
 export interface Oriented {
@@ -128,10 +129,10 @@ export interface Oriented {
   /** Set when the measurement is further off than ORIENT_TOLERANCE_DEG —
    *  the alignment still happens, but the element is probably not the
    *  feature it was taken for. */
-  warning: string | null
+  warning: Message | null
 }
 
-export class OrientError extends Error {}
+export class OrientError extends MessageError {}
 
 /** The unit direction the element should have: the reference normal, signed
  *  to match the measured direction, or the measured direction projected into
@@ -142,9 +143,7 @@ function targetDirection(dir: Vec3, normal: Vec3, relation: OrientRelation): Vec
   }
   const projected = normalize(addScaled(dir, normal, -dot(dir, normal)))
   if (!projected) {
-    throw new OrientError(
-      'Cannot align: the direction stands straight on the reference plane, so there is no way to lay it into it.',
-    )
+    throw new OrientError(msg('field.orient.cannot'))
   }
   return projected
 }
@@ -163,7 +162,7 @@ export function orientFit(fit: FitData, reference: { normal: Vec3 }, relation: O
   const deviationDeg = acuteAngle(dir, target)
   const warning =
     deviationDeg > ORIENT_TOLERANCE_DEG
-      ? `Measured ${deviationDeg.toFixed(2)}° off the aligned direction — more than the ${ORIENT_TOLERANCE_DEG}° an aligned feature is expected to be within. Check that the right reference and relation are chosen.`
+      ? msg('field.orient.warning', { deg: deviationDeg.toFixed(2), limit: ORIENT_TOLERANCE_DEG })
       : null
 
   const axis = cross(dir, target)

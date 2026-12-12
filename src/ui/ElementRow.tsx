@@ -4,6 +4,7 @@
 // element was measured, only what to read and which keys to offer.
 
 import type { ReactNode } from 'react'
+import { useT } from '../i18n/react'
 import { Icon, type IconName } from './icons'
 import { RowTools } from './RowTools'
 import { useContextMenu } from './ContextMenu'
@@ -72,10 +73,11 @@ export function ElementRow({
   // A double click on the row opens it too, as a feature row in a CAD
   // tree does — with the same standing down as the ✎ key.
   const canEdit = !editorOpen && !editDisabled
+  const t = useT()
   const ctx = useContextMenu(name, () => [
-    { label: 'Edit', disabled: !canEdit, onSelect: onEdit },
-    { label: visible ? 'Hide in viewport' : 'Show in viewport', onSelect: onToggleVisible },
-    { label: 'Delete', danger: true, rule: true, onSelect: onDelete },
+    { label: t('common.edit'), disabled: !canEdit, onSelect: onEdit },
+    { label: t(visible ? 'row.hide' : 'row.show'), onSelect: onToggleVisible },
+    { label: t('common.delete'), danger: true, rule: true, onSelect: onDelete },
   ])
   return (
     <>
@@ -105,8 +107,8 @@ export function ElementRow({
         editDisabled={editorOpen || Boolean(editDisabled)}
         editTitle={
           editorOpen
-            ? 'Finish what is open first'
-            : `Edit ${name} — change what it is measured on or built from`
+            ? t('common.finishOpenFirst')
+            : t('row.edit.title', { name })
         }
         onEdit={onEdit}
         onToggleVisible={onToggleVisible}

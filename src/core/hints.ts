@@ -13,6 +13,8 @@
 // fit is still being collected, "Create element" is the named step but wears
 // nothing, and the ring appears the moment the fit is ready.
 
+import { msg, type Words } from '../i18n'
+
 /** One workspace's worth of guidance. The workspace ids are the tracks — the
  *  app's own, and those of the plugins' workspaces. */
 export type HintTrack = string
@@ -21,8 +23,10 @@ export interface HintStep {
   /** data-test of the control to ring — one control, in one place on screen. */
   target: string
   /** One line for the chip over the model, used only where nothing else on the
-   *  stage is already saying it. */
-  text: string
+   *  stage is already saying it: a message, said in the language on screen
+   *  where it is shown (a plugin whose words are not in the languages yet
+   *  gives its line as text). */
+  text: Words
 }
 
 /** What the ladder has to say: the step to press next, `'done'` once the
@@ -72,26 +76,34 @@ export interface HintInput {
  *  two ways to open one on screen at once — the stage prompt's tile and the
  *  panel's slot — and they are the same action, so both wear the ring. Singling
  *  one out would imply a difference between them that does not exist. */
-const OPEN_SCAN: HintStep = {
-  target: 'open-scan',
-  text: 'Open the scan you want to measure',
-}
+const OPEN_SCAN: HintStep = { target: 'open-scan', text: msg('hint.openScan') }
+
+// The steps are made once: a step handed out again is the same object, so
+// whoever keeps the answer sees it change only when the step does.
+const OPEN_IMAGE: HintStep = { target: 'open-image', text: msg('hint.openImage') }
+const MEASURE_THICKNESS: HintStep = { target: 'measure-thickness', text: msg('hint.thickness') }
+const CREATE_ELEMENT: HintStep = { target: 'create-element', text: msg('hint.createElement') }
+const ADD_DIMENSION: HintStep = { target: 'add-dimension', text: msg('hint.addDimension') }
+const PICK_SHAPE: HintStep = { target: 'kindrow', text: msg('hint.pickShape') }
+const FIT_SECOND: HintStep = { target: 'kindrow', text: msg('hint.fitSecond') }
+const MEASURE_BETWEEN: HintStep = { target: 'new-dimension', text: msg('hint.measureBetween') }
+const NO_TARGET: HintStep = { target: 'target-goto-measure', text: msg('hint.deviation.noTarget') }
+const CHOOSE_TARGET: HintStep = { target: 'target-select', text: msg('hint.deviation.chooseTarget') }
+const OPEN_REFERENCE: HintStep = { target: 'open-reference', text: msg('hint.deviation.openReference') }
+const ALIGN: HintStep = { target: 'align-auto', text: msg('hint.deviation.align') }
+const MEASURE_DEVIATION: HintStep = { target: 'measure-deviation', text: msg('hint.deviation.measure') }
 
 export function nextHint(m: HintInput): HintResult {
   if (m.busy) return null
   // The flat workspace measures an image, not the scan mesh — its ladder
   // grows with the workspace, and for now only the front door is on it.
   if (m.workspace === 'flat') {
-    return m.imageLoaded
-      ? null
-      : { target: 'open-image', text: 'Open the flatbed scan you want to measure' }
+    return m.imageLoaded ? null : OPEN_IMAGE
   }
   if (!m.scanLoaded) return OPEN_SCAN
   if (m.workspace === 'deviation') return deviationLadder(m)
   if (m.workspace === 'thickness') {
-    return m.thicknessReady
-      ? 'done'
-      : { target: 'measure-thickness', text: 'Part loaded — measure its wall thickness' }
+    return m.thicknessReady ? 'done' : MEASURE_THICKNESS
   }
   if (m.workspace !== 'elements') return m.pluginStep ?? null
   return elementsLadder(m)
@@ -106,50 +118,23 @@ function elementsLadder(m: HintInput): HintResult {
   // section editor is the same kind of box.
   if (m.alignDraftOpen || m.sectionDraftOpen) return null
   if (m.dimensions > 0) return 'done'
-  if (m.draftOpen) {
-    return { target: 'create-element', text: 'Create the element once the fit looks right' }
-  }
-  if (m.dimDraftOpen) {
-    return { target: 'add-dimension', text: 'Add the dimension once both slots are filled' }
-  }
-  if (m.fittedElements === 0) {
-    return {
-      target: 'kindrow',
-      text: 'Pick a shape to fit on the part — then click that feature on the scan',
-    }
-  }
-  if (m.fittedElements === 1) {
-    return {
-      target: 'kindrow',
-      text: 'One element measured — fit a second one to measure between them',
-    }
-  }
-  return { target: 'new-dimension', text: 'Two elements measured — now measure between them' }
+  if (m.draftOpen) return CREATE_ELEMENT
+  if (m.dimDraftOpen) return ADD_DIMENSION
+  if (m.fittedElements === 0) return PICK_SHAPE
+  if (m.fittedElements === 1) return FIT_SECOND
+  return MEASURE_BETWEEN
 }
 
 /** Two setups behind the same map, and they share only the scan: a reference
  *  part has to be loaded and best-fitted, an element only chosen. */
 function deviationLadder(m: HintInput): HintResult {
   if (m.onElement) {
-    if (!m.targetAvailable) {
-      return {
-        target: 'target-goto-measure',
-        text: 'No plane, cylinder or sphere yet — fit one in the 3D Measure workspace',
-      }
-    }
-    if (!m.targetChosen) {
-      return { target: 'target-select', text: 'Choose the element to measure against' }
-    }
+    if (!m.targetAvailable) return NO_TARGET
+    if (!m.targetChosen) return CHOOSE_TARGET
     return 'done'
   }
-  if (!m.referenceLoaded) {
-    return { target: 'open-reference', text: 'Now open the reference — the nominal part from CAD' }
-  }
-  if (!m.aligned) {
-    return { target: 'align-auto', text: 'Both models loaded — fit the scan onto the reference' }
-  }
-  if (!m.mapReady) {
-    return { target: 'measure-deviation', text: 'Aligned — measure the deviation' }
-  }
+  if (!m.referenceLoaded) return OPEN_REFERENCE
+  if (!m.aligned) return ALIGN
+  if (!m.mapReady) return MEASURE_DEVIATION
   return 'done'
 }

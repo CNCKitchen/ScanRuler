@@ -24,7 +24,8 @@ import {
   type SlotRoles,
 } from './elements/refs'
 import { hasDiameter } from './elements/assumed'
-import { TOLERANCE_TYPES, evaluateTolerance, type ToleranceOptions } from './tolerances'
+import { TOLERANCE_TYPES, evaluateTolerance, sentences, type ToleranceOptions } from './tolerances'
+import { english, msg, type Message, type Words } from '../i18n'
 import { fmtLen, fromDisplay, lengthDecimals, unitWord, type DisplayUnits } from './units'
 import {
   acuteAngle,
@@ -64,147 +65,149 @@ export interface DimensionTypeInfo {
   id: string
   family: DimensionFamily
   group: DimensionGroup
-  label: string
-  /** What a new one is called: "Distance 3", "Flatness 1". */
-  stem: string
+  label: Message
+  /** What a new one is called: "Distance 3", "Flatness 1" — said in the
+   *  language on screen as the name is made, and the person's own from then. */
+  stem: Message
   unit: DimensionUnit
   /** What the value means, for the creation UI. */
-  hint: string
-  slots: (SlotRoles & { label: string })[]
+  hint: Message
+  slots: (SlotRoles & { label: Message })[]
 }
 
 /** The name-counter key of a type: one counter per stem, so a renamed type
- *  still numbers on from where its kind left off. Lower-cased because the
- *  first two counters were saved under the group names. */
-export const stemKey = (info: DimensionTypeInfo): string => info.stem.toLowerCase()
+ *  still numbers on from where its kind left off. The stem's English,
+ *  whatever the names are made in — projects keep their counters under it —
+ *  and lower-cased because the first two were saved under the group names. */
+export const stemKey = (info: DimensionTypeInfo): string => english(info.stem).toLowerCase()
 
 const DIMENSIONS: readonly DimensionTypeInfo[] = [
   {
     id: 'dist-point-point',
     family: 'dimension',
     group: 'distance',
-    label: 'Point – Point',
-    stem: 'Distance',
+    label: msg('dim.type.dist-point-point'),
+    stem: msg('dim.stem.distance'),
     unit: 'mm', // units-ok: the value's kind, an id — printed through unitWord
-    hint: 'Straight-line distance between two points or sphere centers.',
+    hint: msg('dim.type.dist-point-point.hint'),
     slots: [
-      { roles: ['point'], label: 'From' },
-      { roles: ['point'], label: 'To' },
+      { roles: ['point'], label: msg('dim.slot.from') },
+      { roles: ['point'], label: msg('dim.slot.to') },
     ],
   },
   {
     id: 'dist-point-axis',
     family: 'dimension',
     group: 'distance',
-    label: 'Point – Axis',
-    stem: 'Distance',
+    label: msg('dim.type.dist-point-axis'),
+    stem: msg('dim.stem.distance'),
     unit: 'mm', // units-ok: the value's kind, an id — printed through unitWord
-    hint: 'Perpendicular distance from a point to a cylinder axis or line.',
+    hint: msg('dim.type.dist-point-axis.hint'),
     slots: [
-      { roles: ['point'], label: 'Point' },
-      { roles: ['axis'], label: 'Axis' },
+      { roles: ['point'], label: msg('kind.point') },
+      { roles: ['axis'], label: msg('dim.slot.axis') },
     ],
   },
   {
     id: 'dist-point-plane',
     family: 'dimension',
     group: 'distance',
-    label: 'Point – Plane',
-    stem: 'Distance',
+    label: msg('dim.type.dist-point-plane'),
+    stem: msg('dim.stem.distance'),
     unit: 'mm', // units-ok: the value's kind, an id — printed through unitWord
-    hint: 'Perpendicular distance from a point to a fitted plane, signed along the plane normal — the CMM way to measure a width, free of the in-plane offset two picked points carry.',
+    hint: msg('dim.type.dist-point-plane.hint'),
     slots: [
-      { roles: ['point'], label: 'Point' },
-      { roles: ['plane'], label: 'Plane' },
+      { roles: ['point'], label: msg('kind.point') },
+      { roles: ['plane'], label: msg('kind.plane') },
     ],
   },
   {
     id: 'dist-axis-axis',
     family: 'dimension',
     group: 'distance',
-    label: 'Axis – Axis',
-    stem: 'Distance',
+    label: msg('dim.type.dist-axis-axis'),
+    stem: msg('dim.stem.distance'),
     unit: 'mm', // units-ok: the value's kind, an id — printed through unitWord
-    hint: 'Distance between two near-parallel axes, or at the closest approach of skew axes.',
+    hint: msg('dim.type.dist-axis-axis.hint'),
     slots: [
-      { roles: ['axis'], label: 'Axis A' },
-      { roles: ['axis'], label: 'Axis B' },
+      { roles: ['axis'], label: msg('dim.slot.axisA') },
+      { roles: ['axis'], label: msg('dim.slot.axisB') },
     ],
   },
   {
     id: 'dist-axis-plane',
     family: 'dimension',
     group: 'distance',
-    label: 'Axis – Plane',
-    stem: 'Distance',
+    label: msg('dim.type.dist-axis-plane'),
+    stem: msg('dim.stem.distance'),
     unit: 'mm', // units-ok: the value's kind, an id — printed through unitWord
-    hint: 'Distance from the middle of an axis to a near-parallel plane, signed along the normal.',
+    hint: msg('dim.type.dist-axis-plane.hint'),
     slots: [
-      { roles: ['axis'], label: 'Axis' },
-      { roles: ['plane'], label: 'Plane' },
+      { roles: ['axis'], label: msg('dim.slot.axis') },
+      { roles: ['plane'], label: msg('kind.plane') },
     ],
   },
   {
     id: 'dist-plane-plane',
     family: 'dimension',
     group: 'distance',
-    label: 'Plane – Plane',
-    stem: 'Distance',
+    label: msg('dim.type.dist-plane-plane'),
+    stem: msg('dim.stem.distance'),
     unit: 'mm', // units-ok: the value's kind, an id — printed through unitWord
-    hint: 'Distance between two near-parallel planes, measured from the center of the first.',
+    hint: msg('dim.type.dist-plane-plane.hint'),
     slots: [
-      { roles: ['plane'], label: 'From' },
-      { roles: ['plane'], label: 'To' },
+      { roles: ['plane'], label: msg('dim.slot.from') },
+      { roles: ['plane'], label: msg('dim.slot.to') },
     ],
   },
   {
     id: 'angle-axis-axis',
     family: 'dimension',
     group: 'angle',
-    label: 'Axis – Axis',
-    stem: 'Angle',
+    label: msg('dim.type.angle-axis-axis'),
+    stem: msg('dim.stem.angle'),
     unit: '°',
-    hint: 'Angle between two axes (0–90°).',
+    hint: msg('dim.type.angle-axis-axis.hint'),
     slots: [
-      { roles: ['axis'], label: 'Axis A' },
-      { roles: ['axis'], label: 'Axis B' },
+      { roles: ['axis'], label: msg('dim.slot.axisA') },
+      { roles: ['axis'], label: msg('dim.slot.axisB') },
     ],
   },
   {
     id: 'angle-axis-plane',
     family: 'dimension',
     group: 'angle',
-    label: 'Axis – Plane',
-    stem: 'Angle',
+    label: msg('dim.type.angle-axis-plane'),
+    stem: msg('dim.stem.angle'),
     unit: '°',
-    hint: 'Angle between an axis and a plane surface (0–90°).',
+    hint: msg('dim.type.angle-axis-plane.hint'),
     slots: [
-      { roles: ['axis'], label: 'Axis' },
-      { roles: ['plane'], label: 'Plane' },
+      { roles: ['axis'], label: msg('dim.slot.axis') },
+      { roles: ['plane'], label: msg('kind.plane') },
     ],
   },
   {
     id: 'angle-plane-plane',
     family: 'dimension',
     group: 'angle',
-    label: 'Plane – Plane',
-    stem: 'Angle',
+    label: msg('dim.type.angle-plane-plane'),
+    stem: msg('dim.stem.angle'),
     unit: '°',
-    hint: 'Angle between two plane surfaces via their outward normals (0–180°).',
+    hint: msg('dim.type.angle-plane-plane.hint'),
     slots: [
-      { roles: ['plane'], label: 'Plane A' },
-      { roles: ['plane'], label: 'Plane B' },
+      { roles: ['plane'], label: msg('dim.slot.planeA') },
+      { roles: ['plane'], label: msg('dim.slot.planeB') },
     ],
   },
   {
     id: 'size-diameter',
     family: 'dimension',
     group: 'size',
-    label: 'Diameter',
-    stem: 'Diameter',
+    label: msg('dim.type.size-diameter'),
+    stem: msg('dim.stem.diameter'),
     unit: 'mm', // units-ok: the value's kind, an id — printed through unitWord
-    hint: 'The fitted diameter of a sphere, a cylinder or a circle — so a size can carry a nominal and a tolerance.',
-    slots: [{ roles: ['point', 'axis'], kinds: ['sphere', 'cylinder', 'circle'], label: 'Feature' }],
+    hint: msg('dim.type.size-diameter.hint'),
+    slots: [{ roles: ['point', 'axis'], kinds: ['sphere', 'cylinder', 'circle'], label: msg('dim.slot.feature') }],
   },
 ]
 
@@ -367,11 +370,11 @@ export interface Verdict {
   over: number
   pass: boolean
   /** The allowance restated: "limit 0.050 mm", "nominal 12.000 mm +0.020 / −0.020". */
-  allowance: string
+  allowance: Message
   /** The deviation, signed: "Δ −0.019 mm". */
   delta: string
   /** Why it fails: "0.012 mm over the limit". Absent while it passes. */
-  alarm?: string
+  alarm?: Message
 }
 
 const inUnit = (v: number, unit: DimensionUnit, units: DisplayUnits): string =>
@@ -398,9 +401,9 @@ export function judgeLimit(raw: number, limit: Limit, unit: DimensionUnit, units
       deviation,
       over,
       pass: over === 0,
-      allowance: `limit ${shown(limit.max)}`,
+      allowance: msg('limit.allowance.max', { max: shown(limit.max) }),
       delta: `Δ ${signed(deviation)}`,
-      alarm: over > 0 ? `${shown(over)} over the limit` : undefined,
+      alarm: over > 0 ? msg('limit.alarm.over', { over: shown(over) }) : undefined,
     }
   }
   const hi = limit.nominal + limit.plus
@@ -411,13 +414,13 @@ export function judgeLimit(raw: number, limit: Limit, unit: DimensionUnit, units
     deviation,
     over,
     pass: over === 0,
-    allowance: `nominal ${shown(limit.nominal)} +${shown(limit.plus)} / −${shown(limit.minus)}`,
+    allowance: msg('limit.allowance.band', { nominal: shown(limit.nominal), plus: shown(limit.plus), minus: shown(limit.minus) }),
     delta: `Δ ${signed(deviation)}`,
     alarm:
       over > 0
-        ? `${shown(over)} over the upper limit`
+        ? msg('limit.alarm.overUpper', { over: shown(over) })
         : over < 0
-          ? `${shown(-over)} under the lower limit`
+          ? msg('limit.alarm.underLower', { under: shown(-over) })
           : undefined,
   }
 }
@@ -440,7 +443,7 @@ export interface Dimension {
 
 export interface DimensionValue {
   /** 'Center distance', 'Plane angle', … */
-  label: string
+  label: Message
   /** Formatted, e.g. "12.345 mm" — undefined when the dimension is invalid. */
   value?: string
   raw?: number
@@ -453,12 +456,12 @@ export interface DimensionValue {
    *  the value is about. */
   anchor?: Vec3
   /** The value is shown but deserves a caveat. */
-  warning?: string
+  warning?: Message
   /** No value can be given, and this is why. */
-  invalid?: string
-  /** Supporting numbers: ΔX/ΔY/ΔZ for point–point, the fold angle for
-   *  near-parallel pairs. */
-  detail?: string
+  invalid?: Message
+  /** Supporting numbers: ΔX/ΔY/ΔZ for point–point (figures only, the same
+   *  in every language), the fold angle for near-parallel pairs. */
+  detail?: Words
   /** Where the measured surfaces themselves put the value: the lowest and
    *  the highest it reads once each face's form deviation is counted in —
    *  the min and the max a caliper would find over the faces, or the
@@ -491,9 +494,10 @@ const bare = (v: number, units: DisplayUnits): string => fmtLen(v, units, 3, { b
 const signedBare = (v: number, units: DisplayUnits): string => `${v >= 0 ? '+' : ''}${bare(v, units)}`
 
 const rangeText = (r: [number, number], units: DisplayUnits): string =>
+  // i18n-ok: two figures and their unit, no words
   `${bare(r[0], units)} – ${bare(r[1], units)} ${unitWord(units)}`
-const signedRangeText = (r: [number, number], units: DisplayUnits): string =>
-  `${signedBare(r[0], units)} to ${signedBare(r[1], units)} ${unitWord(units)}`
+const signedRangeText = (r: [number, number], units: DisplayUnits): Message =>
+  msg('dim.range.signed', { lo: signedBare(r[0], units), hi: signedBare(r[1], units), unit: unitWord(units) })
 
 /** A signed distance read to a plane, moved to the plane's measured surface:
  *  a point of the face at residual e sits e further out along the normal, so
@@ -510,7 +514,7 @@ const PARALLEL_WARN_DEG = 0.5
 
 const deg = (v: number): string => `${v.toFixed(2)}°`
 
-const invalid = (label: string, why: string): DimensionValue => ({ label, invalid: why })
+const invalid = (label: Message, why: Message): DimensionValue => ({ label, invalid: why })
 
 function footOnPlane(plane: PlaneFit, p: Vec3): Vec3 {
   return addScaled(p, plane.normal, -dot(sub(p, plane.center), plane.normal))
@@ -530,6 +534,7 @@ function overPatch(plane: PlaneFit, p: Vec3): boolean {
 function deltaDetail(a: Vec3, b: Vec3, units: DisplayUnits): string {
   const d = sub(b, a)
   const f = (v: number) => signedBare(v, units)
+  // i18n-ok: figures under the axes' letters and their unit, no words
   return `ΔX ${f(d[0])} · ΔY ${f(d[1])} · ΔZ ${f(d[2])} ${unitWord(units)}`
 }
 
@@ -559,7 +564,7 @@ export function evaluateDimension(
     case 'dist-point-point': {
       const a = refPoint(fits[0])
       const b = refPoint(fits[1])
-      if (!a || !b) return invalid('Distance', 'A reference is not a point.')
+      if (!a || !b) return invalid(msg('dim.stem.distance'), msg('dim.invalid.notPoint'))
       const centerDist = len(sub(b, a))
       const detail = deltaDetail(a, b, units)
 
@@ -568,20 +573,20 @@ export function evaluateDimension(
         const rA = (fits[0] as { radius: number }).radius
         const rB = (fits[1] as { radius: number }).radius
         const u = normalize(sub(b, a))
-        if (!u) return invalid('Distance', 'The two centers coincide.')
+        if (!u) return invalid(msg('dim.stem.distance'), msg('dim.invalid.coincide'))
         if (anchor === 'gap') {
           return {
-            label: 'Surface gap',
+            label: msg('dim.label.surfaceGap'),
             value: mm(centerDist - rA - rB),
             raw: centerDist - rA - rB,
             segment: [addScaled(a, u, rA), addScaled(b, u, -rB)],
             detail,
             warning:
-              centerDist - rA - rB < 0 ? 'The fitted spheres overlap — the gap is negative.' : undefined,
+              centerDist - rA - rB < 0 ? msg('dim.warn.overlap') : undefined,
           }
         }
         return {
-          label: 'Outer span',
+          label: msg('dim.label.outerSpan'),
           value: mm(centerDist + rA + rB),
           raw: centerDist + rA + rB,
           segment: [addScaled(a, u, -rA), addScaled(b, u, rB)],
@@ -589,7 +594,7 @@ export function evaluateDimension(
         }
       }
       return {
-        label: 'Center distance',
+        label: msg('dim.label.centerDistance'),
         value: mm(centerDist),
         raw: centerDist,
         segment: [a, b],
@@ -600,17 +605,17 @@ export function evaluateDimension(
     case 'dist-point-axis': {
       const p = refPoint(fits[0])
       const axis = refAxis(fits[1])
-      if (!p || !axis) return invalid('Distance to axis', 'A reference is missing.')
+      if (!p || !axis) return invalid(msg('dim.label.toAxis'), msg('dim.invalid.missing'))
       const foot = footOnLine(p, axis.origin, axis.dir)
       const t = paramOnLine(p, axis.origin, axis.dir)
       return {
-        label: 'Distance to axis',
+        label: msg('dim.label.toAxis'),
         value: mm(len(sub(p, foot))),
         raw: len(sub(p, foot)),
         segment: [p, foot],
         warning:
           Math.abs(t) > axis.halfLength * EXTENT_MARGIN
-            ? 'The perpendicular foot lies beyond the measured section of the axis.'
+            ? msg('dim.warn.footBeyond')
             : undefined,
       }
     }
@@ -618,49 +623,47 @@ export function evaluateDimension(
     case 'dist-point-plane': {
       const p = refPoint(fits[0])
       const plane = refPlane(fits[1])
-      if (!p || !plane) return invalid('Distance to plane', 'A reference is missing.')
+      if (!p || !plane) return invalid(msg('dim.label.toPlane'), msg('dim.invalid.missing'))
       const d = dot(sub(p, plane.center), plane.normal)
       const foot = footOnPlane(plane, p)
       const range = toSurfaceRange(d, plane) ?? undefined
       return {
-        label: 'Distance to plane',
+        label: msg('dim.label.toPlane'),
         value: signedMm(d),
         raw: d,
         segment: [p, foot],
-        detail: `Signed along the plane normal: + is outside the surface.${
-          range ? ` To the measured surface itself ${signedRangeText(range, units)}.` : ''
-        }`,
+        detail: range ? msg('dim.detail.signed.surface', { range: signedRangeText(range, units) }) : msg('dim.detail.signed'),
         range,
         warning: overPatch(plane, foot)
           ? undefined
-          : 'The projection falls outside the measured plane patch.',
+          : msg('dim.warn.outsidePatch'),
       }
     }
 
     case 'dist-axis-axis': {
       const a = refAxis(fits[0])
       const b = refAxis(fits[1])
-      if (!a || !b) return invalid('Axis distance', 'A reference is missing.')
+      if (!a || !b) return invalid(msg('dim.label.axisDistance'), msg('dim.invalid.missing'))
       const fold = acuteAngle(a.dir, b.dir)
-      const detail = `Axes ${deg(fold)} apart`
+      const detail = msg('dim.detail.axesApart', { angle: deg(fold) })
 
       if (fold <= PARALLEL_MAX_DEG) {
         // Near-parallel: measured from the middle of axis A, which is stable
         // however slight the residual skew is.
         const foot = footOnLine(a.origin, b.origin, b.dir)
         const t = paramOnLine(a.origin, b.origin, b.dir)
-        const warnings: string[] = []
+        const warnings: Message[] = []
         if (fold > PARALLEL_WARN_DEG)
-          warnings.push(`The axes are ${deg(fold)} off parallel — the value depends on where along the axes it is taken.`)
+          warnings.push(msg('dim.warn.axesOffParallel', { angle: deg(fold) }))
         if (Math.abs(t) > b.halfLength * EXTENT_MARGIN)
-          warnings.push('Measured beyond the fitted section of the second axis.')
+          warnings.push(msg('dim.warn.beyondSecond'))
         return {
-          label: 'Axis distance',
+          label: msg('dim.label.axisDistance'),
           value: mm(len(sub(a.origin, foot))),
           raw: len(sub(a.origin, foot)),
           segment: [a.origin, foot],
           detail,
-          warning: warnings.length ? warnings.join(' ') : undefined,
+          warning: sentences(warnings),
         }
       }
 
@@ -672,78 +675,59 @@ export function evaluateDimension(
         Math.abs(c.t1) > a.halfLength * EXTENT_MARGIN ||
         Math.abs(c.t2) > b.halfLength * EXTENT_MARGIN
       ) {
-        return invalid(
-          'Axis distance',
-          `The axes are ${deg(fold)} apart and their closest approach lies outside the measured sections.`,
-        )
+        return invalid(msg('dim.label.axisDistance'), msg('dim.invalid.skewOutside', { angle: deg(fold) }))
       }
       return {
-        label: 'Axis distance',
+        label: msg('dim.label.axisDistance'),
         value: mm(len(sub(c.a, c.b))),
         raw: len(sub(c.a, c.b)),
         segment: [c.a, c.b],
         detail,
-        warning: `The axes are ${deg(fold)} apart — this is the distance at their closest approach.`,
+        warning: msg('dim.warn.closestApproach', { angle: deg(fold) }),
       }
     }
 
     case 'dist-axis-plane': {
       const axis = refAxis(fits[0])
       const plane = refPlane(fits[1])
-      if (!axis || !plane) return invalid('Axis to plane', 'A reference is missing.')
+      if (!axis || !plane) return invalid(msg('dim.label.axisToPlane'), msg('dim.invalid.missing'))
       const tilt = 90 - acuteAngle(axis.dir, plane.normal)
       if (tilt > PARALLEL_MAX_DEG) {
-        return invalid(
-          'Axis to plane',
-          `The axis is ${deg(tilt)} off parallel to the plane — there is no single distance. Use an angle dimension instead.`,
-        )
+        return invalid(msg('dim.label.axisToPlane'), msg('dim.invalid.axisNotParallel', { angle: deg(tilt) }))
       }
       const d = dot(sub(axis.origin, plane.center), plane.normal)
       const foot = footOnPlane(plane, axis.origin)
-      const warnings: string[] = []
-      if (tilt > PARALLEL_WARN_DEG)
-        warnings.push(
-          `The axis is ${deg(tilt)} off parallel — measured at the middle of its fitted section.`,
-        )
-      if (!overPatch(plane, foot))
-        warnings.push('The projection falls outside the measured plane patch.')
+      const warnings: Message[] = []
+      if (tilt > PARALLEL_WARN_DEG) warnings.push(msg('dim.warn.axisOffParallel', { angle: deg(tilt) }))
+      if (!overPatch(plane, foot)) warnings.push(msg('dim.warn.outsidePatch'))
       // The axis is an averaged feature with no surface of its own to
       // stray, so only the plane's form widens the reading.
       const range = toSurfaceRange(d, plane) ?? undefined
       return {
-        label: 'Axis to plane',
+        label: msg('dim.label.axisToPlane'),
         value: signedMm(d),
         raw: d,
         segment: [axis.origin, foot],
-        detail: range ? `To the measured surface itself ${signedRangeText(range, units)}` : undefined,
+        detail: range ? msg('dim.detail.toSurface', { range: signedRangeText(range, units) }) : undefined,
         range,
-        warning: warnings.length ? warnings.join(' ') : undefined,
+        warning: sentences(warnings),
       }
     }
 
     case 'dist-plane-plane': {
       const a = refPlane(fits[0])
       const b = refPlane(fits[1])
-      if (!a || !b) return invalid('Plane distance', 'A reference is missing.')
+      if (!a || !b) return invalid(msg('dim.label.planeDistance'), msg('dim.invalid.missing'))
       const fold = acuteAngle(a.normal, b.normal)
       if (fold > PARALLEL_MAX_DEG) {
-        return invalid(
-          'Plane distance',
-          `The planes are ${deg(fold)} apart — a distance between non-parallel planes has no meaning. Use an angle dimension instead.`,
-        )
+        return invalid(msg('dim.label.planeDistance'), msg('dim.invalid.planesNotParallel', { angle: deg(fold) }))
       }
       const s = dot(sub(a.center, b.center), b.normal)
       const d = Math.abs(s)
       const foot = footOnPlane(b, a.center)
-      const warnings: string[] = []
-      if (fold > PARALLEL_WARN_DEG)
-        warnings.push(
-          `The planes are ${deg(fold)} off parallel — the value depends on which plane is measured from.`,
-        )
-      if (!overPatch(b, foot))
-        warnings.push(
-          'The measured patches do not overlap — the distance is taken at the center of the first plane.',
-        )
+      const warnings: Message[] = []
+      if (fold > PARALLEL_WARN_DEG) warnings.push(msg('dim.warn.planesOffParallel', { angle: deg(fold) }))
+      if (!overPatch(b, foot)) warnings.push(msg('dim.warn.noOverlap'))
       // Surface to surface: a point of A at residual eA sits eA out along
       // A's normal, one of B at eB out along B's, so the separation along
       // B's normal is s + eA·(nA·nB) − eB — linear in both, so its extremes
@@ -763,29 +747,29 @@ export function evaluateDimension(
         range = [Math.min(...corners), Math.max(...corners)]
       }
       return {
-        label: 'Plane distance',
+        label: msg('dim.label.planeDistance'),
         value: mm(d),
         raw: d,
         segment: [a.center, foot],
-        detail: `Planes ${deg(fold)} off parallel${
-          range ? ` · surface to surface ${rangeText(range, units)}` : ''
-        }`,
+        detail: range
+          ? msg('dim.detail.planesOffParallel.surface', { angle: deg(fold), range: rangeText(range, units) })
+          : msg('dim.detail.planesOffParallel', { angle: deg(fold) }),
         range,
-        warning: warnings.length ? warnings.join(' ') : undefined,
+        warning: sentences(warnings),
       }
     }
 
     case 'angle-axis-axis': {
       const a = refAxis(fits[0])
       const b = refAxis(fits[1])
-      if (!a || !b) return invalid('Axis angle', 'A reference is missing.')
+      if (!a || !b) return invalid(msg('dim.label.axisAngle'), msg('dim.invalid.missing'))
       const v = acuteAngle(a.dir, b.dir)
       // Hinge the arc at the closest approach, with B's direction flipped
       // onto A's side so the drawn opening is the reported acute angle.
       const c = closestBetweenLines(a.origin, a.dir, b.origin, b.dir)
       const dirB = dot(a.dir, b.dir) < 0 ? scale(b.dir, -1) : b.dir
       return {
-        label: 'Axis angle',
+        label: msg('dim.label.axisAngle'),
         value: deg(v),
         raw: v,
         arc: { vertex: mid(c.a, c.b), dirA: a.dir, dirB },
@@ -795,7 +779,7 @@ export function evaluateDimension(
     case 'angle-axis-plane': {
       const axis = refAxis(fits[0])
       const plane = refPlane(fits[1])
-      if (!axis || !plane) return invalid('Axis – plane angle', 'A reference is missing.')
+      if (!axis || !plane) return invalid(msg('dim.label.axisPlaneAngle'), msg('dim.invalid.missing'))
       const v = 90 - acuteAngle(axis.dir, plane.normal)
       // Vertex where the axis pierces the plane (or under the axis middle
       // when it runs parallel); the second ray is the axis laid into the
@@ -812,7 +796,7 @@ export function evaluateDimension(
       const dirA = denom < 0 ? scale(axis.dir, -1) : axis.dir
       const inPlane = normalize(addScaled(dirA, plane.normal, -dot(dirA, plane.normal)))
       return {
-        label: 'Axis – plane angle',
+        label: msg('dim.label.axisPlaneAngle'),
         value: deg(v),
         raw: v,
         arc: { vertex, dirA, dirB: inPlane ?? plane.basisU },
@@ -822,7 +806,7 @@ export function evaluateDimension(
     case 'angle-plane-plane': {
       const a = refPlane(fits[0])
       const b = refPlane(fits[1])
-      if (!a || !b) return invalid('Plane angle', 'A reference is missing.')
+      if (!a || !b) return invalid(msg('dim.label.planeAngle'), msg('dim.invalid.missing'))
       // Fitted normals point out of the material, so the full 0–180° angle
       // is meaningful: opposing faces read 180°, a square corner 90°.
       const v = angleBetween(a.normal, b.normal)
@@ -842,32 +826,32 @@ export function evaluateDimension(
         vertex = footOnLine(vertex, p, normalize(hinge)!)
       }
       return {
-        label: 'Plane angle',
+        label: msg('dim.label.planeAngle'),
         value: deg(v),
         raw: v,
-        detail: v > 90 ? `Supplement ${deg(180 - v)}` : undefined,
+        detail: v > 90 ? msg('dim.detail.supplement', { angle: deg(180 - v) }) : undefined,
         arc: { vertex, dirA: a.normal, dirB: b.normal },
       }
     }
 
     case 'size-diameter': {
       const f = fits[0]
-      if (!hasDiameter(f)) return invalid('Diameter', 'The reference has no diameter.')
+      if (!hasDiameter(f)) return invalid(msg('dim.stem.diameter'), msg('dim.invalid.noDiameter'))
       const range = diameterRange(f) ?? undefined
       return {
-        label: 'Diameter',
+        label: msg('dim.stem.diameter'),
         value: mm(2 * f.radius),
         raw: 2 * f.radius,
         anchor: f.center,
         detail: range
-          ? `Gaussian mean · min ${bare(range[0], units)} · max ${bare(range[1], units)} ${unitWord(units)} from the radial extremes of the used points`
+          ? msg('dim.detail.diameterRange', { min: bare(range[0], units), max: bare(range[1], units), unit: unitWord(units) })
           : undefined,
         range,
       }
     }
 
     default:
-      return invalid('Dimension', `Unknown dimension type "${type}".`)
+      return invalid(msg('dim.label.dimension'), msg('dim.invalid.unknownType', { type }))
   }
 }
 
@@ -876,9 +860,9 @@ export function evaluateDimension(
  *  deviation *is* the excess, so the alarm takes the deviation's place
  *  rather than repeating it; a band keeps both, since the deviation from
  *  the nominal and the excess past the band are different numbers. */
-export function verdictLines(v: Verdict): string[] {
-  if (v.alarm && v.deviation === v.over) return [`${v.allowance} · ${v.alarm}`]
-  const first = `${v.allowance} · ${v.delta}`
+export function verdictLines(v: Verdict): Message[] {
+  if (v.alarm && v.deviation === v.over) return [msg('dim.join.dot', { a: v.allowance, b: v.alarm })]
+  const first = msg('dim.join.dot', { a: v.allowance, b: v.delta })
   return v.alarm ? [first, v.alarm] : [first]
 }
 
@@ -886,8 +870,8 @@ export function verdictLines(v: Verdict): string[] {
  *  names the elements it is about — read live, so a renamed plane renames
  *  the pin — and anything with a limit says how the value stands to it.
  *  Undefined when there is nothing to add. */
-export function pinNotes(row: EvaluatedDimension): string[] | undefined {
-  const notes: string[] = []
+export function pinNotes(row: EvaluatedDimension): Words[] | undefined {
+  const notes: Words[] = []
   if (dimensionTypeInfo(row.dim.type).family === 'tolerance') notes.push(row.title)
   if (row.verdict) notes.push(...verdictLines(row.verdict))
   return notes.length ? notes : undefined
@@ -942,7 +926,7 @@ export function evaluateDimensions(
         })
       : {
           label: info.label,
-          invalid: 'A referenced element is unavailable.',
+          invalid: msg('dim.invalid.unavailable'),
         }
     const verdict =
       dim.limit && value.raw !== undefined && !value.invalid

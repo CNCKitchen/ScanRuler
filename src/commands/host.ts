@@ -21,6 +21,7 @@ import { configureCommands, pluginBusy, useCommandActivity, watchSessionStores }
 import { useShell } from '../state/shellStore'
 import { useMark } from '../state/markStore'
 import { CommandError } from './types'
+import { english } from '../i18n'
 
 /** A project packed, or why it could not be. */
 export type PackedProject = { name: string; bytes: Uint8Array } | { error: string }
@@ -80,7 +81,7 @@ let host: CommandHost | null = null
 export function sessionBusy(): string | null {
   const s = useStore.getState()
   if (host?.session.imports.busy) return 'a file is being read'
-  if (s.busy) return s.statusText || 'it is working'
+  if (s.busy) return english(s.statusText) || 'it is working'
   if (useHistory.getState().restoring) return 'a step of the history is being restored'
   const d = useDeviation.getState()
   if (d.nominalBusy) return 'the reference is being read'

@@ -3,6 +3,8 @@
 // shared by constructions, dimensions and the alignment datums (in both
 // workspaces), and the name field of whatever is being edited.
 
+import type { Words } from '../i18n'
+import { useT } from '../i18n/react'
 import { providesRole, type RefRole } from '../core/elements/refs'
 import type { ElementKind } from '../core/types'
 import type { Element } from '../state/store'
@@ -42,9 +44,10 @@ export function NameField({
   onChange: (name: string) => void
   fallback?: string
 }) {
+  const t = useT()
   return (
     <label className="field">
-      <span>Name</span>
+      <span>{t('ref.name')}</span>
       <input type="text" data-test={testId} data-enter-confirms="" value={value} placeholder={fallback} onChange={(e) => onChange(e.target.value)} />
     </label>
   )
@@ -60,11 +63,12 @@ export function RefSelect({
   value,
   testId,
   picking,
-  placeholder = 'Select…',
+  placeholder,
   onChange,
   onPickNew,
 }: {
-  label: string
+  /** The slot's name: a message, or a name that is the same in every language. */
+  label: Words
   /** The elements that can fill this slot, in list order. */
   options: readonly { id: number; name: string }[]
   value: number | null
@@ -78,9 +82,10 @@ export function RefSelect({
   /** Offered on point slots: create the point by clicking the scan. */
   onPickNew?: () => void
 }) {
+  const t = useT()
   return (
     <label className="field">
-      <span>{label}</span>
+      <span>{t.words(label)}</span>
       <select
         data-test={testId}
         value={picking ? '__pick__' : (value ?? '')}
@@ -89,7 +94,7 @@ export function RefSelect({
           else onChange(e.target.value === '' ? null : Number(e.target.value))
         }}
       >
-        <option value="">{placeholder}</option>
+        <option value="">{placeholder ?? t('ref.select')}</option>
         {options.map((el) => (
           <option key={el.id} value={el.id}>
             {el.name}
@@ -99,7 +104,7 @@ export function RefSelect({
             the one the select shows selected then. */}
         {onPickNew && (
           <option value="__pick__">
-            {picking ? 'Picking — click the scan…' : '+ Pick point on scan…'}
+            {t(picking ? 'ref.picking' : 'ref.pickPoint')}
           </option>
         )}
       </select>

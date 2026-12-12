@@ -11,6 +11,7 @@ import { useStore } from '../state/store'
 import { assumedWarning, measuredDiameter, type SizedFit } from '../core/elements/assumed'
 import { useLength } from '../app/useUnits'
 import { useFieldUnits } from './NumberField'
+import { useT } from '../i18n/react'
 
 export function AssumedField({ fit }: { fit: SizedFit }) {
   const assumed = useStore((s) => s.draft?.assumed)
@@ -19,6 +20,7 @@ export function AssumedField({ fit }: { fit: SizedFit }) {
   // Held in millimetres, typed in the display units.
   const len = useLength()
   const u = useFieldUnits('length', undefined)
+  const t = useT()
 
   const measured = measuredDiameter(fit)
   const warning = assumed === undefined ? null : assumedWarning(measured, assumed, len.units)
@@ -39,29 +41,25 @@ export function AssumedField({ fit }: { fit: SizedFit }) {
     <>
       <label className="field">
         <span>
-          Assumed Ø
-          <InfoDot title="Assumed Ø">
+          {t('field.assumed')}
+          <InfoDot title={t('field.assumed')}>
             <p>
-              The diameter the feature was <b>designed</b> at, if you know it: what measures Ø{' '}
-              {len.units === 'in' ? '0.2495 in was probably drawn at Ø 0.25' : `5.98 ${len.word()} was probably drawn at Ø 6`}.
-              Leave it empty if you don't — nothing is guessed for you.
+              {t.rich(
+                'field.assumed.info.designed',
+                len.units === 'in' ? { measured: '0.2495 in', drawn: '0.25' } : { measured: `5.98 ${len.word()}`, drawn: '6' },
+              )}
             </p>
-            <p>
-              The element is drawn at this diameter, and the STEP export writes it instead of the
-              measured one, so CAD receives the feature as designed. Nothing measured changes: the
-              readouts, every dimension and every deviation map keep the fitted diameter. Elements
-              without one are drawn and exported as measured.
-            </p>
+            <p>{t('field.assumed.info.drawn')}</p>
           </InfoDot>
         </span>
         <span className="unitfield">
           <input
             ref={ref}
-            type="number"
+            type="number" lang="en"
             data-test="assumed-diameter"
             step={u.step(0.01)}
             min={u.min(0.001)}
-            placeholder={`measured ${len.fmt(measured, 3, { bare: true })}`}
+            placeholder={t('field.assumed.placeholder', { value: len.fmt(measured, 3, { bare: true }) })}
             defaultValue={shown}
             key={shown}
             onBlur={(e) => {
@@ -79,7 +77,7 @@ export function AssumedField({ fit }: { fit: SizedFit }) {
       </label>
       {warning !== null && (
         <p className="warnnote" data-test="assumed-warning">
-          ⚠ {warning}
+          ⚠ {t.words(warning)}
         </p>
       )}
     </>

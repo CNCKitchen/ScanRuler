@@ -24,28 +24,26 @@ import { absoluteOrientation } from '../core/deviation/absoluteOrientation'
 import { MIN_LOCAL_POINTS } from '../core/deviation/align'
 import type { Vec3 } from '../core/types'
 import { FitButton } from './FitButton'
-import { BrushNumber, BrushSlider } from './MarkTools'
+import { BrushNumber, BrushSlider, FaceAngleNumber, FaceAngleSlider } from './MarkTools'
 import { modLabel } from './platform'
 import { useLength } from '../app/useUnits'
+import { useT } from '../i18n/react'
 
 /** Below this the picked points are effectively on one line. */
 const MIN_CONDITIONING = 0.02
 
-/** The four things the left button can be doing on the scan's half: placing a
- *  point, or taking surface with one of the three marking gestures. Same
+/** The five things the left button can be doing on the scan's half: placing a
+ *  point, or taking surface with one of the four marking gestures. Same
  *  gestures, same words and same escape route as the marking tools in the
- *  panels — see MarkTools. */
-const GESTURES: { id: MarkGesture | null; icon: IconName; label: string; title: string }[] = [
-  {
-    id: null,
-    icon: 'pickPoints',
-    label: 'Pick points',
-    title: 'Click to place the next point, and orbit, pan and zoom as usual',
-  },
-  { id: 'window', icon: 'markWindow', label: 'Window', title: 'Drag a rectangle: every triangle inside it is selected' },
-  { id: 'brush', icon: 'markBrush', label: 'Brush', title: 'Drag over the surface with a round brush' },
-  { id: 'lasso', icon: 'markLasso', label: 'Lasso', title: 'Draw a free outline: everything inside it is selected' },
-]
+ *  panels — see MarkTools. Each is named by the keys of its label and its
+ *  tooltip. */
+const GESTURES = [
+  { id: null, icon: 'pickPoints', label: 'split.points', title: 'split.points.title' },
+  { id: 'window', icon: 'markWindow', label: 'mark.window', title: 'split.window.title' },
+  { id: 'brush', icon: 'markBrush', label: 'mark.brush', title: 'mark.brush.title' },
+  { id: 'lasso', icon: 'markLasso', label: 'mark.lasso', title: 'split.lasso.title' },
+  { id: 'face', icon: 'markFace', label: 'mark.face', title: 'split.face.title' },
+] as const satisfies readonly { id: MarkGesture | null; icon: IconName; label: string; title: string }[]
 
 function Half({
   title,
@@ -89,6 +87,8 @@ function Half({
   const markBackfaces = useMark((s) => s.backfaces)
   const markStraight = useMark((s) => s.straight)
   const brushDiameter = useMark((s) => s.diameter)
+  const faceAngle = useMark((s) => s.faceAngle)
+  const faceFollow = useMark((s) => s.faceFollow)
   const marks = channel !== undefined
 
   useEffect(() => {
@@ -136,15 +136,20 @@ function Half({
       gesture: markGesture,
       backfaces: markBackfaces,
       straight: markStraight,
+      faceAngle,
+      faceFollow,
     })
-  }, [marks, brushDiameter, markErase, markGesture, markBackfaces, markStraight])
+  }, [marks, brushDiameter, markErase, markGesture, markBackfaces, markStraight, faceAngle, faceFollow])
 
-  // Inverting the selection is done through this half while the picker is
-  // open — the main viewport stands aside, as it does for every gesture.
+  // Inverting the selection, and a row of triangles more or less of it, is
+  // done through this half while the picker is open — the main viewport
+  // stands aside, as it does for every gesture.
   useEffect(() => {
     if (!marks) return
     return useMark.subscribe((s, prev) => {
       if (s.inverts !== prev.inverts) sceneRef.current?.invertPaint()
+      if (s.grows !== prev.grows) sceneRef.current?.growPaint(1)
+      if (s.shrinks !== prev.shrinks) sceneRef.current?.growPaint(-1)
     })
   }, [marks])
 
@@ -165,18 +170,25 @@ function Half({
 /** The scan half's second line: what the left button does on it, and what has
  *  been selected so far. */
 function PickTools({ onClear }: { onClear: () => void }) {
-  // The same slice MarkTools draws: `inverts` is nothing this strip shows.
+  // The same slice MarkTools draws: the request counters are nothing this
+  // strip shows.
   const m = useMark(
     useShallow((s) => ({
       backfaces: s.backfaces,
       count: s.count,
       diameter: s.diameter,
       erase: s.erase,
+      faceAngle: s.faceAngle,
+      faceFollow: s.faceFollow,
       gesture: s.gesture,
+      grow: s.grow,
       invert: s.invert,
       setBackfaces: s.setBackfaces,
       setDiameter: s.setDiameter,
       setErase: s.setErase,
+      setFaceAngle: s.setFaceAngle,
+      setFaceFollow: s.setFaceFollow,
+      shrink: s.shrink,
       setGesture: s.setGesture,
       setStraight: s.setStraight,
       straight: s.straight,
@@ -185,6 +197,7 @@ function PickTools({ onClear }: { onClear: () => void }) {
   const modelSize = useStore((s) => s.modelSize)
   const brush = brushRange(modelSize)
   const short = m.count > 0 && m.count < MIN_LOCAL_POINTS
+  const t = useT()
 
   return (
     <div className="picktools" data-test="pick-tools">
@@ -195,13 +208,13 @@ function PickTools({ onClear }: { onClear: () => void }) {
             className={m.gesture === g.id ? 'withicon on' : 'withicon'}
             data-test={`pick-${g.id ?? 'points'}`}
             aria-pressed={m.gesture === g.id}
-            title={g.title}
+            title={t(g.title)}
             // Clicking the live gesture again hands the camera back and the
             // clicks back to picking — the same key disarms it.
             onClick={() => m.setGesture(m.gesture === g.id ? null : g.id)}
           >
             <Icon name={g.icon} size={16} />
-            {g.label}
+            {t(g.label)}
           </button>
         ))}
       </div>
@@ -217,10 +230,28 @@ function PickTools({ onClear }: { onClear: () => void }) {
           className={m.straight ? 'on' : ''}
           data-test="pick-straight"
           aria-pressed={m.straight}
-          title={`Each drag is a straight line from press to release — ${modLabel}-drag inverts this for one drag`}
+          title={t('split.straight.title', { mod: modLabel })}
           onClick={() => m.setStraight(!m.straight)}
         >
-          Straight
+          {t('split.straight')}
+        </button>
+      )}
+      {m.gesture === 'face' && (
+        <label className="picksize">
+          <span>∠</span>
+          <FaceAngleNumber angle={m.faceAngle} setAngle={m.setFaceAngle} testId="pick-face-angle" />
+          <FaceAngleSlider angle={m.faceAngle} setAngle={m.setFaceAngle} />
+        </label>
+      )}
+      {m.gesture === 'face' && (
+        <button
+          className={m.faceFollow ? 'on' : ''}
+          data-test="pick-face-follow"
+          aria-pressed={m.faceFollow}
+          title={t('split.face.follow.title')}
+          onClick={() => m.setFaceFollow(!m.faceFollow)}
+        >
+          {t('split.face.follow')}
         </button>
       )}
       {m.gesture !== null && (
@@ -229,40 +260,58 @@ function PickTools({ onClear }: { onClear: () => void }) {
             className={m.erase ? 'withicon on' : 'withicon'}
             data-test="pick-erase"
             aria-pressed={m.erase}
-            title="The gesture takes surface out of the selection instead of adding it — the right button always does, and Alt inverts either way"
+            title={t('split.erase.title')}
             onClick={() => m.setErase(!m.erase)}
           >
             <Icon name="erase" size={16} />
-            {m.erase ? 'Erasing' : 'Erase'}
+            {t(m.erase ? 'mark.erasing' : 'mark.erase')}
           </button>
           <button
             className={m.backfaces ? 'on' : ''}
             data-test="pick-backfaces"
             aria-pressed={m.backfaces}
-            title="Go through the part: take surface facing away from you and surface hidden behind nearer surface as well — off, a window or lasso takes only what you can see"
+            title={t('split.through.title')}
             onClick={() => m.setBackfaces(!m.backfaces)}
           >
-            ⧉ Through
+            {t('split.through')}
           </button>
         </>
       )}
       <button
+        className="withicon"
+        data-test="pick-grow"
+        disabled={m.count === 0}
+        title={t('split.grow.title')}
+        onClick={m.grow}
+      >
+        <Icon name="markGrow" size={16} />
+        {t('mark.grow')}
+      </button>
+      <button
+        className="withicon"
+        data-test="pick-shrink"
+        disabled={m.count === 0}
+        title={t('split.shrink.title')}
+        onClick={m.shrink}
+      >
+        <Icon name="markShrink" size={16} />
+        {t('mark.shrink')}
+      </button>
+      <button
         data-test="pick-invert"
         disabled={m.count === 0}
-        title="Select everything that is not selected and drop what is — to fit on all but a fixture or a riser, select it and invert"
+        title={t('split.invert.title')}
         onClick={m.invert}
       >
-        Invert selection
+        {t('split.invert')}
       </button>
       <button data-test="pick-clear" disabled={m.count === 0} onClick={onClear}>
-        Clear selection
+        {t('split.clear')}
       </button>
       <span className={short ? 'pickcount short' : 'pickcount'} data-test="pick-count">
         {m.count === 0
-          ? 'Nothing selected — the whole scan is fitted'
-          : short
-            ? `${m.count.toLocaleString('en-US')} points — too few to fit on, select more or clear it`
-            : `${m.count.toLocaleString('en-US')} points selected — only these are fitted`}
+          ? t('split.count.none')
+          : t(short ? 'split.count.few' : 'split.count.selected', { n: m.count })}
       </span>
     </div>
   )
@@ -317,6 +366,7 @@ export function SplitPicker({
   const markCount = useMark((s) => s.count)
   const markGesture = useMark((s) => s.gesture)
   const len = useLength()
+  const t = useT()
   // Borrowed once and kept: it is the scan's mask, and the scan outlives this
   // view.
   const channel = useMemo(() => scene.markingChannel(), [scene])
@@ -357,7 +407,7 @@ export function SplitPicker({
     <div className="splitpicker" data-test="split-picker">
       <div className="splitbody">
         <Half
-          title="Scan"
+          title={t('split.scan')}
           subtitle={scanName}
           geometry={scanGeometry}
           markers={scanMarkers}
@@ -368,7 +418,7 @@ export function SplitPicker({
           onPaintChange={(count) => useMark.getState().setCount(count)}
         />
         <Half
-          title="Reference"
+          title={t('split.reference')}
           subtitle={nominalName}
           geometry={nominalGeometry}
           markers={nominalMarkers}
@@ -381,19 +431,15 @@ export function SplitPicker({
         <div className="splitstep">
           <b>
             {selecting
-              ? 'Selecting the surface to fit on — drag on the scan'
+              ? t('split.step.selecting')
               : waitingFor === 'scan'
-                ? `Click point ${pairs.length + 1} on the scan`
-                : `Now click the same feature on the reference`}
+                ? t('split.step.scan', { index: pairs.length + 1 })
+                : t('split.step.reference')}
           </b>
           <span>
             {selecting
-              ? 'Left-drag selects, right-drag takes it back, Shift-drag still orbits · Pick points when you are done'
-              : degenerate
-                ? `${pairs.length} pairs, but they are nearly in a line — add one well away from it.`
-                : enough
-                  ? `${pairs.length} pairs — enough to align. More improves the starting guess.`
-                  : `${pairs.length} of 3 pairs. Spread them out: three points in a line cannot fix a rotation.`}
+              ? t('split.sub.selecting')
+              : t(degenerate ? 'split.sub.line' : enough ? 'split.sub.enough' : 'split.sub.more', { pairs: pairs.length })}
           </span>
         </div>
         <div className="splitpins">
@@ -410,19 +456,19 @@ export function SplitPicker({
         </div>
         <div className="grow" />
         {alignMessage && alignStatus === 'failed' && (
-          <span className="splitwarn">{alignMessage}</span>
+          <span className="splitwarn">{t.words(alignMessage)}</span>
         )}
         {solved && !degenerate && (
-          <span className="splitfit">picked spread {len.fmt(solved.rms, 2)}</span>
+          <span className="splitfit">{t('split.spread', { value: len.fmt(solved.rms, 2) })}</span>
         )}
         <button disabled={running || (!pairs.length && !pendingScan)} onClick={undoPair}>
-          Undo
+          {t('common.undo')}
         </button>
         <button disabled={running || (!pairs.length && !pendingScan)} onClick={clearPairs}>
-          Clear
+          {t('common.clear')}
         </button>
         <button data-test="split-cancel" disabled={running} onClick={onCancel}>
-          Cancel
+          {t('common.cancel')}
         </button>
         {running ? (
           <button
@@ -432,7 +478,7 @@ export function SplitPicker({
             onClick={onStop}
           >
             <span className="spinner" />
-            {alignStopping ? 'Stopping…' : 'Stop'}
+            {t(alignStopping ? 'split.stopping' : 'split.stop')}
           </button>
         ) : (
           <button
@@ -441,7 +487,7 @@ export function SplitPicker({
             disabled={!enough}
             onClick={onAlign}
           >
-            Align from these points
+            {t('split.align')}
           </button>
         )}
       </div>

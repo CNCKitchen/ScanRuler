@@ -13,6 +13,8 @@ import type { PlaneFit, Vec3 } from './types'
 export interface BasePlane {
   id: number
   name: string
+  /** Its name's key in the languages: t(plane.key). */
+  key: 'plane.x' | 'plane.y' | 'plane.z'
   normal: Vec3
   /** The plane's in-plane axes, u × v = normal: its own two coordinate axes
    *  in X, Y, Z order. */
@@ -23,9 +25,9 @@ export interface BasePlane {
 }
 
 export const BASE_PLANES: readonly BasePlane[] = [
-  { id: -1, name: 'XY plane', normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0], color: '#1877c0' },
-  { id: -2, name: 'YZ plane', normal: [1, 0, 0], basisU: [0, 1, 0], basisV: [0, 0, 1], color: '#e5534b' },
-  { id: -3, name: 'XZ plane', normal: [0, 1, 0], basisU: [0, 0, 1], basisV: [1, 0, 0], color: '#2e7d46' },
+  { id: -1, name: 'XY plane', key: 'plane.z', normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0], color: '#1877c0' },
+  { id: -2, name: 'YZ plane', key: 'plane.x', normal: [1, 0, 0], basisU: [0, 1, 0], basisV: [0, 0, 1], color: '#e5534b' },
+  { id: -3, name: 'XZ plane', key: 'plane.y', normal: [0, 1, 0], basisU: [0, 0, 1], basisV: [1, 0, 0], color: '#2e7d46' },
 ]
 
 /** A coordinate plane as the geometry a construction stands on: through the

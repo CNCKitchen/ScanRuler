@@ -12,6 +12,8 @@ import { COLORMAPS, colormapById, cssRgb, legendGradient } from '../core/field/c
 import { CREASE_ANGLE_DEG, CREASE_ANGLE_MAX, CREASE_ANGLE_MIN, CREASE_ANGLE_STEP, type CreaseMode } from '../core/geometry/crease'
 import { MESH_UNITS, type MeshUnits } from '../core/meshUnits'
 import { DISPLAY_UNITS } from '../core/units'
+import { LANGUAGES, setLanguage } from '../i18n/languages'
+import { useLanguage, useT } from '../i18n/react'
 import { AGENT_STATUS, useAgentLink } from '../commands/agentLink'
 import { betaOn, betaPlugins, pluginEnabled, plugins, setBetaOn } from '../plugins/registry'
 import { useHintPrefs } from '../state/hintStore'
@@ -96,6 +98,8 @@ export function SettingsModal() {
   const setColormap = usePrefs((s) => s.setColormap)
   const sectionLines = usePrefs((s) => s.sectionLines)
   const markSize = usePrefs((s) => s.markSize)
+  const t = useT()
+  const lang = useLanguage()
   const setMarkSize = usePrefs((s) => s.setMarkSize)
   const setSectionLines = usePrefs((s) => s.setSectionLines)
   const sheetLines = usePrefs((s) => s.sheetLines)
@@ -175,6 +179,27 @@ export function SettingsModal() {
           How the instrument looks and behaves. Remembered in this browser — nothing here is a
           property of the part, and none of it is saved with a project.
         </p>
+
+        <h3>{t('settings.language')}</h3>
+        <div className="setting">
+          <span id="language-label">{t('settings.language.label')}</span>
+          <select
+            data-test="language"
+            aria-labelledby="language-label"
+            value={lang}
+            onChange={(e) => void setLanguage(e.target.value)}
+          >
+            {LANGUAGES.map((l) => (
+              <option key={l.id} value={l.id} lang={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+          <small>
+            {t('settings.language.note')}
+            {LANGUAGES.find((l) => l.id === lang)?.partial && ` ${t('settings.language.partial')}`}
+          </small>
+        </div>
 
         <h3>Units</h3>
         <div className="setting">

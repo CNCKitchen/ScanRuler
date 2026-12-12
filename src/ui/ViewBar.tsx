@@ -105,7 +105,7 @@ export function ViewBar({
     disabled: fileName ? undefined : 'Load a scan first',
   }
   const scanSeeThrough: ViewSwitch = scanKey?.seeThrough ?? { on: translucent, set: setTranslucent, normal: false }
-  const scanMesh: ViewSwitch = { on: wireframe, set: setWireframe, normal: false }
+  const scanMesh: ViewSwitch = { on: wireframe, set: setWireframe, normal: scanKey?.meshNormal ?? false }
   const scanBackfaces: ViewSwitch = { on: showBackfaces, set: setShowBackfaces, normal: true }
   // Only a scan that came with colours has the switch.
   const scanColours: ViewSwitch = { on: showScanColors, set: setShowScanColors, normal: true }
@@ -165,7 +165,7 @@ export function ViewBar({
                 label="Mesh"
                 testId="toggle-wireframe"
                 value={scanMesh}
-                title="Draw the triangle edges on the scan, to see how fine it is and where it is patchy. The mesh comes up as you zoom in: from a distance the triangles are smaller than a pixel, and the edges fade out rather than turning the part black"
+                title="Draw the triangle edges on the scan, to see how fine it is and where it is patchy. The edges are lines for as long as there is room between them: from a distance, where the triangles are smaller than a pixel, they run together into a shade over the part rather than turning it black"
               />
               <PartOption
                 icon={<Icon name="backfaces" size={16} />}

@@ -59,6 +59,7 @@ import {
 import { identityRigid, rigidCompose, rigidInvert, rigidToColumnMajor } from '../core/deviation/rigid'
 import { sectionViewFrames, useSectionView } from '../state/sectionViewStore'
 import type { RefObject } from 'react'
+import { useT } from '../i18n/react'
 import type { PluginRuntime } from '../plugins/api'
 
 /** How long the inputs to the deformation animation must hold still before
@@ -202,6 +203,8 @@ export function useSceneSync({
   const markBackfaces = useMark((s) => s.backfaces)
   const markStraight = useMark((s) => s.straight)
   const brushDiameter = useMark((s) => s.diameter)
+  const faceAngle = useMark((s) => s.faceAngle)
+  const faceFollow = useMark((s) => s.faceFollow)
   const paintSession = painting && paintWorkspace
   const markSession = marking && markWorkspace
   // A plugin's workspace marks with the same tools, in a colour of its own —
@@ -229,6 +232,8 @@ export function useSceneSync({
       gesture: pluginMarkColor !== null && !pluginGestures ? null : markGesture,
       backfaces: markBackfaces,
       straight: markStraight,
+      faceAngle,
+      faceFollow,
     })
   }, [
     picking,
@@ -242,17 +247,22 @@ export function useSceneSync({
     markGesture,
     markBackfaces,
     markStraight,
+    faceAngle,
+    faceFollow,
   ])
 
-  // Inverting is asked for in a panel and done here — unless the split-screen
-  // picker is open, which turns the same mask through its own viewport. The
-  // scene only turns a marking a session has armed, and reports the result
-  // like a gesture's, so the panel that asked hears it the usual way.
+  // Inverting, and a row of triangles more or less, is asked for in a panel
+  // and done here — unless the split-screen picker is open, which moves the
+  // same mask through its own viewport. The scene only moves a marking a
+  // session has armed, and reports the result like a gesture's, so the panel
+  // that asked hears it the usual way.
   useEffect(
     () =>
       useMark.subscribe((s, prev) => {
-        if (s.inverts === prev.inverts || useDeviation.getState().picking) return
-        sceneRef.current?.invertPaint()
+        if (useDeviation.getState().picking) return
+        if (s.inverts !== prev.inverts) sceneRef.current?.invertPaint()
+        if (s.grows !== prev.grows) sceneRef.current?.growPaint(1)
+        if (s.shrinks !== prev.shrinks) sceneRef.current?.growPaint(-1)
       }),
     [sceneRef],
   )
@@ -358,8 +368,10 @@ export function useSceneSync({
   // itself, so the old geometry does not sit inside the new one.
   const editingElementId = draft?.editId
   const editingDimensionId = dimDraft?.editId
-  // The pins' figures are written in the units shown.
+  // The pins' figures are written in the units shown, their notes in the
+  // language on screen.
   const units = useUnits()
+  const t = useT()
   useEffect(() => {
     const items: OverlayElement[] = elements
       .filter((e) =>
@@ -409,7 +421,7 @@ export function useSceneSync({
         ).filter((r) => !r.value.invalid)
       : []
     const verdictOf = (r: EvaluatedDimension) => ({
-      notes: pinNotes(r),
+      notes: pinNotes(r)?.map((note) => t.words(note)),
       over: r.verdict ? !r.verdict.pass : false,
     })
     const pairs: OverlayPair[] = rows
@@ -491,6 +503,7 @@ export function useSceneSync({
     editingElementId,
     editingDimensionId,
     units,
+    t,
     peekElement,
     surfaceTints,
   ])

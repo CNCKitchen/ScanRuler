@@ -13,11 +13,16 @@ import { progressPhaseText, useTaskActivity } from '../state/taskActivity'
 import { useDeviation } from '../state/deviationStore'
 import { useThickness } from '../state/thicknessStore'
 import { useFlat } from '../state/flatStore'
+import { useT } from '../i18n/react'
 
 export function StatusStrip() {
   const busy = useStore((s) => s.busy)
-  const errorText = useStore((s) => s.errorText)
-  const statusText = useStore((s) => s.statusText)
+  // What the tool has to say comes as words to be said in the language on
+  // screen; the strip's own are still written here.
+  const t = useT()
+  const errorWords = useStore((s) => s.errorText)
+  const errorText = errorWords === null ? null : t.words(errorWords)
+  const statusText = t.words(useStore((s) => s.statusText))
   const elements = useStore((s) => s.elements)
   const draft = useStore((s) => s.draft)
   const openImprint = useStore((s) => s.openImprint)

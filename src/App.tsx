@@ -32,7 +32,6 @@ import {
 } from './core/section/frame'
 import { chainBounds, projectCut } from './core/section/slice'
 import { shadowFlatFits } from './core/section/shadow'
-import { elementKindInfo } from './core/elements/kinds'
 import { creationMethod, takesSurface } from './core/elements/construct'
 import { extensionOf, fitWindow, isExtendable, sideValue } from './core/elements/extend'
 import { roleOf } from './core/elements/refs'
@@ -81,6 +80,8 @@ import { SplitPicker } from './ui/SplitPicker'
 import { MARK_COLOR, mapHeld, useDeviation } from './state/deviationStore'
 import { usePrefs } from './state/prefsStore'
 import { boundLength, useLength } from './app/useUnits'
+import { msg, wordsOf } from './i18n'
+import { useT } from './i18n/react'
 import { lengthInputText, unitWord, type DisplayUnits } from './core/units'
 import { useShell } from './state/shellStore'
 import { useMark } from './state/markStore'
@@ -132,6 +133,7 @@ export default function App() {
 }
 
 function Workbench() {
+  const t = useT()
   const clientRef = useRef<MeshWorkerClient | null>(null)
   if (!clientRef.current) clientRef.current = new MeshWorkerClient()
   const sceneRef = useRef<SceneManager | null>(null)
@@ -256,9 +258,9 @@ function Workbench() {
           mesh.wireSlots,
           mesh.copyOf,
         )
-        useStore.getState().setStatus(creaseNote(mesh.crease, crease) ?? 'Sharp edges drawn sharp.')
+        useStore.getState().setStatus(creaseNote(mesh.crease, crease) ?? msg('status.crease.sharp'))
       } catch (e) {
-        useStore.getState().setStatus(e instanceof Error ? e.message : String(e))
+        useStore.getState().setStatus(wordsOf(e))
       }
     }, CREASE_SETTLE_MS)
     return () => {
@@ -611,9 +613,7 @@ function Workbench() {
     useStore.getState().startAlignment()
     useStore
       .getState()
-      .setStatus(
-        'Step 1 — pick 3 points on the face the part stands on, or choose a measured element.',
-      )
+      .setStatus(msg('status.align.step1'))
   }
 
   // The exports live in src/app/exports.ts — they read the stores directly,
@@ -858,9 +858,7 @@ function Workbench() {
     }
     if (!store.draft) {
       store.setStatus(
-        store.dimDraft
-          ? 'Nothing selectable there — click a fitted element (coloured surface or shape).'
-          : 'Pick an element type in the panel to start a new fit.',
+        msg(store.dimDraft ? 'status.nothingSelectable' : 'status.pickKind'),
       )
       return
     }
@@ -911,9 +909,9 @@ function Workbench() {
     const section = store.sectionDraft
     if (!section) return
     if (!section.axis) {
-      store.setStatus('Choose what to cut across first — an element or a coordinate plane — then click the scan to move the plane there.')
+      store.setStatus(msg('status.section.axisFirst'))
     } else if (isShadow(section)) {
-      store.setStatus('A shadow is the same outline wherever its plane lies — it is drawn in the middle of the part.')
+      store.setStatus(msg('status.section.shadowAnywhere'))
     } else {
       const offset = offsetThrough(section.axis, point)
       if (offset !== null) store.setSectionDraftOffset(offset)
@@ -960,9 +958,7 @@ function Workbench() {
           moveSectionTo(hit.point)
           return
         }
-        store.setStatus(
-          `${el.name} has no direction to cut across — choose a plane, cylinder, cone, line or circle.`,
-        )
+        store.setStatus(msg('status.section.noDirection', { name: el.name }))
         return
       }
       store.setSectionDraftRef(store.sectionDraft.ref === id ? null : id)
@@ -973,9 +969,7 @@ function Workbench() {
       if (method.mode !== 'construct') return
       if (blockedRefs(store.draft.editId, store.elements).has(id)) {
         store.setStatus(
-          id === store.draft.editId
-            ? `${el.name} cannot be built on itself.`
-            : `${el.name} is built on the element being edited — it cannot be a source of it.`,
+          msg(id === store.draft.editId ? 'status.source.itself' : 'status.source.dependent', { name: el.name }),
         )
         return
       }
@@ -995,7 +989,7 @@ function Workbench() {
           (!sl.kinds || sl.kinds.includes(el.kind)),
       )
       if (slot >= 0) store.setDraftRef(slot, id)
-      else store.setStatus(`No open slot takes ${el.name} in this construction.`)
+      else store.setStatus(msg('status.source.noSlot', { name: el.name }))
       return
     }
     if (store.alignDraft) {
@@ -1036,15 +1030,18 @@ function Workbench() {
       }
     }
     store.setStatus(
-      method.mode === 'construct'
-        ? `Editing ${el.name} — change its sources or numbers, then save.`
-        : draft.selection
-          ? `Editing ${el.name} — add to or rub out the marked surface, then save.`
-          : method.mode === 'pick'
-            ? draft.kind === 'point'
-              ? `Editing ${el.name} — click the scan to move the point, then save.`
-              : `Editing ${el.name} — click the scan to pick a fresh set of points, then save.`
-            : `Editing ${el.name} — click the scan to re-pick the surface, then save.`,
+      msg(
+        method.mode === 'construct'
+          ? 'status.edit.construct'
+          : draft.selection
+            ? 'status.edit.marked'
+            : method.mode === 'pick'
+              ? draft.kind === 'point'
+                ? 'status.edit.point'
+                : 'status.edit.picks'
+              : 'status.edit.surface',
+        { name: el.name },
+      ),
     )
   }
 
@@ -1053,7 +1050,7 @@ function Workbench() {
   const handleDimensionPick = (slot: number) => {
     clearPreview()
     useStore.getState().beginDimensionPick(slot)
-    useStore.getState().setStatus('Click the point on the scan you want to measure to.')
+    useStore.getState().setStatus(msg('status.pickPoint'))
   }
 
   /** Switch between clicking a point and marking the surface by hand. Both
@@ -1066,9 +1063,7 @@ function Workbench() {
     clearPaint()
     store.setSelectMode(mode)
     if (store.draft) store.setDraftPicks([])
-    store.setStatus(
-      mode === 'paint' ? PICK_MARK_TOOL_STATUS : 'Click a point on the surface you want to measure.',
-    )
+    store.setStatus(mode === 'paint' ? PICK_MARK_TOOL_STATUS : msg('status.pickSurface'))
   }
 
   /** The box emptied and the kind kept in hand — Escape's first step on a
@@ -1081,7 +1076,7 @@ function Workbench() {
     clearPaint()
     store.restartDraft()
     const method = creationMethod(draft.kind, draft.method)
-    store.setStatus(method.mode === 'construct' ? 'Select the source elements in the panel.' : method.hint)
+    store.setStatus(method.mode === 'construct' ? msg('status.selectSources') : method.hint)
   }
 
   const handleUndoPick = () => {
@@ -1124,7 +1119,13 @@ function Workbench() {
     useStore
       .getState()
       .setStatus(
-        `${editing ? 'The edit is' : `The ${elementKindInfo(draft.kind).noun} is`} back with its ${selection.length.toLocaleString('en-US')} marked points — add to or rub out the marking, then ${editing ? 'save' : 'create'}.`,
+        editing
+          ? msg('status.restored.edit', { n: selection.length })
+          : msg('status.restored.new', {
+              kind: draft.kind,
+              noun: msg(`kind.${draft.kind}.noun`),
+              n: selection.length,
+            }),
       )
   }
 
@@ -1138,9 +1139,7 @@ function Workbench() {
     clearPaint()
     useStore
       .getState()
-      .setStatus(
-        'Click the element or coordinate plane to cut along in the viewport, or choose it in the panel.',
-      )
+      .setStatus(msg('status.section.start'))
   }
 
   const handleEditSection = (id: number) => {
@@ -1151,7 +1150,7 @@ function Workbench() {
     if (sec)
       useStore
         .getState()
-        .setStatus(`Editing ${sec.name} — slide or tilt the plane, click the scan to move it there, or choose another element, then save.`)
+        .setStatus(msg('status.section.edit', { name: sec.name }))
   }
 
   const handleDeleteSection = (id: number) => useStore.getState().removeSection(id)
@@ -1175,7 +1174,9 @@ function Workbench() {
     useStore
       .getState()
       .setStatus(
-        `${sec?.name ?? 'Section'} ${editing ? 'updated' : 'created'} — measure it in the 2D Measure workspace.`,
+        msg(editing ? 'status.section.updated' : 'status.section.created', {
+          name: sec?.name ?? msg('status.aSection'),
+        }),
       )
   }
 
@@ -1640,8 +1641,9 @@ function Workbench() {
     hoverSink.current = fn
   }).current
   const scanSlot: StartSlot = {
-    role: 'Scan',
-    what: 'The part as measured',
+    role: 'Scan', // i18n-ok: the tile's id, which its ring and its tests go by
+    label: t('start.scan'),
+    what: t('start.scan.what'),
     name: fileName,
     onOpen: (f) => void openFile(f),
   }
@@ -1668,7 +1670,7 @@ function Workbench() {
   const openSample = () =>
     fetchSampleScan()
       .then(openFile)
-      .catch((e: unknown) => useStore.setState({ errorText: e instanceof Error ? e.message : String(e) }))
+      .catch((e: unknown) => useStore.setState({ errorText: wordsOf(e) }))
 
   return (
     <div className="app">
@@ -1961,7 +1963,7 @@ function Workbench() {
                     : 'Deviation from a nominal part'
                   : onThickness
                     ? 'Wall thickness'
-                    : 'Fitting elements'
+                    : t('start.measure.title')
               }
               blurb={
                 active?.startPane
@@ -1972,7 +1974,7 @@ function Workbench() {
                     : 'Load both, then best-fit the scan onto the reference and read the difference off the part. Scan and reference as STL, PLY, OBJ, 3MF or GLB in millimetres or a STEP file straight from CAD — everything stays in this browser.'
                   : onThickness
                     ? 'Load a scan and measure how thick its walls are, everywhere at once. No reference model, no alignment. STL, PLY, OBJ, 3MF, GLB or STEP, in millimetres — everything stays in this browser.'
-                      : 'Load a scan, then pick features on it to fit spheres, cylinders and planes and measure between them. STL, PLY, OBJ, 3MF, GLB or STEP, in millimetres — everything stays in this browser.'
+                      : t('start.measure.blurb')
               }
               slots={startSlots}
               onOpenSample={openSample}
@@ -2025,15 +2027,15 @@ function Workbench() {
                 : 'UNCALIBRATED — the file declares no scale, so sizes are pixels. Calibrate against a known length in the panel.'}
             </div>
           )}
-          {stageHint && workspace === 'elements' && <div className="hintchip">{stageHint}</div>}
+          {stageHint && workspace === 'elements' && <div className="hintchip">{t.words(stageHint)}</div>}
           {!stageHint && workspace === 'elements' && fileName && hintText && (
             <div className="hintchip" data-test="hint-chip">
-              {hintText}
+              {t.words(hintText)}
             </div>
           )}
           {markHint && !picking && (
             <div className="hintchip" data-test="mark-chip">
-              {markHint}
+              {t.words(markHint)}
             </div>
           )}
           {/* What another workspace's plugin has to say about this one — see
@@ -2044,12 +2046,12 @@ function Workbench() {
             </div>
           )}
           <BusyOverlay />
-          {errorText && <div className="toast">{errorText}</div>}
+          {errorText && <div className="toast">{t.words(errorText)}</div>}
           {dragging && (
             <div className="drop-overlay">
               {onFlat
                 ? 'Drop your PNG / JPEG / PDF scan here'
-                : `Drop your STL / PLY / OBJ / 3MF / GLB${onDeviation ? ' / STEP' : ''} here`}
+                : t('start.dropOverlay', { formats: onDeviation ? 'STL / PLY / OBJ / 3MF / GLB / STEP' : 'STL / PLY / OBJ / 3MF / GLB' })}
             </div>
           )}
         </div>

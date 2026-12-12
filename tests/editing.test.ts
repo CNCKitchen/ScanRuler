@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { blockedRefs, draftColorOf, useStore } from '../src/state/store'
 import { evaluateDimensions } from '../src/core/dimensions'
 import type { Vec3 } from '../src/core/types'
+import { english } from '../src/i18n'
 
 const store = () => useStore.getState()
 
@@ -32,7 +33,7 @@ function construct(kind: 'point' | 'line' | 'plane', method: string, refs: numbe
   refs.forEach((r, i) => store().setDraftRef(i, r))
   params.forEach((p, i) => store().setDraftParam(i, p))
   const id = store().commitDraft()
-  if (id === null) throw new Error(`${method} was not created: ${store().draft?.message}`)
+  if (id === null) throw new Error(`${method} was not created: ${english(store().draft?.message ?? '')}`)
   return id
 }
 

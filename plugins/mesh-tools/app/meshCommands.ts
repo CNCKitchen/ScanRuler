@@ -57,7 +57,7 @@ import { buildReducedMesh } from './exportReduced'
 import { buildTrimmedMesh } from './exportTrimmed'
 import { MESH_FORMATS, type MeshFormat } from '../../../src/core/exportMesh'
 import { editOut, partsOut, pieceOut, pointOut, reductionOut, wrapOut } from './meshReadout'
-import { meshToolsSession, type EditLanded, type MeshToolsSession } from './meshToolsSession'
+import { meshToolsSession, type EditLanded, type Marking, type MeshToolsSession } from './meshToolsSession'
 import { errorMessage } from '../../../src/commands/types'
 
 type Ref = number | string
@@ -423,6 +423,15 @@ const removeIslands: Command<{ size?: number }> = {
     ),
 }
 
+/** A region for what takes triangles — Delete, Flip. The marking on screen
+ *  goes with the triangles that show marked: it tells the two sides of a
+ *  sharp edge apart, which its vertices alone do not. A region named by a
+ *  box, a sphere or vertices is its vertices. */
+function withTriangles(region: RegionIn, vertices: Uint32Array): Uint32Array | Marking {
+  if (region !== 'marked') return vertices
+  return { vertices, triangles: requireScene('A region marked on the part').paintedTriangles() }
+}
+
 const deleteMarked: Command<{ region: RegionIn }> = {
   name: 'delete_marked',
   title: 'Delete surface',
@@ -436,7 +445,7 @@ const deleteMarked: Command<{ region: RegionIn }> = {
     return editAnswer(
       await step('delete surface', 'Deleting the surface', async () => {
         inHand('delete')
-        return session().deleteMarked(vertices, { inStep: true })
+        return session().deleteMarked(withTriangles(region, vertices), { inStep: true })
       }, true),
     )
   },
@@ -455,7 +464,7 @@ const flipNormals: Command<{ region?: RegionIn }> = {
     return editAnswer(
       await step(vertices ? 'flip the normals of a region' : 'flip the normals', 'Flipping', async () => {
         inHand('flip')
-        return session().flipScan(vertices, { inStep: true })
+        return session().flipScan(vertices && region !== undefined ? withTriangles(region, vertices) : null, { inStep: true })
       }, true),
     )
   },

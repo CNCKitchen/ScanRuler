@@ -6,6 +6,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { installPlugins } from './plugins/registry'
+import { setLanguage, startLanguage } from './i18n/languages'
 
 // Escape while a dropdown's list is open closes the list and nothing else.
 // Where the browser draws the list in the page (`appearance: base-select`,
@@ -42,8 +43,13 @@ document.addEventListener('contextmenu', (e) => {
   e.preventDefault()
 })
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+// The language first, so the first frame is already in it: English is part
+// of the app, any other is fetched. One that will not load leaves English.
+const lang = startLanguage()
+void (lang === 'en' ? Promise.resolve(true) : setLanguage(lang, false)).then(() =>
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  ),
 )

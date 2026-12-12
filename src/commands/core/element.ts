@@ -38,6 +38,7 @@ import { roundTo } from '../../core/round'
 import { CommandError, type Command } from '../types'
 import { requireMeasureFree, showWorkspace, waitFor } from './common'
 import { measureRef } from './dimension'
+import { english } from '../../i18n'
 
 /** The kinds a fit on the scan makes: the five fitted ones, a point picked
  *  on it, and a circle through picked points. */
@@ -111,7 +112,7 @@ function finishAndCreate(f: Finishing): number {
   const store = useStore.getState()
   const d = store.draft
   if (!d || d.status !== 'ready' || !d.fit) {
-    throw new CommandError('failed', d?.message ?? 'Nothing was measured there.')
+    throw new CommandError('failed', english(d?.message ?? 'Nothing was measured there.'))
   }
   if (f.assumed !== undefined) {
     if (!hasDiameter(d.fit)) throw new CommandError('invalid_input', `A ${d.fit.kind} has no diameter to assume.`)
@@ -584,7 +585,7 @@ const construct: Command<{
     if (method.mode !== 'construct') throw new CommandError('invalid_input', `"${input.method}" works on the scan — use element.fit.`)
     const refs = input.refs ?? []
     if (refs.length !== method.slots.length) {
-      throw new CommandError('invalid_input', `${method.label} takes ${method.slots.length} source element${method.slots.length === 1 ? '' : 's'} (${method.slots.map((s) => s.label).join(', ') || 'none'}), not ${refs.length}.`)
+      throw new CommandError('invalid_input', `${english(method.label)} takes ${method.slots.length} source element${method.slots.length === 1 ? '' : 's'} (${method.slots.map((s) => english(s.label)).join(', ') || 'none'}), not ${refs.length}.`)
     }
     // A coordinate plane by name stands in a plane's slot: made a plane
     // element (coordinatePlane) once the whole input has passed.
@@ -598,7 +599,7 @@ const construct: Command<{
       // a point (its ring's centre) too.
       const plays = providesRole(kind, slot.role)
       if (!plays || (slot.kinds && !slot.kinds.includes(kind))) {
-        throw new CommandError('invalid_input', `${el?.name ?? name} cannot be “${slot.label}” — that takes a ${slot.kinds?.join(' or ') ?? slot.role}.`)
+        throw new CommandError('invalid_input', `${el?.name ?? name} cannot be “${english(slot.label)}” — that takes a ${slot.kinds?.join(' or ') ?? slot.role}.`)
       }
       return el ? el.id : axis!
     })
@@ -610,11 +611,11 @@ const construct: Command<{
           const v = (given as Record<string, unknown>)[p.key]
           // A number the method starts with (Max gap) may be left out.
           if (v === undefined && p.initial !== undefined) return p.initial
-          if (typeof v !== 'number' || !Number.isFinite(v)) throw new CommandError('invalid_input', `params.${p.key} (${p.label}) is required.`)
+          if (typeof v !== 'number' || !Number.isFinite(v)) throw new CommandError('invalid_input', `params.${p.key} (${english(p.label)}) is required.`)
           return v
         })
     if (values.length !== typed.length) {
-      throw new CommandError('invalid_input', `${method.label} takes ${typed.length} number${typed.length === 1 ? '' : 's'} (${typed.map((p) => p.key).join(', ') || 'none'}), not ${values.length}.`)
+      throw new CommandError('invalid_input', `${english(method.label)} takes ${typed.length} number${typed.length === 1 ? '' : 's'} (${typed.map((p) => p.key).join(', ') || 'none'}), not ${values.length}.`)
     }
     const m = commandHost().session.measure
     showWorkspace('elements')
@@ -647,10 +648,10 @@ const construct: Command<{
         // read it off first. Its params run normal, point, rms, matched, sampled.
         const d = useStore.getState().draft
         if (d?.method === 'plane-symmetry' && d.params.length >= 9) {
-          symmetry = { rms: d.params[6], matched: d.params[7], sampled: d.params[8], ...(d.note ? { note: d.note } : {}) }
+          symmetry = { rms: d.params[6], matched: d.params[7], sampled: d.params[8], ...(d.note ? { note: english(d.note) } : {}) }
         }
       } else if (input.vertices || input.seed !== undefined) {
-        throw new CommandError('invalid_input', `${method.label} takes no marked surface and no seed.`)
+        throw new CommandError('invalid_input', `${english(method.label)} takes no marked surface and no seed.`)
       }
       const id = finishAndCreate(input)
       return { element: created(id), ...(made.length > 0 ? { made } : {}), ...(symmetry ? { symmetry } : {}) }

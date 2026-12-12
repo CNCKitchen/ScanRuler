@@ -41,6 +41,7 @@ import { guideRead, listGuides } from './guides'
 import { describeView } from './core/view'
 import { serverTooOld } from './agentLink'
 import { pageStale, STALE_PAGE } from './stalePage'
+import { english } from '../i18n'
 
 // ---- Workspaces -------------------------------------------------------------
 
@@ -117,7 +118,7 @@ export function describeElement(el: Element) {
     ...(el.assumed !== undefined ? { assumed: el.assumed } : {}),
     ...(el.orient ? { orient: el.orient } : {}),
     ...(el.extend ? { extend: el.extend } : {}),
-    ...(el.message ? { message: el.message } : {}),
+    ...(el.message ? { message: english(el.message) } : {}),
   }
 }
 
@@ -131,7 +132,7 @@ export function describeDimension({ dim, title, value, verdict }: EvaluatedDimen
     family: info.family,
     title,
     refs: [...dim.refs],
-    label: value.label,
+    label: english(value.label),
     value: value.invalid ? null : (value.raw ?? null),
     unit: info.unit,
     display: value.value ?? null,
@@ -145,15 +146,15 @@ export function describeDimension({ dim, title, value, verdict }: EvaluatedDimen
             pass: verdict.pass,
             deviation: verdict.deviation,
             over: verdict.over,
-            allowance: verdict.allowance,
-            ...(verdict.alarm ? { alarm: verdict.alarm } : {}),
+            allowance: english(verdict.allowance),
+            ...(verdict.alarm ? { alarm: english(verdict.alarm) } : {}),
           },
         }
       : {}),
     ...(value.range ? { range: value.range } : {}),
-    ...(value.detail ? { detail: value.detail } : {}),
-    ...(value.warning ? { warning: value.warning } : {}),
-    ...(value.invalid ? { invalid: value.invalid } : {}),
+    ...(value.detail ? { detail: english(value.detail) } : {}),
+    ...(value.warning ? { warning: english(value.warning) } : {}),
+    ...(value.invalid ? { invalid: english(value.invalid) } : {}),
   }
 }
 
@@ -177,7 +178,7 @@ export function describeSection(sec: Section) {
     plane: { origin: sec.frame.origin, normal: sec.frame.normal, basisU: sec.frame.basisU, basisV: sec.frame.basisV },
     chains: sec.cut ? sec.cut.offsets.length - 1 : null,
     ...(sec.kind === 'shadow' ? { kind: 'shadow', ...shadowFigures(sec) } : {}),
-    ...(sec.message ? { message: sec.message } : {}),
+    ...(sec.message ? { message: english(sec.message) } : {}),
   }
 }
 

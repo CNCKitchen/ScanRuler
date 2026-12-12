@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useTaskActivity } from '../state/taskActivity'
+import { MessageError } from '../i18n'
 
 let nextWorkerId = 0
 
@@ -57,7 +58,7 @@ export class WorkerRpc {
       const entry = this.pending.get(data.requestId)
       if (!entry) return
       this.pending.delete(data.requestId)
-      if (data.type === 'error') entry.reject(new Error(data.message))
+      if (data.type === 'error') entry.reject(data.words ? new MessageError(data.words) : new Error(data.message))
       else entry.resolve(data)
     }
     worker.onerror = (error) => {

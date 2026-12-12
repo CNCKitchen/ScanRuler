@@ -3,11 +3,13 @@
 // build under public/samples/, so a self-hosted copy has it too, and opens by
 // the path a dropped file takes.
 
+import { msg, MessageError } from '../i18n'
+
 /** The file under public/samples/. */
 const SAMPLE_NAME = 'fridgeBracket_01-reduced.3mf'
 
 /** What the start page says of the sample. */
-export const SAMPLE_DETAIL = 'A fridge bracket, 288,582 triangles, 4 MB'
+export const SAMPLE_DETAIL = msg('start.sample.detail')
 
 /** The sample as a file to open, from where this build is served. */
 export async function fetchSampleScan(base: string = import.meta.env.BASE_URL): Promise<File> {
@@ -15,8 +17,11 @@ export async function fetchSampleScan(base: string = import.meta.env.BASE_URL): 
   try {
     res = await fetch(`${base.replace(/\/*$/, '/')}samples/${SAMPLE_NAME}`)
   } catch {
-    throw new Error('The sample scan could not be fetched. Check the connection and try again.')
+    throw new MessageError(msg('start.sample.unreachable'))
   }
-  if (!res.ok) throw new Error(`The sample scan could not be fetched: ${res.status} ${res.statusText}`.trimEnd() + '.')
+  if (!res.ok) {
+    const status = `${res.status} ${res.statusText}`.trimEnd() // i18n-ok: the server's own answer
+    throw new MessageError(msg('start.sample.refused', { status }))
+  }
   return new File([await res.arrayBuffer()], SAMPLE_NAME)
 }

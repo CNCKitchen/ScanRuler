@@ -142,6 +142,20 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
       useOrigin.getState().setPlanes(outside)
     }
   }, [onMesh])
+  // The mesh is drawn on the part in Mesh Tools until switched off there —
+  // its triangles are what the tools work on — by the same bargain: leaving,
+  // the other workspaces get back how they drew the scan, and what was
+  // chosen here is kept for the next visit.
+  const meshDrawn = useRef(true)
+  useEffect(() => {
+    if (!onMesh) return
+    const outside = useStore.getState().wireframe
+    useStore.getState().setWireframe(meshDrawn.current)
+    return () => {
+      meshDrawn.current = useStore.getState().wireframe
+      useStore.getState().setWireframe(outside)
+    }
+  }, [onMesh])
   const fileName = useStore((s) => s.fileName)
   const report = useMeshTools((s) => s.report)
   const applied = useMeshTools(reductionApplied)
@@ -349,6 +363,7 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
     // scan's eye in the parts list; with one, what is on the stage is the
     // tool's to say.
     scanKey: {
+      meshNormal: true,
       shown: {
         on: !showReduced && wrapShown !== 'wrap' && (!listing || scanListed),
         set: (on) => useMeshTools.getState().setPartShown('scan', on),

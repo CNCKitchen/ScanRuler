@@ -11,6 +11,7 @@ import { orthoBasis } from '../../core/fit/linalg'
 import { roundTo } from '../../core/round'
 import type { Vec3 } from '../../core/types'
 import { normalize } from '../../core/vec'
+import { english } from '../../i18n'
 import { alignCenterOf, alignmentPreview, useStore, type AlignSlot } from '../../state/store'
 import { commandHost } from '../host'
 import { elementRefSchema, measuredElement, requireScan, type ElementRef } from '../refs'
@@ -97,7 +98,7 @@ async function applyOpenBox(keepFree = false): Promise<Rigid> {
   const ad = s.alignDraft
   if (!ad) throw new CommandError('internal', 'The alignment box is not open.')
   const { preview, error } = alignmentPreview(ad, s.elements, s.modelSize, keepFree ? null : alignCenterOf(s))
-  if (!preview) throw new CommandError('invalid_input', error ?? 'The alignment needs a levelling face or a zero point.')
+  if (!preview) throw new CommandError('invalid_input', error ? english(error) : 'The alignment needs a levelling face or a zero point.')
   if (!(await commandHost().session.alignment.applyAlignment(preview.rigid))) {
     throw new CommandError('failed', lastError('The alignment could not be applied.'))
   }
@@ -146,6 +147,12 @@ function originCoords(input: { primary?: Slot; primaryAxis?: AxisDir; secondary?
   own(input.primary, input.primaryAxis ?? 'z-', true)
   own(input.secondary, input.secondaryAxis ?? 'x+', false)
   return [0, 1, 2].filter((i) => !owned.has(i))
+}
+
+/** The note on the proposal standing in the alignment box, as the agent reads it. */
+function proposalNote(): string | undefined {
+  const note = useStore.getState().alignDraft?.proposal
+  return note === undefined ? undefined : english(note)
 }
 
 /** Where the origin's point stands before the alignment: an element's
@@ -323,7 +330,7 @@ const auto: Command<{ level?: AutoAlignLevel; detail?: Detail }> = {
       if (!tilts) {
         throw new CommandError('failed', lastError('Auto-align found no pose.'))
       }
-      const note = useStore.getState().alignDraft?.proposal
+      const note = proposalNote()
       // Looked at in the scan's frame as it stands, before the pose moves it.
       const inside = tilts.largest ? await facesIn(tilts.largest) : null
       const square = squareOut(tilts)
@@ -357,7 +364,7 @@ const symmetry: Command<{ detail?: Detail }> = {
       if (!(await commandHost().session.alignment.proposeSymmetry())) {
         throw new CommandError('failed', lastError('No symmetry plane was found.'))
       }
-      const note = useStore.getState().alignDraft?.proposal
+      const note = proposalNote()
       return applied(await applyOpenBox(), detail, { note })
     } finally {
       closeBox()

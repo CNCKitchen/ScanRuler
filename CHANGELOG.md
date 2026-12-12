@@ -5,6 +5,81 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.15.0 — 2026-12-12
+
+- **Marking: take a face at a click, and a row of triangles more or less**
+  (2026-12-12). The marking tools have a fourth gesture, **Face**: a click
+  marks the surface round the spot clicked that faces the same way, up to
+  where it has turned away by more than the **Face angle** (30° to start) —
+  a flat up to its edges — and a drag takes every face the cursor passes
+  over. The face is read off the triangles, with nothing fitted, against
+  the surface at the click and not the one triangle under it, so a rough
+  scan does not throw it. **Follow curved surfaces** measures the angle
+  from each triangle to the next instead, for a mesh with crisp edges: the
+  face goes all the way round a bore or a fillet and ends at the first edge
+  sharper than the angle. **Expand** and **Contract** take whatever is
+  marked one row of triangles further out — every triangle that touches the
+  marking, at an edge or at a corner — or back in. A marking is now kept
+  apart on the two sides of a sharp edge (one past the **Sharp edges**
+  angle, 30° to start), so a row stops there: from the floor of a debossed
+  letter, Expand takes its walls, whole, and nothing of the face the letter
+  is sunk into, and Contract leaves the floor again. Before, a triangle of
+  that face showed marked as soon as its corners all lay on a marked rim —
+  and **Delete marked** and **Flip normals** took it too; they now take
+  exactly the triangles that show marked. Marked surface also ends on the
+  triangles' edges at any zoom: seen close, a long triangle beside the
+  marking — a mesh out of CAD — wore a band of its colour along the shared
+  edge, and an element's tint did the same. Being the shared
+  tools, they are everywhere surface is marked: a hand-marked element, the
+  local fine fit and the point picker's selection, Delete marked, Flip
+  normals, Smooth, Shrink/expand and Trim to scan in Mesh Tools, and a
+  surface's region in Reverse engineer.
+- **The mesh drawn on the part reads, and Mesh Tools opens with it**
+  (2026-12-12). The triangle edges of **Mesh** (the Scan key's menu) were a
+  fraction of a pixel wide — half that again on a high-density display —
+  and faded out altogether once the triangles were a few pixels across.
+  They are now a good pixel wide on any display, and where they would cover
+  too much of the surface they are drawn fainter instead of not at all: the
+  lines stay lines for as long as there is room between them, and from
+  further off run together into an even shade over the part. Mesh Tools
+  opens with the mesh on, since the triangles are what its tools work on;
+  switched off there it stays off for the next visit, and the other
+  workspaces keep their own setting.
+- **ⓘ cards: a ✕ to close them, and the i in the middle of its circle**
+  (2026-12-12). Every ⓘ card has a ✕ beside its heading that puts it away,
+  next to Esc, a click anywhere else and the ⓘ itself; the heading and the
+  ✕ stay at the top of a card that scrolls. The i is drawn now, upright
+  and exactly in the middle of its circle: the italic letter it was sat
+  wherever its font put it, left of centre and low.
+- **Clips in the ⓘ cards** (2026-12-12). An ⓘ card can open on a few
+  seconds of the thing it explains being done, silent and looping, with a
+  line under it saying what is shown (`clip` on `InfoDot`, drawn by
+  `src/ui/InfoClip.tsx`). A clip is a file of its own, not part of the
+  bundle, and nothing fetches it until the cursor reaches its ⓘ: it loads
+  on the way to the click, so the card opens on it playing, and a card
+  opened again loads nothing. Where the system asks for less motion the
+  clip waits on its first frame, with the keys to play it. A card too tall
+  for a low window now scrolls. `scripts/make-clip.swift` makes a clip
+  from a screen recording, on a Mac (`docs/development.md`, "Clips in the
+  ⓘ cards"). No card of the open-source app carries one yet.
+- **Languages, starting with German in 3D Measure** (2026-12-12). Settings
+  has a **Language** choice. German is the first one after English, and it
+  is partial: the 3D Measure workspace is in German (the panel, creating
+  and editing elements, dimensions, tolerances, alignment, scan scale,
+  sections, and the hints and status lines that go with them), everything
+  else stays English until it is moved over. A partial language is never
+  picked from the browser's language, only in Settings or with `?lang=de`
+  in the address. Numbers keep the decimal point in every language, so a
+  value copied out of ScanRuler reads the same anywhere. What an agent
+  reads and writes stays English. How to add a language or improve one is
+  in `docs/translating.md`: each language is a folder of plain files under
+  `src/locales/`, and the tests say which entries one is missing.
+- **The recovery bar holds still** (2026-12-12). The checkpoint list in the
+  bar that offers a local checkpoint has a set width, so **Restore** and the
+  keys after it stay where they are whatever the file is called. A long name
+  gives up its middle to fit and keeps its start and extension; the whole
+  name shows when the cursor rests on the list.
+
 ## 0.14.2 — 2026-12-12
 
 - **Trim: pick its surfaces on the part, and see where it fails to close**

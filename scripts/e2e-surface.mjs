@@ -137,7 +137,8 @@ check(dOff < 1, 'the part is back to solid when TRANSPARENT goes off')
 
 // ---- mesh ---------------------------------------------------------------------
 // From the framed distance the ballbar's triangles are a pixel or two across
-// and the edges are meant to stay faded out, so zoom in on the part first.
+// and the edges run together into an even shade, so zoom in on the part
+// first.
 await page.mouse.move(ball.cx, ball.cy)
 for (let i = 0; i < 28; i++) {
   await page.mouse.wheel({ deltaY: -120 })

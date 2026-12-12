@@ -49,6 +49,7 @@ import type { FlatScene } from '../../../src/viewer/FlatScene'
 import { useNotes } from '../state/noteStore'
 import { pinNoteOnBody, useNotePins, useNotesOn } from './useNotePins'
 import { useNetworkLayer } from './useNetworkLayer'
+import { english } from '../../../src/i18n'
 import { readField } from '../ui/reLength'
 
 /** A scale held per millimetre — a deviation in millimetres, a curvature
@@ -140,7 +141,7 @@ export function useReversePlugin(host: PluginHost): PluginRuntime {
    *  for — and the map is measured at once. */
   const compareInDeviation = async (bodyIds?: number[]) => {
     const made = await reverse.compareReference(bodyIds)
-    if (!made) throw new Error(useStore.getState().errorText ?? 'There is nothing to compare.')
+    if (!made) throw new Error(english(useStore.getState().errorText ?? 'There is nothing to compare.'))
     const { file, mapMesh } = made
     const nominalVersion = clientRef.current!.nominalVersion
     // Built here, in millimetres: no units to ask about. Made from the

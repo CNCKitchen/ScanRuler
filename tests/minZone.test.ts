@@ -11,6 +11,7 @@ import { evaluateFlatPicks } from '../src/core/flat/construct'
 import { liftFlatFit } from '../src/core/section/lift'
 import { scaleFit } from '../src/core/scanScale'
 import { evaluateTolerance } from '../src/core/tolerances'
+import { english } from '../src/i18n'
 
 const all = (n: number) => Uint32Array.from({ length: n }, (_, i) => i)
 /** The point of a plane n·p = d nearest the origin, and its normal. */
@@ -123,10 +124,10 @@ describe('the minimum zone', () => {
     }
     const zoned = evaluateTolerance('form-flatness', [plane], { surfaces: [points] })
     expect(zoned.raw).toBeCloseTo(0.05, 5)
-    expect(zoned.detail).toMatch(/^Minimum zone/)
+    expect(english(zoned.detail!)).toMatch(/^Minimum zone/)
     const bare = evaluateTolerance('form-flatness', [plane])
     expect(bare.raw).toBeCloseTo(fit.span, 9)
-    expect(bare.detail).toMatch(/^Peak to peak/)
+    expect(english(bare.detail!)).toMatch(/^Peak to peak/)
   })
 
   it('is a picked circle’s circularity, taken as the circle is fitted', () => {
@@ -145,7 +146,7 @@ describe('the minimum zone', () => {
     expect(fit.zoneWidth!).toBeCloseTo(0.04, 5)
     const value = evaluateTolerance('form-circularity', [fit])
     expect(value.raw).toBeCloseTo(0.04, 5)
-    expect(value.detail).toMatch(/^Minimum zone · 48 points/)
+    expect(english(value.detail!)).toMatch(/^Minimum zone · 48 points/)
   })
 
   it('comes with a circle off a section’s sheet into the part, and scales with it', () => {

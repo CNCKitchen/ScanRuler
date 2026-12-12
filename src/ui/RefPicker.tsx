@@ -7,6 +7,7 @@
 // Escape to close.
 
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../i18n/react'
 import { useOpenUp } from './useOpenUp'
 
 export interface PickerOption {
@@ -37,6 +38,7 @@ export function RefPicker({
 }) {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
+  const t = useT()
   const root = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const up = useOpenUp(open, list)
@@ -134,7 +136,7 @@ export function RefPicker({
                 })}
             </div>
           ))}
-          {options.length === 0 && <div className="pickoption empty">Nothing to choose from</div>}
+          {options.length === 0 && <div className="pickoption empty">{t('ref.none')}</div>}
         </div>
       )}
     </div>

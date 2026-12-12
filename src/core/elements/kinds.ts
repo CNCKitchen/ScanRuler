@@ -6,28 +6,29 @@
 // main bundle.
 
 import type { ElementKind } from '../types'
+import { english, msg } from '../../i18n'
 
 /** Everything the UI needs to know about an element type. Kept apart from the
  *  registry so the panel and the store don't drag the whole fitting
  *  pipeline — worker-side code — into the main bundle. */
 export interface ElementKindInfo {
   id: ElementKind
-  /** Title case, for buttons and element names. */
+  /** Title case, as on its key and in an element's name — in English. */
   label: string
-  /** Lower case, for mid-sentence hints. */
+  /** Lower case, as in the middle of a sentence — in English. */
   noun: string
 }
 
-export const ELEMENT_KINDS: readonly ElementKindInfo[] = [
-  { id: 'point', label: 'Point', noun: 'point' },
-  { id: 'line', label: 'Line', noun: 'line' },
-  { id: 'plane', label: 'Plane', noun: 'plane' },
-  { id: 'sphere', label: 'Sphere', noun: 'sphere' },
-  { id: 'cylinder', label: 'Cylinder', noun: 'cylinder' },
-  { id: 'cone', label: 'Cone', noun: 'cone' },
-  { id: 'circle', label: 'Circle', noun: 'circle' },
-  { id: 'torus', label: 'Torus', noun: 'round' },
-]
+// The words themselves are the languages' (src/locales, kind.<id> and
+// kind.<id>.noun): on screen a kind is named with t(`kind.${id}`). `label`
+// and `noun` here are the English of those — what an agent is told.
+const KIND_IDS = ['point', 'line', 'plane', 'sphere', 'cylinder', 'cone', 'circle', 'torus'] as const
+
+export const ELEMENT_KINDS: readonly ElementKindInfo[] = KIND_IDS.map((id) => ({
+  id,
+  label: english(msg(`kind.${id}`)),
+  noun: english(msg(`kind.${id}.noun`)),
+}))
 
 export function elementKindInfo(id: ElementKind): ElementKindInfo {
   const info = ELEMENT_KINDS.find((k) => k.id === id)

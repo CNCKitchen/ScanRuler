@@ -13,6 +13,7 @@ import { useDeviation } from '../../state/deviationStore'
 import { bool, str, type JsonSchema } from '../schema'
 import { CommandError, type FileOut } from '../types'
 import { watchSession } from '../activity'
+import { english } from '../../i18n'
 
 /**
  * Refuse while something open in the 3D Measure panel holds work the command
@@ -60,7 +61,7 @@ export const invalid = (text: string): never => {
 }
 
 /** Whatever a refused or failed step left in the error toast, or a fallback. */
-export const lastError = (fallback: string): string => useStore.getState().errorText ?? fallback
+export const lastError = (fallback: string): string => english(useStore.getState().errorText ?? fallback)
 
 /** The `discard` switch commands that replace the session take. */
 export const discardSchema: JsonSchema = bool(

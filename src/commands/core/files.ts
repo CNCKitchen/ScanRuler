@@ -12,6 +12,7 @@ import type { CloudFormat } from '../../core/exportPointCloud'
 import type { StepStyle } from '../../core/exportStep'
 import { useFlat } from '../../state/flatStore'
 import { useStore } from '../../state/store'
+import { english } from '../../i18n'
 import { commandHost, requireScene } from '../host'
 import { requireScan } from '../refs'
 import { bytes, enumOf, obj, str } from '../schema'
@@ -131,7 +132,7 @@ const save: Command = {
     const says = projectSections().flatMap((p) => p.saveSays?.() ?? [])
     return {
       file: { name: packed.name, mimeType: 'application/zip', bytes: packed.bytes },
-      status: useStore.getState().statusText,
+      status: english(useStore.getState().statusText),
       holds: sessionHolds(),
       aligned: useStore.getState().appliedAlignment !== null,
       ...(says.length > 0 ? { says } : {}),

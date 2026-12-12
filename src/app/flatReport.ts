@@ -6,6 +6,7 @@
 import { evaluateFlatDimensions } from '../core/flat/dimensions'
 import { buildFlatCsv, type FlatReportInput } from '../core/flat/report'
 import { describeCut, sectionRefName, tiltOf } from '../core/section/frame'
+import { english } from '../i18n'
 import { fileSafe } from '../core/project/manifest'
 import { useFlat } from '../state/flatStore'
 import { useStore } from '../state/store'
@@ -25,13 +26,14 @@ function activeSectionInfo(units: DisplayUnits = 'mm'): FlatReportInput['section
   const store = useStore.getState()
   const sec = store.sections.find((x) => x.id === subject.id)
   if (!sec) return undefined
-  const where = describeCut(
+  // A report is in English, whatever the screen is set to.
+  const where = english(describeCut(
     sectionRefName(sec.ref, store.elements),
     sec.offset,
     tiltOf(sec.refDir, sec.frame.normal),
     sec.kind,
     units,
-  )
+  ))
   return { name: sec.name, scanName: store.fileName ?? 'scan', cut: where, ...(sec.kind === 'shadow' ? { kind: 'shadow' as const } : {}) }
 }
 

@@ -13,6 +13,7 @@ import { usePrefs } from '../../state/prefsStore'
 import { COLORMAPS, type ColormapId } from '../../core/field/colormap'
 import { useMark } from '../../state/markStore'
 import { useStore } from '../../state/store'
+import { english } from '../../i18n'
 import { commandHost, requireScene, sceneOf } from '../host'
 import { elementRefSchema, measuredElement, requireScan, type ElementRef } from '../refs'
 import { arr, bool, bytes, enumOf, int, num, obj, oneOf, vec3, type JsonSchema } from '../schema'
@@ -56,7 +57,7 @@ const openReference: Command<{ bytes: Uint8Array; name: string; units?: MeshUnit
     if (session.clientRef.current!.nominalVersion === before) {
       throw new CommandError('failed', lastError(`${name} could not be opened.`))
     }
-    return { deviation: describeDeviation(), status: useStore.getState().statusText }
+    return { deviation: describeDeviation(), status: english(useStore.getState().statusText) }
   },
 }
 
@@ -109,7 +110,7 @@ const align: Command<{ mode?: 'auto' | 'points' | 'local'; pairs?: Pair[]; verti
     if (after.alignStatus !== 'done' || !after.align) {
       throw new CommandError('failed', after.alignMessage ?? 'The alignment did not converge.')
     }
-    return { deviation: describeDeviation(), status: useStore.getState().statusText }
+    return { deviation: describeDeviation(), status: english(useStore.getState().statusText) }
   },
 }
 
