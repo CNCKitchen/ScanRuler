@@ -5,6 +5,38 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.14.1 — 2026-12-12
+
+- **Saved projects are numbered** (2026-12-12, pull request 137). Save
+  Project suggests `Part-001.scanruler`, then `-002` and so on, so a save
+  no longer takes the name of the one before. An opened project carries on
+  from its own file name (`Part-9` is followed by `Part-010`), renaming
+  the project starts at 001 again, and the numbers run on past 999. The
+  status line names the file saved. Only the name is read: no folder is
+  looked into, so a higher number saved elsewhere is not seen, and the
+  browser still decides where the file goes. **Settings → Files → Number
+  saved projects** switches it off, and every save suggests the project's
+  own name as before. Thanks to Myuavbug66 for it.
+- **Pin several notes for the agent, one after another** (2026-12-12,
+  pull request 157, Reverse engineer). With **keep open** ticked in the
+  note box, Pin note keeps the note and leaves the box ready for the next
+  click on the part. The box has a close button; with a note half written
+  it asks whether to save it, delete it or go back to it. Thanks to
+  PockyBum522 for it.
+- **Name anything as you make it** (2026-12-12, issue 154, pull requests
+  155 and 156). The box a thing is made in has the **Name** field from the
+  start, not only when it is opened again: elements, sections, dimensions
+  and tolerances in 3D Measure, elements and dimensions in 2D Measure, and
+  every feature of the Reverse engineer, sketches included. The field is
+  empty and shows greyed the name the thing gets if nothing is typed
+  ("Plane 3"), so the numbering goes on as before. Enter in the field
+  confirms the box, as Enter does elsewhere. In the Reverse engineer a
+  name being typed starts no preview or fit again, and a name given to a
+  Fit surface or to a Thicken that makes a new body goes to the body as
+  well: "Bracket face" makes the body "Bracket face Shell", a thickened
+  "Outer wall" the solid "Outer wall". Thanks to PockyBum522 for the
+  request, and for the two pull requests this was built on.
+
 ## 0.14.0 — 2026-12-12
 
 - **A plugin can stop the mesh worker in the middle of a request**

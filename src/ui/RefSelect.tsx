@@ -25,21 +25,27 @@ export function providersFor<T extends Pick<Element, 'id' | 'kind' | 'fit'>>(
   )
 }
 
-/** The name of the element or dimension being edited, changeable along with
- *  the rest of it. */
+/** The name of what a box is making or editing, changeable along with the
+ *  rest of it. A new thing shows the name it gets when the field is left
+ *  empty (`fallback`), greyed, so nothing has to be typed and no number is
+ *  used up by looking. Enter in the field confirms the box, as Enter does
+ *  with the focus anywhere outside a field (useGlobalShortcuts reads the
+ *  mark on the input). */
 export function NameField({
   value,
   testId,
   onChange,
+  fallback,
 }: {
   value: string
   testId: string
   onChange: (name: string) => void
+  fallback?: string
 }) {
   return (
     <label className="field">
       <span>Name</span>
-      <input type="text" data-test={testId} value={value} onChange={(e) => onChange(e.target.value)} />
+      <input type="text" data-test={testId} data-enter-confirms="" value={value} placeholder={fallback} onChange={(e) => onChange(e.target.value)} />
     </label>
   )
 }

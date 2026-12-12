@@ -54,6 +54,7 @@ const SUPPORT_ASK_OFF_UNTIL_KEY = 'scanruler.supportask.offuntil'
 const UNITS_KEY = 'scanruler.units'
 const STL_UNITS_KEY = 'scanruler.stlunits'
 const ASK_STL_UNITS_KEY = 'scanruler.askstlunits'
+const SAVE_REVISIONS_KEY = 'scanruler.saverevisions'
 const AGENT_LINK_KEY = 'scanruler.agentlink'
 const AGENT_DATA_OK_KEY = 'scanruler.agentdataok'
 const AGENT_PORT_KEY = 'scanruler.agentport'
@@ -184,6 +185,11 @@ interface PrefsState {
    *  format carries none. On by default; the question's "Don't ask again"
    *  switches it off, and the settings window switches it back on. */
   askStlUnits: boolean
+  /** Whether Save Project numbers its files — Part-001.scanruler, -002 and
+   *  so on (app/projectRevisions) — so a save never suggests the name of the
+   *  one before. On by default; off, every save suggests the project's own
+   *  name. */
+  saveRevisions: boolean
   /** The units an STL is taken to be in when the question is off, and the
    *  answer the question offers first: the last one given. */
   stlUnits: MeshUnits
@@ -224,6 +230,7 @@ interface PrefsState {
   setSupportAskOffUntil: (time: number) => void
   setUnits: (units: DisplayUnits) => void
   setAskStlUnits: (on: boolean) => void
+  setSaveRevisions: (on: boolean) => void
   setStlUnits: (units: MeshUnits) => void
   setAgentLink: (on: boolean) => void
   answerAgentData: (ok: boolean) => void
@@ -254,6 +261,7 @@ export const usePrefs = create<PrefsState>()((set) => {
     supportAskOffUntil: Number(read(SUPPORT_ASK_OFF_UNTIL_KEY)) || 0,
     units: displayUnitsOf(read(UNITS_KEY)) ?? 'mm',
     askStlUnits: read(ASK_STL_UNITS_KEY) !== '0',
+    saveRevisions: read(SAVE_REVISIONS_KEY) !== '0',
     stlUnits: meshUnitsOf(read(STL_UNITS_KEY)) ?? 'mm',
     agentLink: agentLinkStored && agentDataOk,
     agentDataOk,
@@ -319,6 +327,10 @@ export const usePrefs = create<PrefsState>()((set) => {
       const units = displayUnitsOf(value) ?? 'mm'
       write(UNITS_KEY, units)
       set({ units })
+    },
+    setSaveRevisions: (saveRevisions) => {
+      write(SAVE_REVISIONS_KEY, saveRevisions ? '1' : '0')
+      set({ saveRevisions })
     },
     setAskStlUnits: (askStlUnits) => {
       write(ASK_STL_UNITS_KEY, askStlUnits ? '1' : '0')

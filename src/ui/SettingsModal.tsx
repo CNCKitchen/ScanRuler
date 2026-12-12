@@ -109,6 +109,8 @@ export function SettingsModal() {
   const supportAskOffUntil = usePrefs((s) => s.supportAskOffUntil)
   const askStlUnits = usePrefs((s) => s.askStlUnits)
   const setAskStlUnits = usePrefs((s) => s.setAskStlUnits)
+  const saveRevisions = usePrefs((s) => s.saveRevisions)
+  const setSaveRevisions = usePrefs((s) => s.setSaveRevisions)
   const stlUnits = usePrefs((s) => s.stlUnits)
   const units = usePrefs((s) => s.units)
   const setUnits = usePrefs((s) => s.setUnits)
@@ -378,6 +380,19 @@ export function SettingsModal() {
         )}
 
         <h3>Files</h3>
+        <label className="checkrow settings-check">
+          <input
+            type="checkbox"
+            data-test="toggle-save-revisions"
+            checked={saveRevisions}
+            onChange={(e) => setSaveRevisions(e.target.checked)}
+          />
+          <span>
+            <b>Number saved projects</b> — Save Project suggests Part-001, Part-002 and so on,
+            carrying on from the file that was opened, so no save takes the name of the one
+            before. Off, every save suggests the project&rsquo;s own name.
+          </span>
+        </label>
         <label className="checkrow settings-check">
           <input
             type="checkbox"

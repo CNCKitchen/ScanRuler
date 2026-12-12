@@ -178,6 +178,70 @@ describe('the feature drafts', () => {
     expect(d.kind === 'surface' && d.region.length === 20 && d.fit.net?.u === 6 && d.fit.expandPct === 20).toBe(true)
   })
 
+  it('a new feature takes the name typed in its box, and its kind\'s next one when the field is left empty', () => {
+    const re = useReverse.getState()
+    const region = Uint32Array.from({ length: 20 }, (_, i) => i)
+    // Nothing is filled in for it, and opening the box uses no number up.
+    re.startFeature('surface')
+    expect(useReverse.getState().featureDraft?.name).toBeUndefined()
+    re.cancelFeature()
+    re.startFeature('surface')
+    re.setRegion(region)
+    re.commitFeature()
+
+    re.startFeature('surface')
+    re.setFeatureDraft({ name: '  Bracket face ' })
+    re.setRegion(region)
+    re.commitFeature()
+
+    re.startFeature('surface')
+    re.setFeatureDraft({ name: '   ' })
+    re.setRegion(region)
+    re.commitFeature()
+    const [plain, named, blank] = useReverse.getState().features
+    expect([plain.name, named.name, blank.name]).toEqual(['Surface 1', 'Bracket face', 'Surface 3'])
+    // The fitted body goes by the typed name too, as a shell; a body whose
+    // surface was left its name keeps its count.
+    expect(useReverse.getState().bodyStyles).toEqual({ [named.id]: { name: 'Bracket face Shell' } })
+  })
+
+  it('names every kind of feature at creation, not the fitted ones alone', () => {
+    useReverse.setState({ bodies: [{ id: 1, name: 'Solid 1', visible: true, volume: 100, faces: 6, closed: true, triangles: 12 }] })
+    const re = useReverse.getState()
+    re.startFeature('offsetBody', { body: 1 })
+    re.setFeatureDraft({ name: 'Shrink allowance', distance: 0.5 })
+    const id = re.commitFeature()!
+    expect(useReverse.getState().features.at(-1)).toMatchObject({ id, kind: 'offsetBody', name: 'Shrink allowance' })
+    // Only what a fit or a Thicken makes takes the name as its body's.
+    expect(useReverse.getState().bodyStyles[id]).toBeUndefined()
+  })
+
+  it('a Thicken that makes a new body names the body as typed; one joined to a body leaves that body its name', () => {
+    const re = useReverse.getState()
+    const sheet = { visible: true, volume: 0, faces: 1, closed: false, triangles: 2, surface: true }
+    useReverse.setState({ bodies: [{ ...sheet, id: 10, name: 'Cover Shell' }, { ...sheet, id: 11, name: 'Flange' }] })
+
+    re.startFeature('thicken')
+    expect(useReverse.getState().featureDraft?.name).toBeUndefined()
+    re.setFeatureDraft({ name: 'Outer wall' })
+    // The name is the box's: it stays through a change of sheet.
+    re.setFeatureDraft({ sheet: 11 })
+    re.setFeatureDraft({ sheet: 10 })
+    const id = re.commitFeature()!
+    expect(useReverse.getState().features.at(-1)).toMatchObject({ id, kind: 'thicken', sheet: 10, name: 'Outer wall' })
+    expect(useReverse.getState().bodyStyles[id]?.name).toBe('Outer wall')
+
+    re.startFeature('thicken', { sheet: 11 })
+    const unnamed = re.commitFeature()!
+    expect(useReverse.getState().features.at(-1)?.name).toBe('Thicken 2')
+    expect(useReverse.getState().bodyStyles[unnamed]).toBeUndefined()
+
+    re.startFeature('thicken', { sheet: 11 })
+    re.setFeatureDraft({ name: 'Join flange', op: 'join' })
+    const join = re.commitFeature()!
+    expect(useReverse.getState().bodyStyles[join]).toBeUndefined()
+  })
+
   it('a trim opens with every surface body in the set and its tolerance read off their fits', () => {
     useReverse.setState({
       bodies: [

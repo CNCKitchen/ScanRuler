@@ -64,6 +64,7 @@ export function SectionEditor({
   const setRef = useStore((s) => s.setSectionDraftRef)
   const setOffset = useStore((s) => s.setSectionDraftOffset)
   const setName = useStore((s) => s.setSectionDraftName)
+  const nextSectionNumber = useStore((s) => s.nextSectionNumber)
   const setKind = useStore((s) => s.setSectionDraftKind)
   const setShadow = useStore((s) => s.setSectionDraftShadow)
   // The lengths typed here are held in millimetres and typed in the units
@@ -147,9 +148,7 @@ export function SectionEditor({
         </InfoDot>
       </div>
 
-      {draft.editId !== undefined && (
-        <NameField value={draft.name ?? ''} testId="section-name" onChange={setName} />
-      )}
+      <NameField value={draft.name ?? ''} testId="section-name" fallback={draft.editId === undefined ? `Section ${nextSectionNumber}` : undefined} onChange={setName} />
 
       <div className="field">
         <span id="section-kind-label">Kind</span>

@@ -211,6 +211,20 @@ describe('the section draft', () => {
     expect(useStore.getState().sections).toHaveLength(0)
     expect(useStore.getState().nextSectionNumber).toBe(1)
   })
+
+  it('takes the name typed while it is made, and Section n with the field left empty', () => {
+    const make = (name?: string) => {
+      useStore.getState().startSection()
+      useStore.getState().setSectionDraftRef(1)
+      if (name !== undefined) useStore.getState().setSectionDraftName(name)
+      useStore.getState().resolveSectionDraft(frameKey(useStore.getState().sectionDraft!.frame!), squareCut(10))
+      return useStore.getState().commitSection()
+    }
+    make(' Mid cut ')
+    make('  ')
+    make()
+    expect(useStore.getState().sections.map((s) => s.name)).toEqual(['Mid cut', 'Section 2', 'Section 3'])
+  })
 })
 
 describe('a section across a coordinate plane', () => {

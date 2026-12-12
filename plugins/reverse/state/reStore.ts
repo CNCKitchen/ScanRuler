@@ -10,6 +10,7 @@
 // it.
 
 import { create } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
 import type { Vec2 } from '../../../src/core/flat/types'
 import type { Vec3 } from '../../../src/core/types'
 import type { EdgeInfo, FaceInfo, FeatureResult } from '../core/build'
@@ -554,6 +555,14 @@ export interface ReState {
    *  edges or faces: all of them are added, none taken off. */
   addDraftEdges: (bodyId: number, edges: EdgeInfo[]) => void
   addDraftFaces: (bodyId: number, faces: FaceInfo[]) => void
+}
+
+/** The feature being set up, less its name. The name is panel text: what
+ *  reads the draft for the viewport, the preview and the fit keeps the
+ *  same inputs while only that text changes, so typing a name starts
+ *  nothing again, a fit under way included. */
+export function useFeatureDraftInputs() {
+  return useReverse(useShallow((s: ReState) => (s.featureDraft ? { ...s.featureDraft, name: undefined } : null)))
 }
 
 export const useReverse = create<ReState>()((set, get) => ({

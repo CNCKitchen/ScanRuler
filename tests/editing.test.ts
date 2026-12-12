@@ -224,6 +224,41 @@ describe('editing an element', () => {
     store().removeElement(a)
     expect(store().draft).toBeNull()
   })
+
+  it('names a new element in the box it is made in, and by its kind and count with the field left empty', () => {
+    const a = pickPoint([0, 0, 0])
+    const b = pickPoint([10, 0, 0])
+    store().startDraft('line')
+    store().setDraftMethod('line-two-points')
+    store().setDraftName('  Long axis ')
+    // The name stays through a change of how the element is made.
+    store().setDraftMethod('line-two-points')
+    store().setDraftRef(0, a)
+    store().setDraftRef(1, b)
+    const named = store().commitDraft()!
+    expect(elementById(named).name).toBe('Long axis')
+    // The kind stays in hand for the next one, which starts unnamed.
+    expect(store().draft?.name).toBeUndefined()
+    store().setDraftName('   ')
+    store().setDraftRef(0, b)
+    store().setDraftRef(1, a)
+    expect(elementById(store().commitDraft()!).name).toBe('Line 2')
+  })
+
+  it('names a new dimension as it is made; the next one of the box starts unnamed', () => {
+    const a = pickPoint([0, 0, 0])
+    const b = pickPoint([10, 0, 0])
+    store().startDimension('dist-point-point')
+    store().setDimensionName('Bore spacing')
+    store().setDimensionRef(0, a)
+    store().setDimensionRef(1, b)
+    store().commitDimension()
+    expect(store().dimDraft?.name).toBeUndefined()
+    store().setDimensionRef(0, b)
+    store().setDimensionRef(1, a)
+    store().commitDimension()
+    expect(store().dimensions.map((d) => d.name)).toEqual(['Bore spacing', 'Distance 2'])
+  })
 })
 
 describe('editing a dimension', () => {

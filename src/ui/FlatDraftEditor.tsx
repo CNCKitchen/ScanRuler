@@ -28,6 +28,7 @@ export function FlatDraftEditor() {
   const snapToEdge = useFlat((s) => s.snapToEdge)
   const setSnapToEdge = useFlat((s) => s.setSnapToEdge)
   const setDraftName = useFlat((s) => s.setDraftName)
+  const nextCount = useFlat((s) => (s.draft ? (s.nameCounts[s.draft.kind] ?? 0) + 1 : 1))
   const setDraftRef = useFlat((s) => s.setDraftRef)
   const undoDraftPick = useFlat((s) => s.undoDraftPick)
   const setDraftClosed = useFlat((s) => s.setDraftClosed)
@@ -99,9 +100,7 @@ export function FlatDraftEditor() {
         {edited ? `Edit ${edited.name}` : `New ${noun}`}
       </div>
 
-      {draft.editId !== undefined && (
-        <NameField value={draft.name ?? ''} testId="flat-draft-name" onChange={setDraftName} />
-      )}
+      <NameField value={draft.name ?? ''} testId="flat-draft-name" fallback={draft.editId === undefined ? `${FLAT_KIND_LABELS[draft.kind]} ${nextCount}` : undefined} onChange={setDraftName} />
 
       {kindMethods.length > 1 && (
         <label className="field">

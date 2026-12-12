@@ -59,6 +59,8 @@ export function DraftEditor({
   const draftColor = useStore(draftColorOf)
   const setDraftMethod = useStore((s) => s.setDraftMethod)
   const setDraftName = useStore((s) => s.setDraftName)
+  // The name a new element gets when none is typed, shown greyed in the field.
+  const nextOfKind = useStore((s) => (s.draft ? s.nextOfKind[s.draft.kind] : 0))
   const setDraftRef = useStore((s) => s.setDraftRef)
   const beginDraftPick = useStore((s) => s.beginDraftPick)
   const setDraftParam = useStore((s) => s.setDraftParam)
@@ -133,13 +135,12 @@ export function DraftEditor({
             {edited ? `Edit ${edited.name}` : `New ${draftKind.noun}`}
           </div>
 
-          {draft.editId !== undefined && (
-            <NameField
-              value={draft.name ?? ''}
-              testId="draft-name"
-              onChange={(name) => setDraftName(name)}
-            />
-          )}
+          <NameField
+            value={draft.name ?? ''}
+            testId="draft-name"
+            fallback={draft.editId === undefined ? `${draftKind.label} ${nextOfKind}` : undefined}
+            onChange={(name) => setDraftName(name)}
+          />
 
           {edited && unlinkedSource(edited) && (
             <>

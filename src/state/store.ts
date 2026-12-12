@@ -1139,7 +1139,8 @@ export const useStore = create<AppState>()((set, get) => ({
           {
             id,
             kind: d.kind,
-            name: `${elementKindInfo(d.kind).label} ${ofKind}`,
+            // The name typed in the box, or the kind's next one.
+            name: d.name?.trim() || `${elementKindInfo(d.kind).label} ${ofKind}`,
             color: elementColor(num),
             source,
             status: 'done' as const,
@@ -1390,7 +1391,7 @@ export const useStore = create<AppState>()((set, get) => ({
         ...s.sections,
         {
           id,
-          name: `Section ${n}`,
+          name: d.name?.trim() || `Section ${n}`,
           color: elementColor(num),
           visible: true,
           frame,
@@ -1820,7 +1821,7 @@ export const useStore = create<AppState>()((set, get) => ({
           {
             id: s.nextDimensionId,
             type: dd.type,
-            name: `${info.stem} ${n}`,
+            name: dd.name?.trim() || `${info.stem} ${n}`,
             refs: dd.refs as number[],
             anchor: dd.anchor,
             visible: true,

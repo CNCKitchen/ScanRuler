@@ -294,11 +294,20 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
     }
     const id = s.nextFeatureId
     const { name, nextOfKind } = nameFor(s, d.kind)
-    const next = withExprs(featureOfDraft(d, id, d.name?.trim() || name), d.exprs)
+    const typed = d.name?.trim()
+    const next = withExprs(featureOfDraft(d, id, typed || name), d.exprs)
     if (!next) return null
+    // A name typed for a fitted surface or a thickened sheet is meant for
+    // the thing made as much as for the step: the surface's body takes it
+    // with "Shell" after it, the new solid of a Thicken as it is. A name
+    // left alone leaves the body its count (nameBodies).
+    let bodyName: string | undefined
+    if (typed && next.kind === 'surface') bodyName = `${typed} Shell`
+    if (typed && next.kind === 'thicken' && next.op === 'new') bodyName = typed
     set({
       ...remember(s),
       ...leanAfterSnap({ nextFeatureId: id + 1, nextOfKind }, [...hideSketches(s.features, sketchesUsedBy(next)), next], d),
+      ...(bodyName ? { bodyStyles: { ...s.bodyStyles, [id]: { ...s.bodyStyles[id], name: bodyName } } } : {}),
       featureDraft: null,
       preview: { status: 'idle' },
       gripField: null,

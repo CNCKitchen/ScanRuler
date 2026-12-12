@@ -39,6 +39,7 @@ export function FlatDimensionSection({
   const startDimDraft = useFlat((s) => s.startDimDraft)
   const editDimension = useFlat((s) => s.editDimension)
   const setDimName = useFlat((s) => s.setDimName)
+  const dimCounts = useFlat((s) => s.dimCounts)
   const setDimType = useFlat((s) => s.setDimType)
   const setDimRef = useFlat((s) => s.setDimRef)
   const cancelDimDraft = useFlat((s) => s.cancelDimDraft)
@@ -110,7 +111,7 @@ export function FlatDimensionSection({
       ) : (
         dimInfo && (
           <div className="draftbox dimbox">
-            <DimDraftHead editId={dimDraft.editId} name={dimDraft.name} dimensions={dimensions} nameTestId="flat-dim-name" onName={setDimName} />
+            <DimDraftHead editId={dimDraft.editId} name={dimDraft.name} nextName={`${dimInfo.group === 'distance' ? 'Distance' : 'Angle'} ${(dimCounts[dimInfo.group] ?? 0) + 1}`} dimensions={dimensions} nameTestId="flat-dim-name" onName={setDimName} />
             <label className="field">
               <span>Type</span>
               <select

@@ -643,7 +643,7 @@ export const useFlat = create<FlatState>()((set, get) => ({
       const dim: FlatDimension = {
         id: s.nextDimId,
         type: dd.type,
-        name: groupName,
+        name: dd.name?.trim() || groupName,
         refs: dd.refs as number[],
         visible: true,
       }
@@ -954,7 +954,7 @@ export const useFlat = create<FlatState>()((set, get) => ({
     const element: FlatElement = {
       id,
       kind: s.draft.kind,
-      name: `${FLAT_KIND_LABELS[s.draft.kind]} ${count}`,
+      name: s.draft.name?.trim() || `${FLAT_KIND_LABELS[s.draft.kind]} ${count}`,
       color: PALETTE[(id - 1) % PALETTE.length],
       source,
       fit: s.draft.fit,

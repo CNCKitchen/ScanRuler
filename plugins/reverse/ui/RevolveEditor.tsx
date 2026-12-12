@@ -2,6 +2,7 @@
 // The Revolve box: the profiles picked, the axis, the angle or a coil's
 // pitch and turns, the body operation, with the preview and the live map.
 
+import { nameFor } from '../state/reFeatureHelpers'
 import { WORLD_AXES } from '../../../src/core/section/frame'
 import { useStore } from '../../../src/state/store'
 import { Icon } from '../../../src/ui/icons'
@@ -14,6 +15,8 @@ import { AnalysisRow, BuildSays, Num, OpFields, PreviewLine, ProfilesField, useR
 
 export function RevolveEditor() {
   const draft = useReverse((s) => s.revolveDraft)
+  // The name a new one gets when none is typed, greyed in the field.
+  const nextName = useReverse((s) => nameFor(s, s.revolveDraft?.pitch ? 'coil' : 'revolve').name)
   const features = useReverse((s) => s.features)
   const bodies = useReverse((s) => s.bodies)
   const preview = useReverse((s) => s.preview)
@@ -44,7 +47,7 @@ export function RevolveEditor() {
   return (
     <div className="draftbox" data-test="revolve-editor">
       <div className="sec-head">{draft.featureId !== undefined ? `Edit ${draft.name}` : coil ? 'New coil' : 'New revolve'}</div>
-      {draft.featureId !== undefined && <NameField value={draft.name ?? ''} testId="revolve-name" onChange={(name) => set({ name })} />}
+      <NameField value={draft.name ?? ''} testId="revolve-name" fallback={draft.featureId === undefined ? nextName : undefined} onChange={(name) => set({ name })} />
       <BuildSays featureId={draft.featureId} />
       <label className="field">
         <span>Sketch</span>

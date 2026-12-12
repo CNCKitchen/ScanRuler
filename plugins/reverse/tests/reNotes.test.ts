@@ -130,6 +130,22 @@ describe('the notes in the session', () => {
     expect(n().notes).toEqual([])
   })
 
+  it('keeps the box in place between pins and waits for a fresh mesh target each time', () => {
+    const n = useNotes.getState
+    const box = { x: 40, y: 50 }
+    for (const x of [1, 2, 3]) {
+      const screen = x === 1 ? box : { x: 20 * x, y: 10 }
+      const id = n().addNote({ at: [x, 0, 0], on: [{ kind: 'scan' }] }, screen)
+      expect(n().editing).toEqual({ id, at: box })
+      n().setText(id, `Note at ${x}`)
+      n().placeNext()
+      expect(n()).toMatchObject({ editing: { id: null, at: box }, placing: true, nextId: id + 1 })
+    }
+    n().closeEditor()
+    expect(n()).toMatchObject({ editing: null, placing: false })
+    expect(n().notes.map((note) => [note.text, note.at[0]])).toEqual([['Note at 1', 1], ['Note at 2', 2], ['Note at 3', 3]])
+  })
+
   it('pins the agent’s question with its words, and takes the person’s answer', () => {
     const n = useNotes.getState
     n().setPlacing(true)

@@ -12,6 +12,7 @@
 // here. Renders nothing without a sketch draft. The stage beside it is the
 // 2D sheet — see SketchViewer.
 
+import { nameFor } from '../state/reFeatureHelpers'
 import { useEffect, useRef, useState } from 'react'
 import { datumName } from '../core/datums'
 import { planeOffset, planeTakesOffset } from '../core/features'
@@ -423,6 +424,7 @@ function PatternBox({ spec, selected }: { spec: SketchPatternSpec; selected: num
 
 export function SketchEditor({ chainsOf }: { chainsOf: () => SketchChains | null }) {
   const draft = useReverse((s) => s.sketchDraft)
+  const nextName = useReverse((s) => nameFor(s, 'sketch').name)
   const chainCount = useReverse((s) => s.chainCount)
   const chainsStatus = useReverse((s) => s.chainsStatus)
   const gridSnap = useRePrefs((s) => s.gridSnap)
@@ -590,9 +592,14 @@ export function SketchEditor({ chainsOf }: { chainsOf: () => SketchChains | null
 
       {finishKey('sketch-finish-top')}
 
-      {draft.featureId !== undefined && (
-        <NameField value={draft.name} testId="sketch-name" onChange={(n) => re.getState().setSketchName(n)} />
-      )}
+      {/* A new sketch opens under the name it would get: shown greyed, as
+          every new thing's is, until one is typed over it. */}
+      <NameField
+        value={draft.featureId === undefined && draft.name === nextName ? '' : draft.name}
+        testId="sketch-name"
+        fallback={draft.featureId === undefined ? nextName : undefined}
+        onChange={(n) => re.getState().setSketchName(n)}
+      />
       <BuildSays featureId={draft.featureId} />
 
       <p className="hint" data-test="sketch-plane">

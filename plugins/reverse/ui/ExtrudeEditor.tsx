@@ -3,6 +3,7 @@
 // plane or a face, the taper, the direction and the body operation, with
 // the preview and the live map.
 
+import { nameFor } from '../state/reFeatureHelpers'
 import { useLength } from '../../../src/app/useUnits'
 import { Icon } from '../../../src/ui/icons'
 import { InfoDot } from '../../../src/ui/InfoDot'
@@ -18,6 +19,8 @@ import { useEffect, useRef } from 'react'
 
 export function ExtrudeEditor() {
   const draft = useReverse((s) => s.extrudeDraft)
+  // The name a new extrude gets when none is typed, greyed in the field.
+  const nextName = useReverse((s) => nameFor(s, 'extrude').name)
   const features = useReverse((s) => s.features)
   const bodies = useReverse((s) => s.bodies)
   const preview = useReverse((s) => s.preview)
@@ -57,7 +60,7 @@ export function ExtrudeEditor() {
   return (
     <div className="draftbox" data-test="extrude-editor" ref={box}>
       <div className="sec-head">{draft.featureId !== undefined ? `Edit ${draft.name}` : 'New extrude'}</div>
-      {draft.featureId !== undefined && <NameField value={draft.name ?? ''} testId="extrude-name" onChange={(name) => set({ name })} />}
+      <NameField value={draft.name ?? ''} testId="extrude-name" fallback={draft.featureId === undefined ? nextName : undefined} onChange={(name) => set({ name })} />
       <BuildSays featureId={draft.featureId} />
       {draft.face ? (
         <div className="field">

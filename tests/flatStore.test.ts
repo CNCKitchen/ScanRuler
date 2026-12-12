@@ -250,6 +250,33 @@ describe('editing, dragging and the dimension rows', () => {
     expect(useFlat.getState().draft).toBeNull()
     expect(useFlat.getState().elements).toEqual([])
   })
+
+  it('names an element and a dimension as they are made, and counts on when the field is left empty', () => {
+    useFlat.getState().startDraft('line', 'flat-line-pick')
+    useFlat.getState().setDraftName('  Left edge ')
+    useFlat.getState().addDraftPick([0, 0])
+    useFlat.getState().addDraftPick([0, 700])
+    const l1 = useFlat.getState().commitDraft()!
+    // The tool stays in hand, its name field empty again.
+    expect(useFlat.getState().draft?.name).toBeUndefined()
+    useFlat.getState().setDraftName('   ')
+    useFlat.getState().addDraftPick([300, 0])
+    useFlat.getState().addDraftPick([300, 700])
+    const l2 = useFlat.getState().commitDraft()!
+    expect(useFlat.getState().elements.map((e) => e.name)).toEqual(['Left edge', 'Line 2'])
+
+    useFlat.getState().startDimDraft()
+    useFlat.getState().setDimType('flat-dist-line-line')
+    useFlat.getState().setDimName('Slot width')
+    useFlat.getState().setDimRef(0, l1)
+    useFlat.getState().setDimRef(1, l2)
+    useFlat.getState().commitDim()
+    expect(useFlat.getState().dimDraft?.name).toBeUndefined()
+    useFlat.getState().setDimRef(0, l1)
+    useFlat.getState().setDimRef(1, l2)
+    useFlat.getState().commitDim()
+    expect(useFlat.getState().dimensions.map((d) => d.name)).toEqual(['Slot width', 'Distance 2'])
+  })
 })
 
 describe('the spline draft', () => {

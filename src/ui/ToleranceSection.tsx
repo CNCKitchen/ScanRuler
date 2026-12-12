@@ -13,6 +13,7 @@ import {
   judgeLimit,
   type DimensionGroup,
   type DimensionValue,
+  stemKey,
 } from '../core/dimensions'
 import { TOLERANCE_TYPES } from '../core/tolerances'
 import type { FitData } from '../core/types'
@@ -48,6 +49,7 @@ export function ToleranceSection({
   const startDimension = useStore((s) => s.startDimension)
   const editDimension = useStore((s) => s.editDimension)
   const setDimensionName = useStore((s) => s.setDimensionName)
+  const nextOfDimGroup = useStore((s) => s.nextOfDimGroup)
   const setDimensionType = useStore((s) => s.setDimensionType)
   const setDimensionRef = useStore((s) => s.setDimensionRef)
   const setDimensionLimit = useStore((s) => s.setDimensionLimit)
@@ -137,13 +139,12 @@ export function ToleranceSection({
                 ? `Edit ${dimensions.find((d) => d.id === dimDraft.editId)?.name ?? 'tolerance'}`
                 : 'New tolerance'}
             </div>
-            {dimDraft.editId !== undefined && (
-              <NameField
-                value={dimDraft.name ?? ''}
-                testId="tol-name"
-                onChange={(name) => setDimensionName(name)}
-              />
-            )}
+            <NameField
+              value={dimDraft.name ?? ''}
+              testId="tol-name"
+              fallback={dimDraft.editId === undefined ? `${info.stem} ${nextOfDimGroup[stemKey(info)] ?? 1}` : undefined}
+              onChange={(name) => setDimensionName(name)}
+            />
             <label className="field">
               <span>Type</span>
               <select

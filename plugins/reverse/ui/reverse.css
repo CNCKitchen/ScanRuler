@@ -1308,10 +1308,15 @@
   min-width: 0;
 }
 
-.notecard-head span:last-child {
+.notecard-head span:not(.notebadge) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.notecard-head button.x {
+  margin-left: auto;
+  padding: 2px 6px;
 }
 
 .notecard textarea {
@@ -1347,6 +1352,18 @@
   display: flex;
   justify-content: flex-end;
   gap: 6px;
+}
+
+.notecard-keys label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+  font-size: 12px;
+}
+
+.modal.note-close-prompt {
+  width: 340px;
 }
 
 /* A note's text beside its pin in the viewport, right of the badge; the

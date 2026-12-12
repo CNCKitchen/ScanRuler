@@ -11,6 +11,7 @@ import {
   judgeLimit,
   type DimensionValue,
   type SphereAnchor,
+  stemKey,
 } from '../core/dimensions'
 import type { FitData } from '../core/types'
 import { useStore } from '../state/store'
@@ -27,16 +28,20 @@ import { LimitFields } from './LimitFields'
 import { ShowAllButton } from './ShowAllButton'
 
 /** The head of a dimension's draft box: what the box is making or
- *  editing, and while it edits one, the name to change. */
+ *  editing, and its name — a new one's greyed (`nextName`) until one is
+ *  typed. */
 export function DimDraftHead({
   editId,
   name,
+  nextName,
   dimensions,
   nameTestId,
   onName,
 }: {
   editId: number | undefined
   name: string | undefined
+  /** The name a new dimension gets when none is typed. */
+  nextName: string
   dimensions: readonly { id: number; name: string }[]
   nameTestId: string
   onName: (name: string) => void
@@ -46,7 +51,7 @@ export function DimDraftHead({
       <div className="sec-head">
         {editId !== undefined ? `Edit ${dimensions.find((d) => d.id === editId)?.name ?? 'dimension'}` : 'New dimension'}
       </div>
-      {editId !== undefined && <NameField value={name ?? ''} testId={nameTestId} onChange={onName} />}
+      <NameField value={name ?? ''} testId={nameTestId} fallback={editId === undefined ? nextName : undefined} onChange={onName} />
     </>
   )
 }
@@ -75,6 +80,7 @@ export function DimensionSection({
   const startDimension = useStore((s) => s.startDimension)
   const editDimension = useStore((s) => s.editDimension)
   const setDimensionName = useStore((s) => s.setDimensionName)
+  const nextOfDimGroup = useStore((s) => s.nextOfDimGroup)
   const setDimensionType = useStore((s) => s.setDimensionType)
   const setDimensionRef = useStore((s) => s.setDimensionRef)
   const setDimensionAnchor = useStore((s) => s.setDimensionAnchor)
@@ -178,7 +184,7 @@ export function DimensionSection({
         dimDraft &&
         dimInfo && (
           <div className="draftbox dimbox">
-            <DimDraftHead editId={dimDraft.editId} name={dimDraft.name} dimensions={dimensions} nameTestId="dim-name" onName={(name) => setDimensionName(name)} />
+            <DimDraftHead editId={dimDraft.editId} name={dimDraft.name} nextName={`${dimInfo.stem} ${nextOfDimGroup[stemKey(dimInfo)] ?? 1}`} dimensions={dimensions} nameTestId="dim-name" onName={(name) => setDimensionName(name)} />
             <label className="field">
               <span>Type</span>
               <select
