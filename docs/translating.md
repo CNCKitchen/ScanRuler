@@ -5,22 +5,30 @@ part of the app. English (`src/locales/en/`) is what the app is written in;
 every other language holds the same keys with its own text. The code that
 says them is `src/i18n/`.
 
-So far the 3D Measure workspace is moved over; the rest of the app still has
-its English written into the code and reads in English in every language.
+The app and its workspaces are moved over, the Reverse engineer excepted: it
+still has its English written into the code and reads in English in every
+language. So do the reports that are copied out or written to a file, and
+everything an agent reads.
+
+A plugin keeps its own words beside its code, in the same shape:
+`plugins/<id>/locales/<language>/` (Mesh Tools: `plugins/mesh-tools/locales/`).
+A language is whole when it has the app's folder and each plugin's.
 
 ## Adding or improving a language
 
-1. Copy `src/locales/en/` to `src/locales/<id>/` (`fr`, `pl`, `ja` …).
+1. Copy `src/locales/en/` to `src/locales/<id>/` (`fr`, `pl`, `ja` …), and
+   each `plugins/*/locales/en/` to `plugins/*/locales/<id>/`.
 2. Translate the values. Leave the keys, the `{placeholders}` and the
    `<tags>` as they are; move them to where they belong in your sentence.
 3. In each file, replace `as const` at the end with
    `satisfies Translation<typeof en>` and add the two imports the German files
    have at the top — the compiler then tells you about a missing or misspelt
    key.
-4. List the language in `src/i18n/languages.ts`.
-5. `npx tsc --noEmit` and `npx vitest run tests/i18n.test.ts` check the file:
-   every key present, no placeholder the English entry does not have, the same
-   tags, plural forms your language has.
+4. List the language in `src/i18n/languages.ts`. A plugin's folder is found
+   by its name; there is nothing to list.
+5. `npx tsc --noEmit` and `npx vitest run tests/i18n.test.ts plugins/*/tests/words.test.ts`
+   check the files: every key present, no placeholder the English entry does
+   not have, the same tags, plural forms your language has.
 
 Look at it with `?lang=<id>` in the address, or choose it in Settings.
 
@@ -95,4 +103,25 @@ Two things to watch:
   fail the compiler inside a template string — it prints `[object Object]`.
   Wrap it in `english()` where an agent or a file reads it.
 - `node scripts/check-i18n.mjs` fails on English written into a file that has
-  been moved over; the list of those files is at its top.
+  been moved over; the list of those files is at its top, and a plugin that
+  has words of its own is read whole.
+
+## A plugin's words
+
+A plugin brings its words with it: nothing in `src/locales/` names what a
+plugin says.
+
+- `plugins/<id>/locales/en/index.ts` default-exports the English entries
+  (`as const`), `plugins/<id>/locales/<language>/index.ts` each translation
+  (`satisfies Translation<typeof en>`). Every key starts with the plugin's
+  prefix (`mesh.` for Mesh Tools), so that none is one of the app's.
+- `plugins/<id>/words.ts` adds them — `pluginWords(en, import.meta.glob(…))`
+  from `src/i18n` — and exports the `msg()` that knows the plugin's keys and
+  the app's. It is safe in a worker. `plugins/<id>/useT.ts` exports `useT()`
+  for the plugin's components, the same way.
+- `plugins/<id>/tests/words.test.ts` holds the plugin's languages to what the
+  app's are held to (`src/i18n/check.ts`), and its keys to its prefix.
+- A file of the plugin that is English from top to bottom on purpose — an
+  agent's commands — carries `i18n-ok-file: why` in a comment near its top.
+- What the plugin hands the app to show (`workspace.label`, `title`, the
+  start pane, the labels of its undo steps) is `Words`: give it a message.

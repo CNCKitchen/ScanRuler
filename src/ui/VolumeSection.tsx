@@ -16,16 +16,23 @@ import { FoldSection } from './FoldSection'
 import { InfoDot } from './InfoDot'
 import { useLength } from '../app/useUnits'
 import { fmtVol, lengthInputText, MM_PER_INCH, unitWord, type DisplayUnits } from '../core/units'
+import type { Key } from '../i18n'
+import { useT } from '../i18n/react'
 
 /** Rows in the list; the rest are counted under it. */
 const LISTED = 15
 
-const KIND_NAMES: Record<VolumeKind, string> = { excess: 'Excess', missing: 'Missing', unsure: 'Unsure' }
+const KIND_NAMES = {
+  excess: 'deviation.volume.kind.excess',
+  missing: 'deviation.volume.kind.missing',
+  unsure: 'deviation.volume.kind.unsure',
+} as const satisfies Record<VolumeKind, Key>
 
 /** A volume: cubic centimetres or millimetres beside millimetres, cubic
  *  inches beside inches — four decimals under one, three over. */
 function volumeText(v: number, units: DisplayUnits): string {
   if (units === 'in') return fmtVol(v, units, v >= MM_PER_INCH ** 3 ? 1 : 3)
+  // i18n-ok: a figure and its unit
   return v >= 1000 ? `${(v / 1000).toFixed(2)} cm³` : `${v.toFixed(v >= 100 ? 0 : 1)} ${unitWord(units, 3)}`
 }
 
@@ -52,6 +59,7 @@ export function VolumeSection({
   const kept = volume ? volume.regions.filter((r) => r.kind !== 'unsure' || r.volume >= volume.cell ** 3 * 64) : []
   // Lengths and volumes in the units shown; a tolerance as it was typed.
   const len = useLength()
+  const t = useT()
   const mm3 = (v: number): string => volumeText(v, len.units)
   const typed = (mm: number): string => `${lengthInputText(mm, len.units)} ${len.word()}`
 
@@ -59,66 +67,66 @@ export function VolumeSection({
     <FoldSection
       id="volume"
       icon="volumeError"
-      title="Volume error"
+      title={t('deviation.volume.title')}
       className={className}
-      tally={running ? 'measuring…' : volume ? `${kept.length} ${kept.length === 1 ? 'region' : 'regions'}` : undefined}
+      tally={
+        running
+          ? t('deviation.volume.tally.measuring')
+          : volume
+            ? t('deviation.volume.tally.regions', { n: kept.length })
+            : undefined
+      }
       info={
-        <InfoDot title="Volume error">
-          <p>
-            The scan and the reference compared as solids rather than surfaces: on a grid of small
-            cells, each cell inside one and not the other is an error, and touching cells make a
-            region. <b>Excess</b> is material the reference has and the part has not, <b>missing</b>{' '}
-            the other way round — a boss not modelled, a pocket not cut, wherever it is, behind a wall
-            or inside a cavity too.
-          </p>
-          <p>
-            Where the scan has a hole, the reference stands in for it. What the scan still does not
-            say is <b>unsure</b>, never called an error. Within the tolerance of the scan's surface a
-            difference is the scan's noise and not counted, and nothing thinner than about two cells
-            is seen: the surface map stays the tool for fine offsets.
-          </p>
+        <InfoDot title={t('deviation.volume.title')}>
+          <p>{t.rich('deviation.volume.info.what')}</p>
+          <p>{t.rich('deviation.volume.info.holes')}</p>
         </InfoDot>
       }
     >
       <button className="primary block" data-test="volume-measure" disabled={running} onClick={onMeasure}>
         {running ? (
           <>
-            <span className="spinner" /> Finding volume errors…{progress !== null ? ` ${Math.round(progress * 100)} %` : ''}
+            <span className="spinner" />{' '}
+            {progress !== null
+              ? t('deviation.volume.finding.percent', { percent: Math.round(progress * 100) })
+              : t('deviation.volume.finding')}
           </>
         ) : volume ? (
-          'Find volume errors again'
+          t('deviation.volume.findAgain')
         ) : (
-          'Find volume errors'
+          t('deviation.volume.find')
         )}
       </button>
-      {message && <p className="alarmtext">{message}</p>}
+      {message && <p className="alarmtext">{t.words(message)}</p>}
       {!volume && !running && !message && (
-        <p className="hint">
-          Material the model has too much of or lacks — a boss not modelled, a pocket not cut — as volumes. Takes some seconds on a large scan; uses the tolerance ±{typed(tolerance)}.
-        </p>
+        <p className="hint">{t('deviation.volume.hint', { tolerance: typed(tolerance) })}</p>
       )}
       {volume && (
         <>
-          {volume.tolerance !== tolerance && <p className="hint">Measured at ±{typed(volume.tolerance)}; the tolerance is ±{typed(tolerance)} now.</p>}
+          {volume.tolerance !== tolerance && <p className="hint">{t('deviation.volume.measuredAt', { was: typed(volume.tolerance), now: typed(tolerance) })}</p>}
           {(['excess', 'missing', 'unsure'] as const).map((k) => (
             <div className="kv" key={k} data-test={`volume-total-${k}`}>
               <span className="dot" style={{ background: VOLUME_COLORS[k] }} />
-              <span className="name">{KIND_NAMES[k]}</span>
+              <span className="name">{t(KIND_NAMES[k])}</span>
               <b>
                 {mm3(volume.totals[k].volume)} · {volume.totals[k].share.toFixed(2)} %
               </b>
             </div>
           ))}
           <p className="hint">
-            Cells {len.fmt(volume.cell, 2)} — sees {len.fmt(volume.smallestSeen, 2)} and thicker. Of the
-            reference's {mm3(volume.modelVolume)}, in {(volume.timings.total / 1000).toFixed(1)} s.
+            {t('deviation.volume.cells', {
+              cell: len.fmt(volume.cell, 2),
+              smallest: len.fmt(volume.smallestSeen, 2),
+              volume: mm3(volume.modelVolume),
+              seconds: (volume.timings.total / 1000).toFixed(1),
+            })}
           </p>
           <label className="checkrow">
             <input type="checkbox" data-test="volume-show" checked={show} onChange={(e) => setShow(e.target.checked)} />
-            <span>Show the regions</span>
+            <span>{t('deviation.volume.show')}</span>
           </label>
           {kept.length === 0 ? (
-            <p className="hint">No region bigger than a few cells.</p>
+            <p className="hint">{t('deviation.volume.noRegion')}</p>
           ) : (
             <div onPointerLeave={() => setHover(null)}>
               {kept.slice(0, LISTED).map((r) => {
@@ -129,19 +137,29 @@ export function VolumeSection({
                     key={index}
                     data-test="volume-region"
                     style={{ cursor: 'pointer' }}
-                    title={`${KIND_NAMES[r.kind]}: ${mm3(r.volume)}, up to ${len.fmt(r.maxDepth, 2)} from the scan, about ${len.fmt(r.thickness, 2)} thick — ${r.thickness < 3 * volume.cell ? 'a layer: a face standing off' : 'a lump: material there or not'}. Click to frame it.`}
+                    title={t(
+                      r.thickness < 3 * volume.cell
+                        ? 'deviation.volume.region.title.layer'
+                        : 'deviation.volume.region.title.lump',
+                      {
+                        kind: t(KIND_NAMES[r.kind]),
+                        volume: mm3(r.volume),
+                        depth: len.fmt(r.maxDepth, 2),
+                        thickness: len.fmt(r.thickness, 2),
+                      },
+                    )}
                     onPointerEnter={() => setHover(index)}
                     onClick={() => onFrame(r.box.min, r.box.max)}
                   >
                     <span className="dot" style={{ background: VOLUME_COLORS[r.kind] }} />
                     <span className="name">
-                      {KIND_NAMES[r.kind]} · {len.fmt(r.maxDepth, 1)} deep
+                      {t('deviation.volume.region.name', { kind: t(KIND_NAMES[r.kind]), depth: len.fmt(r.maxDepth, 1) })}
                     </span>
                     <b>{mm3(r.volume)}</b>
                   </div>
                 )
               })}
-              {kept.length > LISTED && <p className="hint">and {kept.length - LISTED} smaller.</p>}
+              {kept.length > LISTED && <p className="hint">{t('deviation.volume.more', { n: kept.length - LISTED })}</p>}
             </div>
           )}
         </>

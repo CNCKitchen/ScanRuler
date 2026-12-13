@@ -11,6 +11,7 @@
 // sheet on every redraw. An image's edges are kept the same way, with their
 // scale.
 
+import { msg, type Message } from '../i18n'
 import {
   chainCurvature,
   combReach,
@@ -84,8 +85,10 @@ export function sheetComb(source: CurvatureRun[], fits: readonly FlatFit[], wind
 
 /** A reading as the label under the cursor writes it: "R 4.82 mm, convex"
  *  — or "straight". */
-export function formatCurvature(r: CurvatureReading, units: DisplayUnits): string {
-  if (r.radius === null) return 'straight'
-  const side = r.convex > 0 ? ', convex' : r.convex < 0 ? ', concave' : ''
-  return `R ${fmtLen(r.radius, units, 2)}${side}${r.exact ? '' : ' (smoothed)'}`
+export function curvatureWords(r: CurvatureReading, units: DisplayUnits): Message {
+  if (r.radius === null) return msg('flat.comb.straight')
+  const radius = fmtLen(r.radius, units, 2)
+  if (r.convex > 0) return msg(r.exact ? 'flat.comb.reading.convex' : 'flat.comb.reading.convex.smoothed', { radius })
+  if (r.convex < 0) return msg(r.exact ? 'flat.comb.reading.concave' : 'flat.comb.reading.concave.smoothed', { radius })
+  return msg(r.exact ? 'flat.comb.reading' : 'flat.comb.reading.smoothed', { radius })
 }

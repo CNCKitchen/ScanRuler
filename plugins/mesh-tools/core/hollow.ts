@@ -34,6 +34,8 @@ import { compactEdit, type EditedMesh } from './edit'
 import { compactMesh, round125 } from './reduce'
 import { distanceTransform, FAR, JITTER } from './distanceGrid'
 import { dropSpecks, marchTetrahedra } from './marching'
+import { MessageError, type Words } from '../../../src/i18n'
+import { msg } from '../words'
 
 /** What the field is measured against: the nearest point of the part's
  *  surface, within a distance — NominalSurface. */
@@ -87,18 +89,16 @@ export function hollowMesh(
   thickness: number,
   surface: DistanceSurface,
   simplifier: typeof Simplifier | null,
-  onProgress?: (text: string) => void,
+  onProgress?: (text: Words) => void,
 ): EditedMesh & { report: HollowReport } {
   if (!(thickness > 0) || !Number.isFinite(thickness)) throw new Error('The wall thickness must be more than zero.')
   const shut = closedness(indices, vertexCount)
   if (shut.open > 0) {
-    throw new Error(
-      `The mesh is not closed — ${shut.open.toLocaleString('en-US')} open edge${shut.open === 1 ? '' : 's'}. Hollowing needs a closed part: close it with Fill holes first.`,
-    )
+    throw new MessageError(msg('mesh.shell.error.open', { n: shut.open }))
   }
   const triangles = indices.length / 3
   const volumeBefore = signedVolume(positions, indices)
-  if (!(volumeBefore > 0)) throw new Error('The mesh encloses no volume — is it turned inside out?')
+  if (!(volumeBefore > 0)) throw new MessageError(msg('mesh.shell.error.noVolume'))
 
   // ---- the grid ---------------------------------------------------------------
   let lx = Infinity, ly = Infinity, lz = Infinity
@@ -127,11 +127,11 @@ export function hollowMesh(
   const total = plane * nz
 
   // ---- inside: each column along Z, entered and left ---------------------------
-  onProgress?.('Hollowing — finding the inside of the part…')
+  onProgress?.(msg('mesh.shell.progress.inside'))
   const inside = insideGrid(positions, indices, nx, ny, nz, ox, oy, oz, h)
 
   // ---- roughly how far in: a distance transform from outside and the surface
-  onProgress?.('Hollowing — measuring how far in each point is…')
+  onProgress?.(msg('mesh.shell.progress.depth'))
   const field = new Float32Array(total)
   for (let g = 0; g < total; g++) field[g] = inside[g] ? FAR : 0
   // The grid points next to the surface, from points spread over every
@@ -179,25 +179,23 @@ export function hollowMesh(
       field[g] = rough - thickness
       continue
     }
-    if (banded++ % 200_000 === 0) onProgress?.(`Hollowing — measuring the wall, ${Math.round((100 * g) / total)} %…`)
+    if (banded++ % 200_000 === 0) onProgress?.(msg('mesh.shell.progress.wall', { percent: Math.round((100 * g) / total) }))
     const i = g % nx, j = ((g / nx) | 0) % ny, k = (g / plane) | 0
     const found = surface.closest(ox + i * h, oy + j * h, oz + k * h, hit, reach)
     field[g] = (found ? hit.distance : reach) - thickness
   }
 
   // ---- the wall: where the distance crosses the thickness ----------------------------
-  onProgress?.('Hollowing — building the inner wall…')
+  onProgress?.(msg('mesh.shell.progress.build'))
   const wall = marchTetrahedra(field, nx, ny, nz, ox, oy, oz, h)
   const kept = dropSpecks(wall.positions, wall.indices, MIN_CAVITY_CELLS * h * h * h, 'in')
   if (kept.pieces === 0) {
-    throw new Error(
-      // units-ok: built in the worker, also the agent's answer
-      `Nothing to hollow — the part is nowhere thicker than twice the wall, ${round(2 * thickness)} mm. Take a thinner wall.`,
-    )
+    // units-ok: built in the worker, also the agent's answer
+    throw new MessageError(msg('mesh.shell.error.tooThin', { twice: `${round(2 * thickness)} mm` }))
   }
   let inner: { positions: Float32Array; indices: Uint32Array } = { positions: wall.positions, indices: kept.indices }
   if (simplifier) {
-    onProgress?.('Hollowing — reducing the inner wall…')
+    onProgress?.(msg('mesh.shell.progress.reduce'))
     const [reduced] = simplifier.simplify(kept.indices, wall.positions, 3, 0, h * REDUCE_SHARE, ['ErrorAbsolute'])
     if (reduced.length > 0) inner = compactMesh(wall.positions, reduced)
   } else inner = compactMesh(wall.positions, kept.indices)

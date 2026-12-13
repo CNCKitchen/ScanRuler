@@ -11,7 +11,8 @@ import { providersFor } from '../../../../src/ui/RefSelect'
 import { PlaneRefOptions } from '../../../../src/ui/SectionEditor'
 import { cutPlaneOf } from '../../core/cutPlane'
 import { type CutOutcome, useMeshTools } from '../../state/meshStore'
-import { count } from '../meshFormat'
+import { msg } from '../../words'
+import { useT } from '../../useT'
 
 export function CutTool({ ready, busy, onCut }: { ready: boolean; busy: boolean; onCut: () => void }) {
   // Only what the panel reads: the whole store would render it again on
@@ -38,36 +39,21 @@ export function CutTool({ ready, busy, onCut }: { ready: boolean; busy: boolean;
   const plane = cutPlaneOf(m.cutRef, m.cutOffset, m.cutOffsetAuto, m.cutKeep, elements, modelCenter, undefined, 2 * modelSize)
   const axisName = isWorldAxis(m.cutRef) ? m.cutRef.toUpperCase() : null
   const parseRef = (v: string): SectionRef => (isWorldAxis(v) ? v : Number(v))
+  const t = useT()
 
   return (
     <div className="group" data-test="cut-tool">
       <div className="sec-head">
-        Cut
-        <InfoDot title="Cutting the scan">
-          <p>
-            The scan cut with a plane and one side of it taken off: the turntable or the table the
-            part stood on, a flat bottom for a part that is to be printed, one half of a part to
-            model on its own. While the tool is in hand the part is shown cut where the plane is,
-            the side that goes already taken away and the cut closed as it will be closed.
-          </p>
-          <p>
-            The plane is taken across one of the scan's <b>coordinate planes</b> — after a datum
-            alignment, the datum's, so <b>Z</b> 0 is the face the part was set on and <b>Z</b> 0.5
-            half a unit above it — or across an <b>element</b> with a direction: a plane's normal, the axis
-            of a cylinder, cone or line. It starts through the middle of the part; type where it
-            should be.
-          </p>
-          <p>
-            <b>Close flat</b> fills the cut face wherever the plane goes all the way round the
-            part, so a closed part stays closed. Where the scan is open across the plane the rim
-            stays open, and the result says so. The cut is made on the edited copy;{' '}
-            <b>Ctrl+Z</b> puts it back.
-          </p>
+        {t('mesh.cut.name')}
+        <InfoDot title={t('mesh.cut.info.title')}>
+          <p>{t('mesh.cut.info.what')}</p>
+          <p>{t.rich('mesh.cut.info.plane')}</p>
+          <p>{t.rich('mesh.cut.info.cap')}</p>
         </InfoDot>
       </div>
 
       <label className="field">
-        <span>Cut across</span>
+        <span>{t('mesh.cut.across')}</span>
         <select
           data-test="cut-ref"
           value={String(m.cutRef)}
@@ -76,13 +62,13 @@ export function CutTool({ ready, busy, onCut }: { ready: boolean; busy: boolean;
         >
           <PlaneRefOptions options={options} />
           {!axisName && !options.some((el) => el.id === m.cutRef) && (
-            <option value={String(m.cutRef)}>(deleted element)</option>
+            <option value={String(m.cutRef)}>{t('section.ref.deleted')}</option>
           )}
         </select>
       </label>
 
       <NumberField
-        label={axisName ?? 'Offset'}
+        label={axisName ?? t('mesh.cut.offset')}
         testId="cut-offset"
         value={plane?.offset ?? m.cutOffset}
         step={0.1}
@@ -90,16 +76,12 @@ export function CutTool({ ready, busy, onCut }: { ready: boolean; busy: boolean;
         kind="length"
         disabled={busy || !plane}
         onCommit={m.setCutOffset}
-        hint={
-          axisName
-            ? `Where the plane is: its ${axisName} coordinate. It starts through the middle of the part.`
-            : 'How far the plane is moved along the element’s direction from its centre. It starts through the middle of the part.'
-        }
+        hint={axisName ? t('mesh.cut.offset.hint.axis', { axis: axisName }) : t('mesh.cut.offset.hint.element')}
       />
 
       <div className="field">
-        <span>Keep</span>
-        <div className="moderow" role="radiogroup" aria-label="Side to keep">
+        <span>{t('mesh.cut.keep')}</span>
+        <div className="moderow" role="radiogroup" aria-label={t('mesh.cut.keep.label')}>
           {(['plus', 'minus'] as const).map((k) => (
             <button
               key={k}
@@ -109,13 +91,9 @@ export function CutTool({ ready, busy, onCut }: { ready: boolean; busy: boolean;
               data-test={`cut-keep-${k}`}
               disabled={busy}
               onClick={() => m.setCutKeep(k)}
-              title={
-                k === 'plus'
-                  ? 'Keep the side the direction points to — above the XY plane, outside a fitted face'
-                  : 'Keep the other side'
-              }
+              title={t(`mesh.cut.keep.${k}.title`)}
             >
-              {`${k === 'plus' ? '+' : '−'}${axisName ?? ''} side`}
+              {sideWords(t, k, axisName)}
             </button>
           ))}
         </div>
@@ -129,13 +107,9 @@ export function CutTool({ ready, busy, onCut }: { ready: boolean; busy: boolean;
           checked={m.cutCap}
           onChange={(e) => m.setCutCap(e.target.checked)}
         />
-        <span>Close flat</span>
-        <InfoDot title="Close flat">
-          <p>
-            Close the part with a flat face where the plane goes all the way round it — a ring where
-            it crosses a bore, a disc where it crosses a solid. Off, the cut is left open, as a scan
-            of a surface would be.
-          </p>
+        <span>{t('mesh.cut.cap')}</span>
+        <InfoDot title={t('mesh.cut.cap')}>
+          <p>{t('mesh.cut.cap.info')}</p>
         </InfoDot>
       </label>
 
@@ -149,13 +123,13 @@ export function CutTool({ ready, busy, onCut }: { ready: boolean; busy: boolean;
         {m.editing ? (
           <>
             <span className="spinner" />
-            Cutting…
+            {t('mesh.cut.cutting')}
           </>
         ) : (
-          'Cut'
+          t('mesh.cut.name')
         )}
       </button>
-      {!plane && <p className="hint">Choose what to cut across.</p>}
+      {!plane && <p className="hint">{t('mesh.cut.choose')}</p>}
       {plane && ready && <CutOutcomeLine outcome={m.cutPreview} cap={m.cutCap} />}
     </div>
   )
@@ -163,36 +137,43 @@ export function CutTool({ ready, busy, onCut }: { ready: boolean; busy: boolean;
 
 /** What the cut shown on the part will do, said under the button. */
 function CutOutcomeLine({ outcome, cap }: { outcome: CutOutcome | null; cap: boolean }) {
+  const t = useT()
   if (!outcome) {
     return (
       <p className="hint">
-        <span className="spinner" /> Working out the cut…
+        <span className="spinner" /> {t('mesh.cut.outcome.working')}
       </p>
     )
   }
   if (!outcome.cuts) {
     return (
       <p className="hint" data-test="cut-misses">
-        The plane misses the part, or takes all of it — move it to where the part is to be cut.
+        {t('mesh.cut.outcome.misses')}
       </p>
     )
   }
-  if (!cap) return <p className="hint">The part is shown as the cut would leave it, open.</p>
-  const n = (k: number, one: string, many: string) => `${count(k)} ${k === 1 ? one : many}`
-  const bridged =
-    outcome.bridged > 0 ? `, bridging ${n(outcome.bridged, 'hole', 'holes')} in the scan at the cut` : ''
+  if (!cap) return <p className="hint">{t('mesh.cut.outcome.open')}</p>
+  const holes = outcome.bridged > 0 ? msg('mesh.cut.holes', { n: outcome.bridged }) : null
   if (outcome.open === 0) {
     return (
       <p className="hint" data-test="cut-closes">
-        The part is shown as the cut would leave it: closed flat{bridged}.
+        {holes ? t('mesh.cut.outcome.closed.bridged', { holes }) : t('mesh.cut.outcome.closed')}
       </p>
     )
   }
   return (
     <p className="hint" data-test="cut-open">
-      The scan is open across the plane, so {n(outcome.open, 'stretch', 'stretches')} of the cut will
-      stay open — drawn grey on the part
-      {outcome.capped > 0 ? `; the rest closes flat${bridged}` : ''}.
+      {outcome.capped === 0
+        ? t('mesh.cut.outcome.partly', { n: outcome.open })
+        : holes
+          ? t('mesh.cut.outcome.partly.bridged', { n: outcome.open, holes })
+          : t('mesh.cut.outcome.partly.capped', { n: outcome.open })}
     </p>
   )
+}
+
+/** A side of the plane as its key names it: "+Z side", "− side". */
+export function sideWords(t: ReturnType<typeof useT>, side: 'plus' | 'minus', axisName: string | null): string {
+  const sign = side === 'plus' ? '+' : '−'
+  return axisName ? t('mesh.cut.side.axis', { sign, axis: axisName }) : t('mesh.cut.side', { sign })
 }

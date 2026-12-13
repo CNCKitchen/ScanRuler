@@ -9,6 +9,8 @@ import type { PluginGrip } from '../../../src/viewer/SceneManager'
 import { refAxisOf } from '../core/cutPlane'
 import { cutValid, type PatternAxis, type PatternFound, type PatternSettings } from '../core/pattern'
 import type { useMeshTools } from '../state/meshStore'
+import type { Words } from '../../../src/i18n'
+import { msg } from '../words'
 
 type MeshState = ReturnType<typeof useMeshTools.getState>
 
@@ -62,14 +64,14 @@ export function patternCutOf(m: Pick<MeshState, 'patternAt' | 'patternAtAuto'>, 
  *  put in or take out; or why it cannot be made. */
 export function patternSetupOf(
   m: Pick<MeshState, 'patternSurvey' | 'patternAlong' | 'patternAt' | 'patternAtAuto' | 'patternCount'>,
-): { settings: PatternSettings; found: PatternFound } | { error: string } | null {
+): { settings: PatternSettings; found: PatternFound } | { error: Words } | null {
   const found = patternFoundOf(m)
   if (!found) return null
   const cut = patternCutOf(m, found)
   const count = m.patternCount
-  if (!cutValid(found, cut, 1e-6)) return { error: `The cut has to be where the part repeats — the unit from it to a pitch on must meet the same section at both ends.` }
-  if (count > found.maxAdd) return { error: `At most ${found.maxAdd} units can be put in.` }
-  if (count < -found.maxRemove) return { error: found.maxRemove === 1 ? 'Only one unit can be taken out.' : `At most ${found.maxRemove} units can be taken out.` }
+  if (!cutValid(found, cut, 1e-6)) return { error: msg('mesh.session.pattern.cut') }
+  if (count > found.maxAdd) return { error: msg('mesh.session.pattern.maxAdd', { n: found.maxAdd }) }
+  if (count < -found.maxRemove) return { error: msg('mesh.session.pattern.maxRemove', { n: found.maxRemove }) }
   return { found, settings: { name: found.name, origin: found.origin, dir: found.dir, pitch: found.pitch, cut, count } }
 }
 

@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { afterEach, describe, expect, it } from 'vitest'
 import { fetchAddressFile, openFromAddress, workspaceFromAddress } from '../src/app/addressOpen'
+import { english } from '../src/i18n'
 
 const PAGE = 'https://scanruler.example/'
 const STORE = 'https://files.example/'
 
-const at = (pathname: string, search = '', ...store: [string | undefined] | []) =>
-  openFromAddress({ pathname, search }, PAGE + pathname.slice(1) + search, store.length ? store[0] : STORE)
+/** What the address says to open, an error in its English words. */
+const at = (pathname: string, search = '', ...store: [string | undefined] | []) => {
+  const found = openFromAddress({ pathname, search }, PAGE + pathname.slice(1) + search, store.length ? store[0] : STORE)
+  return found && 'error' in found ? { error: english(found.error) } : found
+}
 
 describe('openFromAddress', () => {
   it('says nothing for a plain address', () => {

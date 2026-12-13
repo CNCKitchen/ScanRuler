@@ -6,6 +6,8 @@
 // project, which says for itself what it holds; a plain scan or image dropped
 // on the same button goes where it would have gone from its workspace.
 
+import { msg, sentences, type Message } from '../i18n'
+import { useT, type Tags } from '../i18n/react'
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useStore } from '../state/store'
 import { useFlat } from '../state/flatStore'
@@ -14,7 +16,7 @@ import { useDeviation } from '../state/deviationStore'
 import { useShell, type Workspace } from '../state/shellStore'
 import { plugins } from '../plugins/registry'
 import { UndoRedo } from './UndoRedo'
-import { AGENT_STATUS, useAgentLink } from '../commands/agentLink'
+import { useAgentLink } from '../commands/agentLink'
 import { Icon, type IconName } from './icons'
 import { IMAGE_ACCEPT, SCAN_ACCEPT, isImageFile, isModelFile, isTextureFile } from '../core/formats'
 import { bundleFiles } from '../app/scanFiles'
@@ -25,16 +27,19 @@ import type { RecoveryStatus } from '../app/useRecovery'
 
 const GITHUB_URL = 'https://github.com/CNCKitchen/scanruler'
 
+/** In a project key's label, the part that folds away when the bar runs out
+ *  of room: `New<p> Project</p>`. */
+const folds: Tags = { p: (c) => <span className="ptxt">{c}</span> }
+
 /** What the GitHub key links to: the whole app, or — with plugins in use,
  *  which are not published there — the app without them. */
-const sourceTitle = () =>
-  plugins().length > 0 ? 'Source code of the open-source core (AGPL-3.0-only) on GitHub' : 'Source code (AGPL-3.0-only) on GitHub'
+const sourceTitle = (): Message => msg(plugins().length > 0 ? 'shell.source.title.core' : 'shell.source.title')
 
-const CORE_TABS: { id: Workspace; icon: IconName; label: string; title: string }[] = [
-  { id: 'elements', icon: 'wsMeasure', label: '3D Measure', title: 'Fit spheres, cylinders and planes, and measure between them' },
-  { id: 'deviation', icon: 'compare', label: 'Surface Deviation', title: 'Best-fit the scan to a nominal part and map the difference' },
-  { id: 'thickness', icon: 'wsThickness', label: 'Wall Thickness', title: 'Map the wall thickness of the part itself — no reference needed' },
-  { id: 'flat', icon: 'wsFlat', label: '2D Measure', title: 'Measure a flatbed scan the way a measuring microscope would' },
+const CORE_TABS: { id: Workspace; icon: IconName; label: Message; title: Message }[] = [
+  { id: 'elements', icon: 'wsMeasure', label: msg('shell.tab.elements'), title: msg('shell.tab.elements.title') },
+  { id: 'deviation', icon: 'compare', label: msg('shell.tab.deviation'), title: msg('shell.tab.deviation.title') },
+  { id: 'thickness', icon: 'wsThickness', label: msg('shell.tab.thickness'), title: msg('shell.tab.thickness.title') },
+  { id: 'flat', icon: 'wsFlat', label: msg('shell.tab.flat'), title: msg('shell.tab.flat.title') },
 ]
 
 /** The app's tabs, then those of the plugins in use, in their order. */
@@ -46,13 +51,14 @@ const workspaceTabs = () => [
 ]
 
 /** The page's own title, while no project is named. */
-const APP_TITLE = 'ScanRuler by CNC Kitchen'
+const APP_TITLE = 'ScanRuler by CNC Kitchen' // i18n-ok: the product's name
 
 /** The project's name, typed in place — what Save Project saves it under,
  *  every export is named on and the browser tab reads. Unnamed, those go by
  *  the scan's name, or the image's. Enter or leaving the field takes what
  *  was typed; Escape puts it back. */
 function ProjectName() {
+  const t = useT()
   const name = useStore((s) => s.projectName)
   const fileName = useStore((s) => s.fileName)
   const imageName = useFlat((s) => s.imageName)
@@ -64,17 +70,17 @@ function ProjectName() {
   }, [name])
   const shown = typed ?? name ?? ''
   const fallback = projectStem(null, fileName, imageName)
-  const placeholder = 'Untitled project'
+  const placeholder = t('shell.project.placeholder')
   return (
     <input
       className="projectname"
       data-test="project-name"
-      aria-label="Project name"
+      aria-label={t('shell.project.name')}
       spellCheck={false}
       value={shown}
       placeholder={placeholder}
       size={Math.max(14, Math.min(32, (shown || placeholder).length + 1))}
-      title={`The project's name — what Save Project saves it under and every export is named on.${name ? '' : ` Unnamed, they go by ${fallback === 'project' ? 'the scan or the image it holds' : `“${fallback}”`}.`}`}
+      title={name ? t('shell.project.title') : fallback === 'project' ? t('shell.project.title.unnamed') : t('shell.project.title.fallback', { name: fallback })}
       onFocus={() => setTyped(name ?? '')}
       onChange={(e) => setTyped(e.target.value)}
       onBlur={() => {
@@ -185,6 +191,7 @@ export function TopBar({
   savable: boolean
   recovery: RecoveryStatus
 }) {
+  const t = useT()
   const fileName = useStore((s) => s.fileName)
   const triangleCount = useStore((s) => s.triangleCount)
   const vertexCount = useStore((s) => s.vertexCount)
@@ -215,8 +222,8 @@ export function TopBar({
                 .getState()
                 .setError(
                   isTextureFile(file.name)
-                    ? `${file.name} is part of a textured scan — open it together with its OBJ (select the OBJ, the .mtl and the image at once).`
-                    : `Unsupported file type — use a .${PROJECT_EXTENSION} project, STL, PLY, OBJ, 3MF, GLB, STEP, PNG, JPEG or PDF.`,
+                    ? msg('shell.load.textureAlone', { file: file.name })
+                    : msg('shell.load.unsupported', { extension: PROJECT_EXTENSION }),
                 ),
         )
     }
@@ -230,10 +237,12 @@ export function TopBar({
       {/* The version rides in the caption, and in the tooltip for the narrow
           layouts that drop the caption: a bug report needs the number, and
           the imprint carries it too. */}
+      {/* i18n-ok: the product's name and its version */}
       <div className="brand" title={`ScanRuler v${APP_VERSION}`}>
+        {/* i18n-ok: the product's name */}
         <b>ScanRuler</b>
         <span>
-          CNC Kitchen · 3D scan analysis ·{' '}
+          {t('shell.brand.caption')} ·{' '}
           <i className="ver" data-test="app-version">
             v{APP_VERSION}
           </i>
@@ -249,13 +258,13 @@ export function TopBar({
             data-test={`workspace-${w.id}`}
             aria-selected={workspace === w.id}
             className={workspace === w.id ? 'on' : undefined}
-            title={`${w.label}\n${w.title}`}
-            aria-label={w.label}
+            title={`${t.words(w.label)}\n${t.words(w.title)}`}
+            aria-label={t.words(w.label)}
             disabled={picking}
             onClick={() => setWorkspace(w.id)}
           >
             <Icon name={w.icon} size={16} />
-            <span className="wtxt">{w.label}</span>
+            <span className="wtxt">{t.words(w.label)}</span>
           </button>
         ))}
       </div>
@@ -264,8 +273,7 @@ export function TopBar({
         <div className="partchip file-info" title={fileName}>
           <b>{fileName}</b>
           <span>
-            {triangleCount.toLocaleString('en-US')} triangles ·{' '}
-            {vertexCount.toLocaleString('en-US')} vertices
+            {t('shell.part.counts', { triangles: t('number.count', { n: triangleCount }), vertices: t('number.count', { n: vertexCount }) })}
           </span>
         </div>
       )}
@@ -276,19 +284,23 @@ export function TopBar({
         <button
           className={`agentchip ${agent.status}`}
           data-test="agent-chip"
-          title={`${AGENT_STATUS[agent.status]}${agent.detail ? ` — ${agent.detail}` : ''}. Settings → Agents.`}
+          title={
+            agent.detail
+              ? t('shell.agent.title.detail', { status: msg('shell.agent.status', { status: agent.status }), detail: agent.detail })
+              : t('shell.agent.title', { status: msg('shell.agent.status', { status: agent.status }) })
+          }
           onClick={() => openSettings(true)}
         >
           <span className="agentlamp" />
           <span className="btxt">
-            Agent: {agent.status === 'connected' ? 'connected' : agent.status === 'refused' ? 'turned away' : 'listening'}
+            {t('shell.agent.chip', { status: agent.status })}
           </span>
         </button>
       )}
       <span className="project-save-status" data-test="project-save-status"
-        title={`${recovery.status || 'Checkpoints are stored only in this browser.'} Checkpoints and project files include completed work; finish active drawings before leaving. Save Project downloads a portable copy.`}>
-        {recovery.dirty ? 'Unsaved changes' : 'No unsaved changes'}
-        {recovery.status && <small role="status">{recovery.status}</small>}
+        title={t.words(sentences([recovery.status || msg('shell.save.localOnly'), msg('shell.save.note')]))}>
+        {recovery.dirty ? t('shell.save.dirty') : t('shell.save.clean')}
+        {recovery.status && <small role="status">{t.words(recovery.status)}</small>}
       </span>
       <UndoRedo />
       <input
@@ -305,30 +317,30 @@ export function TopBar({
         data-test="new-project"
         onClick={onNewProject}
         disabled={busy}
-        title="Start a new project: the scan, the reference and the image closed, every measurement and every workspace's work let go, the name taken off — after asking, when there are changes not saved"
+        title={t('shell.project.new.title')}
       >
         <Icon name="newProject" size={16} />
-        <span className="btxt">New<span className="ptxt"> Project</span></span>
+        <span className="btxt">{t.rich('shell.project.new', undefined, folds)}</span>
       </button>
       <button
         className="ghost withicon"
         data-test="save-project"
         onClick={onSaveProject}
         disabled={busy || !savable}
-        title={`Save the scan, the reference, the image and every measurement as one .${PROJECT_EXTENSION} file`}
+        title={t('shell.project.save.title', { extension: PROJECT_EXTENSION })}
       >
         <Icon name="save" size={16} />
-        <span className="btxt">Save<span className="ptxt"> Project</span></span>
+        <span className="btxt">{t.rich('shell.project.save', undefined, folds)}</span>
       </button>
       <button
         className="ghost withicon"
         data-test="load-project"
         onClick={() => openRef.current?.click()}
         disabled={busy}
-        title={`Open a .${PROJECT_EXTENSION} project — or a plain scan or image to start fresh`}
+        title={t('shell.project.load.title', { extension: PROJECT_EXTENSION })}
       >
         <Icon name="load" size={16} />
-        <span className="btxt">Load<span className="ptxt"> Project</span></span>
+        <span className="btxt">{t.rich('shell.project.load', undefined, folds)}</span>
       </button>
       {/* What is set once and left — the chassis, the colour mode, the mouse
           controls, the line weights, the hints. Beside the project keys
@@ -337,18 +349,18 @@ export function TopBar({
         className="ghost withicon"
         data-test="open-settings"
         onClick={() => openSettings(true)}
-        title="Interface theme, colour mode, mouse controls, line widths and guided hints"
+        title={t('shell.settings.title')}
       >
         <Icon name="settings" size={16} />
-        <span className="btxt"> Settings</span>
+        <span className="btxt"> {t('shell.settings')}</span>
       </button>
       <a
         className="iconbtn"
         href={GITHUB_URL}
         target="_blank"
         rel="noopener noreferrer"
-        title={sourceTitle()}
-        aria-label={sourceTitle()}
+        title={t.words(sourceTitle())}
+        aria-label={t.words(sourceTitle())}
       >
         <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
           <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />

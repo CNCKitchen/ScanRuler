@@ -189,12 +189,18 @@ export default {
 
   // What became of the sharp-edge split. Sharp edges and Always are in Settings.
   'status.crease.budget': 'Sharp edges are shaded smooth: drawing every edge from {deg}° on sharp would add more vertices than the scan has — try a larger angle.',
-  'status.crease.scan': 'This mesh reads as a scan, so its edges are shaded smooth — set Sharp edges to Always to split them regardless, from an angle the noise does not reach.',
+  'status.crease.scan': 'This mesh reads as a scan, so its edges are shaded smooth — set Sharp edges to Always sharp to split them regardless, from an angle the noise does not reach.',
   'status.crease.off': 'Sharp edges shaded smooth.',
   'status.crease.none': 'No edges of {deg}° or more to split on this mesh.',
   'status.crease.sharp': 'Sharp edges drawn sharp.',
   'status.crease.split': {
     one: 'Edges from {deg}° on drawn sharp — {n} vertex split.',
     other: 'Edges from {deg}° on drawn sharp — {n} vertices split.',
+  },
+
+  /** Asked before a scan replaces one with measurements on it; {n} is how many. */
+  'stage.replaceScan': {
+    one: 'Opening {file} replaces the scan, and the measurement on it — elements, dimensions and sections — goes with it. Continue?',
+    other: 'Opening {file} replaces the scan, and the {n} measurements on it — elements, dimensions and sections — go with it. Continue?',
   },
 } as const

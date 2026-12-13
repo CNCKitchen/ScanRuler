@@ -19,6 +19,8 @@
 //   where it does not.
 
 import type { Vec3 } from '../../../src/core/types'
+import { MessageError } from '../../../src/i18n'
+import { msg } from '../words'
 import { clip, planeSides } from './cut'
 import { compactEdit, type EditedMesh } from './edit'
 
@@ -86,8 +88,8 @@ function mirrorWhole(positions: Float32Array, indices: Uint32Array, vertexCount:
 
 function mirrorSymmetric(positions: Float32Array, indices: Uint32Array, vertexCount: number, o: Vec3, n: Vec3): EditedMesh & { report: MirrorReport } {
   const plane = planeSides(positions, indices, vertexCount, o, n)
-  const nothingKept = 'Nothing of the part is on the side to keep — keep the other side.'
-  if (!plane.anyStays) throw new Error(nothingKept)
+  const nothingKept = msg('mesh.mirror.error.nothingKept')
+  if (!plane.anyStays) throw new MessageError(nothingKept)
   // The side kept, clipped at the plane: every point of the cut snapped onto
   // it, and marked as on it.
   const { out, all, onPlane, removed, split } = clip(positions, indices, vertexCount, plane, false)
@@ -99,7 +101,7 @@ function mirrorSymmetric(positions: Float32Array, indices: Uint32Array, vertexCo
     if (onPlane[a] && onPlane[b] && onPlane[c]) inPlane++
     else kept.push(a, b, c)
   }
-  if (kept.length === 0) throw new Error(nothingKept)
+  if (kept.length === 0) throw new MessageError(nothingKept)
 
   // Each point's mirror image: itself on the plane, so the halves join there;
   // a new point, numbered on after the clip's, everywhere else.

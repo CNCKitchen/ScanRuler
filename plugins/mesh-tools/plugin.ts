@@ -16,17 +16,30 @@ import { meshToolsSession } from './app/meshToolsSession'
 import { describeMesh } from './app/meshReadout'
 import { patternStepped } from './app/patternSetup'
 import './ui/mesh-tools.css'
+import { msg } from './words'
 
-const REDUCE_STEP: HintStep = { target: 'reduce-mesh', text: 'Part loaded — reduce the mesh' }
+const REDUCE_STEP: HintStep = { target: 'reduce-mesh', text: msg('mesh.hint.reduce') }
+
+/** The settings whose change in the panel is a step of the undo history,
+ *  each named by its own entry (mesh.history.<action>). */
+const SETTING_ACTIONS = [
+  'setTolerance', 'setMaxTriangles', 'setPieceSize', 'setCutRef', 'setCutOffset', 'setCutKeep', 'setCutCap', 'setMirrorRef', 'setMirrorOffset', 'setMirrorKeep', 'setMirrorMode',
+  'setStretchRef', 'setStretchAt', 'setStretchAmount', 'setStretchScope', 'setStretchPiece',
+  'setPatternAlong', 'setPatternAt', 'resetPatternAt', 'setPatternCount',
+  'setHoleSize', 'setFillMode', 'setSmoothScope', 'setSmoothSize', 'setSmoothLimit', 'setSmoothEdges', 'setOffsetScope',
+  'setOffsetDirection', 'setOffsetDistance', 'setBoolOp', 'toggleBoolSolid', 'setBoolSolids', 'setTrimSolid', 'toggleTrimSolid',
+  'setTrimOffset', 'setTrimDepth', 'setTrimFlip', 'setShellThickness', 'setShellSide', 'setScaleFactor', 'setScaleMinWall', 'setScaleMinTopBottom',
+  'setScaleGrow', 'setWrapGap', 'setWrapGrow', 'setWrapEdges',
+] as const
 
 const plugin: ScanRulerPlugin = {
   id: 'mesh-tools',
-  name: 'Mesh Tools',
+  name: msg('mesh.tab.label'),
   workspace: {
     // The id the workspace has always had: project files saved in it say so.
     id: 'mesh',
-    label: 'Mesh Tools',
-    title: 'Clean the scan up — islands, holes, scatter — expand, shrink or hollow it, and reduce it to a light mesh for CAD held within a tolerance you set',
+    label: msg('mesh.tab.label'),
+    title: msg('mesh.tab.title'),
     icon: 'wsMesh',
     order: 20,
     // Two steps deep: the app's own, the scan, then a reduction — walked
@@ -104,14 +117,9 @@ const plugin: ScanRulerPlugin = {
       actions: [
         {
           store: useMeshTools,
-          label: 'Mesh Tools',
-          names: ['setTolerance', 'setMaxTriangles', 'setPieceSize', 'setCutRef', 'setCutOffset', 'setCutKeep', 'setCutCap', 'setMirrorRef', 'setMirrorOffset', 'setMirrorKeep', 'setMirrorMode',
-            'setStretchRef', 'setStretchAt', 'setStretchAmount', 'setStretchScope', 'setStretchPiece',
-            'setPatternAlong', 'setPatternAt', 'resetPatternAt', 'setPatternCount',
-            'setHoleSize', 'setFillMode', 'setSmoothScope', 'setSmoothSize', 'setSmoothLimit', 'setSmoothEdges', 'setOffsetScope',
-            'setOffsetDirection', 'setOffsetDistance', 'setBoolOp', 'toggleBoolSolid', 'setBoolSolids', 'setTrimSolid', 'toggleTrimSolid',
-            'setTrimOffset', 'setTrimDepth', 'setTrimFlip', 'setShellThickness', 'setShellSide', 'setScaleFactor', 'setScaleMinWall', 'setScaleMinTopBottom',
-            'setScaleGrow', 'setWrapGap', 'setWrapGrow', 'setWrapEdges'],
+          label: msg('mesh.tab.label'),
+          names: SETTING_ACTIONS,
+          labels: Object.fromEntries(SETTING_ACTIONS.map((name) => [name, msg(`mesh.history.${name}`)])),
         },
       ],
       blocked: () => {

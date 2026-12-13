@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Wall thickness: measured everywhere on the scan at once, no reference.
 
+import { english } from '../../i18n'
 import type { ThicknessMethod } from '../../core/thickness/thickness'
 import { useThickness } from '../../state/thicknessStore'
 import { commandHost } from '../host'
@@ -48,7 +49,7 @@ const measure: Command<Search> = {
     applySearch(input)
     await commandHost().session.thickness.runThickness()
     const t = useThickness.getState()
-    if (t.status !== 'ready') throw new CommandError('failed', t.message ?? lastError('The wall thickness could not be measured.'))
+    if (t.status !== 'ready') throw new CommandError('failed', t.message ? english(t.message) : lastError('The wall thickness could not be measured.'))
     return { thickness: describeThickness() }
   },
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { english } from '../src/i18n'
 import { useStore } from '../src/state/store'
 import { useFlat } from '../src/state/flatStore'
 import { useDeviation } from '../src/state/deviationStore'
@@ -200,7 +201,7 @@ describe('project history', () => {
     expect(h().past).toHaveLength(1)
     expect(h().future).toHaveLength(0)
     expect(h().restoring).toBe(false)
-    expect(m().errorText).toContain('worker unavailable')
+    expect(english(m().errorText ?? '')).toContain('worker unavailable')
   })
 
   it('does not resurrect an async command belonging to a replaced source', async () => {

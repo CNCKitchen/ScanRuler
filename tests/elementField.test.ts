@@ -4,6 +4,7 @@
 // drawn, the material side, and the facing filter — are what is tested here,
 // because each of them is a way the map can come out wrong while still looking
 // plausible.
+import { english } from '../src/i18n'
 import { describe, expect, it } from 'vitest'
 import {
   computeElementDeviation,
@@ -203,7 +204,7 @@ describe('deviation from a torus', () => {
     // toward the axis, and a point there reads by it.
     expect(v[3]).toBeCloseTo(0.1, 5)
     expect(isDeviationTarget(ring)).toBe(true)
-    expect(describeTarget(ring)).toMatch(/torus, tube R 2.000 mm on a ring ⌀20.000 mm/)
+    expect(english(describeTarget(ring))).toMatch(/torus, tube R 2.000 mm on a ring ⌀20.000 mm/)
   })
 
   it('leaves a point on the axis unmeasured', () => {
@@ -269,9 +270,9 @@ describe('detecting which side the material is on', () => {
 
 describe('saying what the element is', () => {
   it('names the size that decides how much of the part is measured', () => {
-    expect(describeTarget(zPlane())).toBe('plane, 20.0 × 20.0 mm as drawn')
-    expect(describeTarget(zCylinder())).toBe('cylinder, ⌀10.000 mm × 20.0 mm as drawn')
-    expect(describeTarget(ball())).toBe('sphere, ⌀10.000 mm')
+    expect(english(describeTarget(zPlane()))).toBe('plane, 20.0 × 20.0 mm as drawn')
+    expect(english(describeTarget(zCylinder()))).toBe('cylinder, ⌀10.000 mm × 20.0 mm as drawn')
+    expect(english(describeTarget(ball()))).toBe('sphere, ⌀10.000 mm')
   })
 })
 

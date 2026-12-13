@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// i18n-ok-file: the words here are the PLY format's own header, not for a person
 // A mesh as a binary PLY — how a scan changed in the Mesh Tools workspace is
 // kept, in place of the file it came from. Indexed rather than an STL on
 // purpose: a PLY is read back with its vertices in the order they were

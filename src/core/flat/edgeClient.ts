@@ -10,6 +10,7 @@ import type { EdgeChains, EdgeOptions } from './edges'
 import type { EdgeWorkerRequest, EdgeWorkerResponse } from './edgeWorker'
 
 export class EdgeClient {
+  // i18n-ok: the worker's name in a program fault
   private rpc = new WorkerRpc(() => new Worker(new URL('./edgeWorker.ts', import.meta.url), { type: 'module' }), 'Edge worker')
   private nextId = 1
   private latest = 0

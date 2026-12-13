@@ -5,12 +5,14 @@
 // another.
 
 import { WorkerRpc } from '../../../src/core/workerRpc'
+import type { Words } from '../../../src/i18n'
 import type { WrapRequest, WrapResponse } from './wrapWorker'
 import { WrapMemo, type WrapResult, type WrapSettings } from './wrap'
 
 /** What a cancelled wrap rejects with. */
 export class WrapCancelled extends Error {
   constructor() {
+    // i18n-ok: never shown — the session tells a cancelled wrap by its class
     super('The wrap was cancelled.')
   }
 }
@@ -18,14 +20,14 @@ export class WrapCancelled extends Error {
 export class WrapClient {
   private rpc: WorkerRpc | null = null
   private nextId = 1
-  private listening: { id: number; onProgress: (text: string) => void } | null = null
+  private listening: { id: number; onProgress: (text: Words) => void } | null = null
   private cancelled = new Set<number>()
   /** The field kept between wraps run in this thread. */
   private memo = new WrapMemo()
 
   /** The wrap of these triangles — the buffers are handed over, not
    *  copied. Progress lines go to `onProgress`. */
-  async run(positions: Float32Array, indices: Uint32Array, settings: WrapSettings, onProgress: (text: string) => void): Promise<WrapResult> {
+  async run(positions: Float32Array, indices: Uint32Array, settings: WrapSettings, onProgress: (text: Words) => void): Promise<WrapResult> {
     const requestId = this.nextId++
     if (typeof document === 'undefined') {
       // No page: in this thread, all at once.
@@ -35,6 +37,7 @@ export class WrapClient {
       return wrapMesh(positions, indices, settings, simplifier, onProgress, undefined, this.memo)
     }
     if (!this.rpc || this.rpc.dead) {
+      // i18n-ok: the worker's name in a fault's own message
       this.rpc = new WorkerRpc(() => new Worker(new URL('./wrapWorker.ts', import.meta.url), { type: 'module' }), 'Wrap worker', (data) => {
         const msg = data as WrapResponse
         if (msg.type !== 'progress') return false

@@ -10,7 +10,7 @@ export default {
   'settings.language': 'Sprache',
   'settings.language.label': 'Anzeige in',
   'settings.language.note': 'Was die App auf dem Bildschirm sagt. Dateien, Projekte und Antworten an Agenten bleiben englisch.',
-  'settings.language.partial': 'Noch ist nicht die ganze App übersetzt — bisher der Arbeitsbereich 3D-Messen. Der Rest erscheint auf Englisch.',
+  'settings.language.partial': 'Noch ist nicht die ganze App übersetzt: Der Reverse engineer und die Berichte, die kopiert oder exportiert werden, erscheinen auf Englisch.',
 
   'common.cancel': 'Abbrechen',
   'common.create': 'Erstellen',
@@ -54,9 +54,4 @@ export default {
   'plane.x': 'YZ-Ebene',
   'plane.y': 'XZ-Ebene',
   'plane.z': 'XY-Ebene',
-
-  'workspace.elements': '3D-Messen',
-  'workspace.flat': '2D-Messen',
-  'workspace.deviation': 'Flächenabweichung',
-  'workspace.thickness': 'Wandstärke',
 } satisfies Translation<typeof en>

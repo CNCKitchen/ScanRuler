@@ -16,6 +16,7 @@
 // the store keeps handles in image pixels beside the picks, like every
 // source, and converts on the way in.
 
+import { msg } from '../../i18n'
 import { FitError } from '../fit/errors'
 import { solveLinear } from '../fit/linalg'
 import type { FlatSplineFit, Vec2 } from './types'
@@ -90,11 +91,11 @@ export function fitSplinePoints(
   closed: boolean,
 ): FlatSplineFit {
   const n = points.length
-  if (n < 2) throw new FitError('A spline needs at least two points.')
-  if (closed && n < 3) throw new FitError('A closed spline needs at least three points.')
+  if (n < 2) throw new FitError(msg('flat.error.splineTwo'))
+  if (closed && n < 3) throw new FitError(msg('flat.error.splineThree'))
   const h = chords(points, closed)
   if (h.some((c) => !(c > 1e-9))) {
-    throw new FitError('Two consecutive points coincide — move one of them apart.')
+    throw new FitError(msg('flat.error.splineCoincide'))
   }
   const reach = reaches(points, closed, h)
 
@@ -143,7 +144,7 @@ export function fitSplinePoints(
   // most — so a dense solve, twice, is well within a pointer move.
   const mx = solveLinear(n, a.slice(), bx)
   const my = solveLinear(n, a.slice(), by)
-  if (!mx || !my) throw new FitError("Couldn't lay a curve through these points.")
+  if (!mx || !my) throw new FitError(msg('flat.error.noCurve'))
 
   const fit: FlatSplineFit = {
     kind: 'spline',

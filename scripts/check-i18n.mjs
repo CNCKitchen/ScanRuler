@@ -8,6 +8,12 @@
 // been; a file not on it is not read. Moving a file over means adding it
 // here, and the check then holds it there.
 //
+// A plugin is moved over whole: one that has its own words
+// (plugins/<id>/locales/en/index.ts) has every source file of its own read —
+// not its tests, benches, scripts or guides. A file of it that is English on
+// purpose from top to bottom — an agent's commands — says so once, in a
+// comment near its top: `i18n-ok-file: why`.
+//
 // Only text is read: JSX text, and string and template literals that read as
 // prose (two words in a row, or a capitalised word on a JSX attribute).
 // Comments, types, imports, keys of t()/msg(), ids and class names are not
@@ -22,7 +28,7 @@
 //
 // With files, reads those instead of the list — for a file being moved over.
 // Exits non-zero, listing each line, while any is left.
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
@@ -110,6 +116,141 @@ const TRANSLATED = [
   'src/state/elementModel.ts',
   'src/state/sectionModel.ts',
   'src/state/store.ts',
+  // The shell: the bars, the undo keys and what lies over the stage
+  'src/App.tsx',
+  'src/ui/TopBar.tsx',
+  'src/ui/ViewBar.tsx',
+  'src/ui/StatusStrip.tsx',
+  'src/ui/UndoRedo.tsx',
+  'src/ui/RecoveryBar.tsx',
+  'src/ui/ConnectorBar.tsx',
+  'src/ui/AgentDataWarning.tsx',
+  'src/ui/BusyOverlay.tsx',
+  'src/ui/FoldSection.tsx',
+  'src/ui/PartKey.tsx',
+  'src/ui/ProjectionButton.tsx',
+  'src/ui/Viewer.tsx',
+  'src/ui/HoverReadout.tsx',
+  'src/ui/ContextMenu.tsx',
+  'src/viewer/extendGrips.ts',
+  'src/state/historyStore.ts',
+  'src/state/taskActivity.ts',
+  'src/state/shellStore.ts',
+  // Settings, units, the imprint
+  'src/ui/SettingsModal.tsx',
+  'src/ui/UnitsModal.tsx',
+  'src/ui/SupportCard.tsx',
+  'src/ui/Imprint.tsx',
+  'src/viewer/navSchemes.ts',
+  'src/viewer/viewThemes.ts',
+  'src/core/field/colormap.ts',
+  'src/state/prefsStore.ts',
+  // Opening, saving and exporting
+  'src/app/useProject.ts',
+  'src/app/project.ts',
+  'src/app/useRecovery.ts',
+  'src/app/recoveryStorage.ts',
+  'src/app/exports.ts',
+  'src/app/addressOpen.ts',
+  'src/app/useOpenFromAddress.ts',
+  'src/app/imports.ts',
+  'src/core/sourceFile.ts',
+  'src/core/formats.ts',
+  'src/core/exportMesh.ts',
+  'src/core/parsers/stl.ts',
+  'src/core/parsers/ply.ts',
+  'src/core/parsers/obj.ts',
+  'src/core/parsers/glb.ts',
+  'src/core/parsers/threemf.ts',
+  'src/core/parsers/text.ts',
+  'src/core/parsers/archiveLimits.ts',
+  'src/core/parsers/threemfTextures.ts',
+  'src/core/project/archive.ts',
+  'src/core/project/manifest.ts',
+  'src/core/project/projectWorker.ts',
+  'src/core/project/projectClient.ts',
+  // The mesh worker
+  'src/core/meshWorker.ts',
+  'src/core/symmetry.ts',
+  'src/core/basePlanes.ts',
+  'src/core/geometry/buildGraph.ts',
+  'src/core/geometry/weld.ts',
+  // 2D Measure
+  'src/ui/FlatPanel.tsx',
+  'src/ui/FlatDraftEditor.tsx',
+  'src/ui/FlatDimensionSection.tsx',
+  'src/ui/FlatViewer.tsx',
+  'src/core/flat/calibration.ts',
+  'src/core/flat/chains.ts',
+  'src/core/flat/construct.ts',
+  'src/core/flat/curvature.ts',
+  'src/core/flat/datum.ts',
+  'src/core/flat/dimStrokes.ts',
+  'src/core/flat/dimensions.ts',
+  'src/core/flat/drawing.ts',
+  'src/core/flat/edgeClient.ts',
+  'src/core/flat/edges.ts',
+  'src/core/flat/elements.ts',
+  'src/core/flat/fit.ts',
+  'src/core/flat/grow.ts',
+  'src/core/flat/image.ts',
+  'src/core/flat/objects.ts',
+  'src/core/flat/pdf.ts',
+  'src/core/flat/profile.ts',
+  'src/core/flat/refs.ts',
+  'src/core/flat/simplify.ts',
+  'src/core/flat/snap.ts',
+  'src/core/flat/spline.ts',
+  'src/core/flat/summary.ts',
+  'src/core/flat/types.ts',
+  'src/core/flat/vec2.ts',
+  'src/state/flatModel.ts',
+  'src/state/flatStore.ts',
+  'src/app/flatSheet.ts',
+  'src/app/useFlatSceneSync.ts',
+  'src/app/curvatureCombs.ts',
+  'src/viewer/FlatScene.ts',
+  // Deviation, volume and wall thickness
+  'src/ui/DeviationPanel.tsx',
+  'src/ui/TargetSection.tsx',
+  'src/ui/VolumeSection.tsx',
+  'src/ui/ThicknessPanel.tsx',
+  'src/ui/MapLegend.tsx',
+  'src/ui/ProbeList.tsx',
+  'src/ui/CompareView.tsx',
+  'src/core/thickness/parallel.ts',
+  'src/core/thickness/thickness.ts',
+  'src/core/thickness/thicknessHelper.ts',
+  'src/app/deviationWorkspace.ts',
+  'src/app/thicknessWorkspace.ts',
+  'src/state/deviationStore.ts',
+  'src/state/thicknessStore.ts',
+  'src/state/preDeformPreviewStore.ts',
+  'src/app/useElementField.ts',
+  'src/state/probes.ts',
+  'src/viewer/volumeLayer.ts',
+  'src/core/deviation/absoluteOrientation.ts',
+  'src/core/deviation/align.ts',
+  'src/core/deviation/deflection.ts',
+  'src/core/deviation/deviation.ts',
+  'src/core/deviation/deviationHelper.ts',
+  'src/core/deviation/elementField.ts',
+  'src/core/deviation/exportDeviation.ts',
+  'src/core/deviation/gpuNearest.ts',
+  'src/core/deviation/hotspots.ts',
+  'src/core/deviation/icp.ts',
+  'src/core/deviation/icpHelper.ts',
+  'src/core/deviation/icpPool.ts',
+  'src/core/deviation/onReference.ts',
+  'src/core/deviation/parallel.ts',
+  'src/core/deviation/patchKind.ts',
+  'src/core/deviation/preDeform.ts',
+  'src/core/deviation/prealign.ts',
+  'src/core/deviation/rigid.ts',
+  'src/core/deviation/steps.ts',
+  'src/core/deviation/surface.ts',
+  'src/core/deviation/volume.ts',
+  'src/core/deviation/winding.ts',
 ]
 
 /** Attributes whose value is an id, a style or a type, never words. */
@@ -193,9 +334,31 @@ function offending(file, text) {
   return [...found].map(([line, code]) => ({ line: line + 1, code }))
 }
 
+/** Every source file of the plugins that have words of their own. */
+function pluginFiles() {
+  const dir = resolve(root, 'plugins')
+  if (!existsSync(dir)) return []
+  const files = []
+  const walk = (folder, rel) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const at = `${rel}/${entry.name}`
+      if (entry.isDirectory()) {
+        if (!/^(locales|tests|bench|scripts|guides|docs|node_modules)$/.test(entry.name)) walk(resolve(folder, entry.name), at)
+      } else if (/\.tsx?$/.test(entry.name) && !/\.(test|d)\.tsx?$/.test(entry.name)) {
+        const head = readFileSync(resolve(folder, entry.name), 'utf8').slice(0, 4000)
+        if (!/i18n-ok-file/.test(head)) files.push(at)
+      }
+    }
+  }
+  for (const plugin of readdirSync(dir, { withFileTypes: true }))
+    if (plugin.isDirectory() && existsSync(resolve(dir, plugin.name, 'locales/en/index.ts'))) walk(resolve(dir, plugin.name), `plugins/${plugin.name}`)
+  return files.sort()
+}
+
 const asked = process.argv.slice(2).map((a) => relative(root, resolve(a)).split(sep).join('/'))
 const hits = []
-for (const rel of asked.length ? asked : TRANSLATED)
+const read = asked.length ? asked : [...TRANSLATED, ...pluginFiles()]
+for (const rel of read)
   for (const hit of offending(rel, readFileSync(resolve(root, rel), 'utf8'))) hits.push({ rel, ...hit })
 
 if (hits.length > 0) {
@@ -208,4 +371,4 @@ if (hits.length > 0) {
   )
   process.exit(1)
 }
-console.log(`Words hold: no English written into the ${asked.length || TRANSLATED.length} files read.`)
+console.log(`Words hold: no English written into the ${read.length} files read.`)

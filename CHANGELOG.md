@@ -5,6 +5,42 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.15.1 — 2026-12-13
+
+- **German across the app** (2026-12-12). With **Deutsch** chosen in
+  Settings, the rest of the app now reads in German as well: the top bar,
+  the view bar, the status line and the undo keys, Settings, the units
+  question and the imprint, opening, saving and exporting, and the
+  workspaces **2D Measure**, **Deviation** (with the volume comparison),
+  **Wall thickness** and **Mesh Tools** with every one of its tools. Undo
+  steps are named in the language on screen, and so is what the app says
+  while it works and why a file would not open. Still English: the Reverse
+  engineer, the reports that are copied out or written to a file, and
+  everything an agent reads and writes. German stays marked as partial, so
+  it is chosen in Settings or with `?lang=de` and never from the browser's
+  language. In English, three things changed with it. The 2D dimension
+  group no longer says "Create at least two elements first…", as in 3D
+  Measure. The status line after a scan loads names the setting as it is
+  called, **Always sharp**. And two tooltips that were pieced together
+  read as sentences: "Fold Elements away" on a group's heading and
+  "Scan: how it is drawn" on a part key's caret. For plugins: a plugin
+  keeps its own words beside its code, in `plugins/<id>/locales/`, and what
+  it hands the app to show — its tab, its start page, the names of its undo
+  steps — can be a message said in the language on screen
+  (`docs/translating.md`, "A plugin's words").
+- **The mesh drawn on the part stays dark where the triangles are small**
+  (2026-12-12). Where the triangle edges of **Mesh** would cover much of
+  the surface — a dense patch, or the long thin triangles a part out of CAD
+  is made of — they were drawn fainter, and read as a grey wash over the
+  part rather than as edges. The lines are finer everywhere now — one
+  pixel of the display, from 1.2 pixels of the page — and as dark where
+  the triangles are small as anywhere else; only from far enough off do
+  they turn fainter. Edges a workspace draws over the mesh stand out from
+  it again: the two had come out about as heavy. A long thin
+  triangle counts by its length, so its edges no longer fade beside a
+  broad one's, and a slanted line is as wide as an upright one: it was up
+  to a third narrower.
+
 ## 0.15.0 — 2026-12-12
 
 - **Marking: take a face at a click, and a row of triangles more or less**

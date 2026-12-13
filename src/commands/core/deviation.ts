@@ -108,7 +108,7 @@ const align: Command<{ mode?: 'auto' | 'points' | 'local'; pairs?: Pair[]; verti
     }
     const after = useDeviation.getState()
     if (after.alignStatus !== 'done' || !after.align) {
-      throw new CommandError('failed', after.alignMessage ?? 'The alignment did not converge.')
+      throw new CommandError('failed', after.alignMessage ? english(after.alignMessage) : 'The alignment did not converge.')
     }
     return { deviation: describeDeviation(), status: english(useStore.getState().statusText) }
   },
@@ -390,7 +390,7 @@ export async function referenceHotspots(tolerance: number | undefined, patches: 
   if (d.source !== 'reference' || !d.align || d.mapStatus !== 'ready') throw new CommandError('invalid_state', 'There is no map against the reference part — deviation.align measures one.')
   if (d.referenceStatus !== 'ready') await session.deviation.runReferenceMap()
   const map = session.maps.referenceMap.current
-  if (useDeviation.getState().referenceStatus !== 'ready' || !map) throw new CommandError('invalid_state', `The map on the reference could not be measured${useDeviation.getState().alignMessage ? `: ${useDeviation.getState().alignMessage}` : ''}.`)
+  if (useDeviation.getState().referenceStatus !== 'ready' || !map) throw new CommandError('invalid_state', `The map on the reference could not be measured${useDeviation.getState().alignMessage ? `: ${english(useDeviation.getState().alignMessage!)}` : ''}.`)
   const { hotspots } = await import('../../core/deviation/hotspots')
   const { values, positions } = map
   const tol = tolerance ?? d.tolerance

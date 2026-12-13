@@ -19,6 +19,7 @@ import type { StepInfo } from '../core/parsers/step'
 import type { Vec3 } from '../core/types'
 import type { VolumeDeviation } from '../core/deviation/volume'
 import { PALETTE } from './palette'
+import { msg, type Words } from '../i18n'
 import { probeSlice, type Probe, type ProbeSlice } from './probes'
 
 export type { Probe }
@@ -89,7 +90,7 @@ interface DeviationState extends ProbeSlice {
 
   alignStatus: AlignStatus
   align: AlignResult | null
-  alignMessage: string | null
+  alignMessage: Words | null
   /** A stop has been asked for and the fit has not noticed yet. It notices
    *  within a pass, but a pass on a big reference is long enough that a button
    *  which did nothing visible would be pressed again. */
@@ -119,7 +120,7 @@ interface DeviationState extends ProbeSlice {
    *  reference; the tolerance it was measured with beside it. */
   volume: (VolumeDeviation & { tolerance: number }) | null
   volumeStatus: MapStatus
-  volumeMessage: string | null
+  volumeMessage: Words | null
   /** Its regions drawn over the parts, and the one under the pointer in
    *  the list, by its index in `volume.regions`. */
   showVolume: boolean
@@ -259,9 +260,9 @@ interface DeviationState extends ProbeSlice {
   /** It has stopped. Nothing failed and nothing was measured — the alignment
    *  that was in hand before it started is still the one in hand. */
   alignStopped: () => void
-  failAlign: (message: string) => void
-  failLocal: (message: string) => void
-  failMap: (message: string) => void
+  failAlign: (message: Words) => void
+  failLocal: (message: Words) => void
+  failMap: (message: Words) => void
   /** Back to no alignment and no map. `keepSearch` leaves the search
    *  distance as it stands, the user's or the automatic one — for a
    *  reference that only replaces one made from the same work. */
@@ -277,13 +278,13 @@ interface DeviationState extends ProbeSlice {
   setMapOn: (side: MapSide) => void
   beginReferenceMap: () => void
   resolveReferenceMap: () => void
-  failReferenceMap: (message: string) => void
+  failReferenceMap: (message: Words) => void
   /** The map on the reference is gone — the scan or the alignment moved —
    *  and the volumes with it. */
   clearReferenceMap: () => void
   beginVolume: () => void
   resolveVolume: (volume: VolumeDeviation & { tolerance: number }) => void
-  failVolume: (message: string) => void
+  failVolume: (message: Words) => void
   setShowVolume: (show: boolean) => void
   setVolumeHover: (region: number | null) => void
   /** Only the setting: the map it changes is measured again by whoever owns
@@ -537,7 +538,7 @@ export const useDeviation = create<DeviationState>()((set, get) => ({
     set((s) => ({
       alignStatus: s.align ? 'done' : 'idle',
       alignStopping: false,
-      alignMessage: 'Alignment stopped.',
+      alignMessage: msg('deviation.align.stopped'),
     })),
 
   // A new alignment invalidates the map that was measured under the old one.

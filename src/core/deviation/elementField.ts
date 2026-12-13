@@ -33,6 +33,7 @@
 import type { CylinderFit, FitData, PlaneFit, SphereFit, TorusFit } from '../types'
 import { writeDirection } from './deflection'
 import { fmtLen, type DisplayUnits } from '../units'
+import { msg, type Message } from '../../i18n'
 
 /** The kinds a signed deviation can be measured against: the three with a
  *  surface and therefore two sides. A point and a line have neither — the
@@ -270,16 +271,16 @@ export function computeElementDeviation(
 
 /** What the element is, for the readout and the report: the one number that
  *  says which surface this map is measured against, in `units`. */
-export function describeTarget(fit: ElementTarget, units: DisplayUnits = 'mm'): string {
+export function describeTarget(fit: ElementTarget, units: DisplayUnits = 'mm'): Message {
   const len = (v: number, mmDecimals: number): string => fmtLen(v, units, mmDecimals)
   if (fit.kind === 'plane') {
-    return `plane, ${fmtLen(2 * fit.extentU, units, 1, { bare: true })} × ${len(2 * fit.extentV, 1)} as drawn`
+    return msg('deviation.target.is.plane', { u: fmtLen(2 * fit.extentU, units, 1, { bare: true }), v: len(2 * fit.extentV, 1) })
   }
   if (fit.kind === 'cylinder') {
-    return `cylinder, ⌀${len(2 * fit.radius, 3)} × ${len(fit.length, 1)} as drawn`
+    return msg('deviation.target.is.cylinder', { diameter: len(2 * fit.radius, 3), length: len(fit.length, 1) })
   }
   if (fit.kind === 'torus') {
-    return `torus, tube R ${len(fit.minorRadius, 3)} on a ring ⌀${len(2 * fit.majorRadius, 3)}`
+    return msg('deviation.target.is.torus', { tube: len(fit.minorRadius, 3), ring: len(2 * fit.majorRadius, 3) })
   }
-  return `sphere, ⌀${len(2 * fit.radius, 3)}`
+  return msg('deviation.target.is.sphere', { diameter: len(2 * fit.radius, 3) })
 }

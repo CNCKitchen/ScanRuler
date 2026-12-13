@@ -13,6 +13,7 @@
 import type { ArchiveMember } from '../core/project/archive'
 import type { ProjectManifest } from '../core/project/manifest'
 import type { SourceFiles } from './project'
+import type { Words } from '../i18n'
 import { onScan } from './scanEvents'
 
 export interface CollectContext {
@@ -68,7 +69,7 @@ export interface ProjectSection<J = unknown> {
    *  holds scales with the scan, or rides on the scan's file. Left out,
    *  everything `holds` counts (or `holdsWork` says) is taken to stay
    *  behind, and Scale part refuses while it is there (app/partScale). */
-  scaleHolds?(): string[]
+  scaleHolds?(): Words[]
   /** Unfinished work in the section's editors, which is not saved but is
    *  worth a warning before the page is left. */
   hasDraft?(): boolean

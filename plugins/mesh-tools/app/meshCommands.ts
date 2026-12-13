@@ -8,7 +8,10 @@
 // (meshToolsSession.ts) run inside one step of the undo history
 // ("Agent: …"), awaited, and what came of it handed back. A command that
 // fails leaves the settings as they were, and no step.
+// i18n-ok-file: an agent's commands — their descriptions and answers are English.
 
+import { english, type Message } from '../../../src/i18n'
+import { msg } from '../words'
 import { useShell } from '../../../src/state/shellStore'
 import { useStore } from '../../../src/state/store'
 import { useMark } from '../../../src/state/markStore'
@@ -271,7 +274,7 @@ async function meshOut(): Promise<Json> {
 
 /** An edit that landed, as a command answers it. */
 async function editAnswer(landed: EditLanded): Promise<Json> {
-  return { edit: editOut(landed.edit), status: landed.status, report: reportOut(landed.report), mesh: await meshOut() }
+  return { edit: editOut(landed.edit), status: english(landed.status), report: reportOut(landed.report), mesh: await meshOut() }
 }
 
 const sizeIn = (what: string) => num(what, { exclusiveMinimum: 0 })
@@ -944,7 +947,7 @@ const wrapCommand: Command<{ gap: number; grow?: number; edges?: WrapEdges; tole
       const applied = await editAnswer(await step('apply the wrap', 'Applying the wrap', () => session().applyWrap({ inStep: true }), true))
       return { wrap: wrapOut(), ...applied }
     }
-    return { wrap: wrapOut(), status: useStore.getState().statusText }
+    return { wrap: wrapOut(), status: english(useStore.getState().statusText) }
   },
 }
 
@@ -985,7 +988,7 @@ const reduce: Command<{ tolerance?: number; maxTriangles?: number }> = {
       if (!report) useStore.setState({ errorText: m().message ?? useStore.getState().errorText })
       return report
     }, false)
-    return { reduced: reductionOut(), status: useStore.getState().statusText }
+    return { reduced: reductionOut(), status: english(useStore.getState().statusText) }
   },
 }
 
@@ -1034,7 +1037,7 @@ const trim: Command<{ body: string; offset?: number; depth?: number; flip?: bool
       if (!landed) useStore.setState({ errorText: m().trimMessage ?? useStore.getState().errorText })
       return landed
     }, false)
-    return { piece: pieceOut(), status: made.status }
+    return { piece: pieceOut(), status: english(made.status) }
   },
 }
 
@@ -1056,7 +1059,7 @@ const useEdited: Command = {
     requireCopy()
     await step('use the edited mesh for analysis', 'Taking the copy into use', async () => ((await session().adoptEditedCopy({ inStep: true })) ? true : null), true)
     const s = useStore.getState()
-    return { scan: { name: s.fileName, triangles: s.triangleCount, edits: m().edits.map(editOut) }, status: s.statusText }
+    return { scan: { name: s.fileName, triangles: s.triangleCount, edits: m().edits.map(editOut) }, status: english(s.statusText) }
   },
 }
 
@@ -1071,7 +1074,7 @@ const discardEdited: Command = {
     requireScan()
     requireCopy()
     await step('discard the edits', 'Discarding the edits', async () => ((await session().discardEditedCopy({ inStep: true })) ? true : null), true)
-    return { mesh: await meshOut(), status: useStore.getState().statusText }
+    return { mesh: await meshOut(), status: english(useStore.getState().statusText) }
   },
 }
 
@@ -1103,7 +1106,7 @@ const exportPart: Command<{ part: 'edited' | 'reduced' | 'piece'; format?: MeshF
         part === 'edited' ? 'There is no edited copy — the first edit makes one.' : part === 'reduced' ? 'There is no reduced mesh — mesh.reduce makes one.' : 'There is no piece — mesh.trim makes one.',
       )
     }
-    return { file: { name: built.name, mimeType: built.mimeType, bytes: built.bytes }, status: built.status }
+    return { file: { name: built.name, mimeType: built.mimeType, bytes: built.bytes }, status: english(built.status) }
   },
 }
 
@@ -1143,12 +1146,12 @@ export const meshCommands = [
 ] as Command<never>[]
 
 /** What the workspace is busy with that a command must not run over. */
-export function meshBusy(): string | null {
+export function meshBusy(): Message | null {
   const s = useMeshTools.getState()
-  if (s.editing) return 'the mesh is being edited'
-  if (s.status === 'running') return 'the mesh is being reduced'
-  if (s.trimStatus === 'running') return 'a body is being trimmed to the scan'
-  if (s.wrapStatus === 'running') return 'the mesh is being wrapped'
+  if (s.editing) return msg('mesh.status.busy.editing')
+  if (s.status === 'running') return msg('mesh.status.busy.reducing')
+  if (s.trimStatus === 'running') return msg('mesh.status.busy.trimming')
+  if (s.wrapStatus === 'running') return msg('mesh.status.busy.wrapping')
   return null
 }
 

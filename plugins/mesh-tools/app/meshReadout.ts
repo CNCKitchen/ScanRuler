@@ -5,7 +5,9 @@
 // stands at, the reduced mesh, the wrap and the piece Trim to scan made, and
 // the solids on offer. Nothing per vertex: a region is a count, a map its
 // figures.
+// i18n-ok-file: an agent's readout — what it says is said in English.
 
+import { english } from '../../../src/i18n'
 import { useStore } from '../../../src/state/store'
 import type { Vec3 } from '../../../src/core/types'
 import { reductionStale, scanEditFigure, scanEditText, trimStale, useMeshTools, wrapStale, type ScanEdit } from '../state/meshStore'
@@ -20,7 +22,7 @@ type MeshState = ReturnType<typeof useMeshTools.getState>
 const PLANE_OF_AXIS = { z: 'XY', x: 'YZ', y: 'XZ' } as const
 
 /** An edit as the list shows it: its line, its figure and what it holds. */
-export const editOut = (e: ScanEdit) => ({ ...e, text: scanEditText(e), figure: scanEditFigure(e) })
+export const editOut = (e: ScanEdit) => ({ ...e, text: english(scanEditText(e)), figure: scanEditFigure(e) })
 
 /** What Cut or Mirror is taken across — a coordinate plane by name, or an
  *  element — or, as an `axis`, what Stretch is taken along: X, Y or Z. */
@@ -44,7 +46,7 @@ function settingsOut(m: MeshState = useMeshTools.getState()) {
       scope: m.stretchScope,
       piece: m.stretchPiece,
       ...(m.stretchPreview ? { preview: m.stretchPreview } : {}),
-      ...(m.stretchError ? { error: m.stretchError } : {}),
+      ...(m.stretchError ? { error: english(m.stretchError) } : {}),
     },
     magicExtend: (() => {
       const found = patternFoundOf(m)
@@ -55,7 +57,7 @@ function settingsOut(m: MeshState = useMeshTools.getState()) {
         search: m.patternStatus,
         ...(found ? { pitch: found.pitch, units: found.units, also: (m.patternSurvey?.found ?? []).filter((f) => f !== found).map((f) => f.name) } : {}),
         ...(m.patternPreview ? { preview: m.patternPreview } : {}),
-        ...(m.patternError ? { error: m.patternError } : {}),
+        ...(m.patternError ? { error: english(m.patternError) } : {}),
       }
     })(),
     fillHoles: { size: m.holeSize, patch: m.fillMode },
@@ -95,7 +97,7 @@ export function reductionOut(m: MeshState = useMeshTools.getState()) {
 /** The wrap on hand, as it was made — null with none. */
 export function wrapOut(m: MeshState = useMeshTools.getState()) {
   const made = m.wrapMade
-  if (!made) return m.wrapStatus === 'running' ? { status: 'running' as const, stage: m.wrapStage } : null
+  if (!made) return m.wrapStatus === 'running' ? { status: 'running' as const, stage: m.wrapStage === null ? null : english(m.wrapStage) } : null
   const r = made.report
   return {
     status: m.wrapStatus === 'running' ? ('running' as const) : ('ready' as const),
@@ -115,8 +117,8 @@ export function wrapOut(m: MeshState = useMeshTools.getState()) {
     coarsened: r.coarsened,
     ...(r.fullGap !== null ? { fullGap: r.fullGap } : {}),
     ...(r.settings.edges === 'sharp' ? { sharpEdges: r.sharpEdges, sharpCorners: r.sharpCorners } : {}),
-    stages: r.stages.map((s) => ({ stage: s.name, ms: Math.round(s.ms) })),
-    ...(r.warning ? { warning: r.warning } : {}),
+    stages: r.stages.map((s) => ({ stage: english(s.name), ms: Math.round(s.ms) })),
+    ...(r.warning ? { warning: english(r.warning) } : {}),
     stale: wrapStale(m),
   }
 }
@@ -175,9 +177,9 @@ export function describeMesh() {
     editing: m.editing,
     ...partsOut(),
     settings: settingsOut(m),
-    ...(m.message ? { reduceMessage: m.message } : {}),
-    ...(m.trimMessage ? { trimMessage: m.trimMessage } : {}),
-    ...(m.wrapMessage ? { wrapMessage: m.wrapMessage } : {}),
+    ...(m.message ? { reduceMessage: english(m.message) } : {}),
+    ...(m.trimMessage ? { trimMessage: english(m.trimMessage) } : {}),
+    ...(m.wrapMessage ? { wrapMessage: english(m.wrapMessage) } : {}),
   }
 }
 

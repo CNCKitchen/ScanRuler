@@ -15,17 +15,17 @@
 // the names given are elements, and values filled in are always text.
 
 import { Fragment, useMemo, useSyncExternalStore, type ReactNode } from 'react'
-import { fill, language, onLanguage, say, template, type Args, type En, type Key, type Message, type Translate, type Words } from './index'
+import { fill, language, onLanguage, say, template, type Args, type En, type Message, type Translate, type Words } from './index'
 
 /** What a tag in a sentence becomes: a node as it is (`<name/>`), or what to
  *  wrap the words inside it in. */
 export type Tags = Record<string, ReactNode | ((children: ReactNode) => ReactNode)>
 
-type RichArgs<K extends Key> = Args<En, K> extends [] ? [params?: undefined, tags?: Tags] : [...Args<En, K>, tags?: Tags]
+type RichArgs<C, K extends keyof C> = Args<C, K> extends [] ? [params?: undefined, tags?: Tags] : [...Args<C, K>, tags?: Tags]
 
-export interface TranslateRich extends Translate {
+export interface TranslateRich<C = En> extends Translate<C> {
   /** A sentence with markup in it, as nodes. */
-  rich<K extends Key>(key: K, ...args: RichArgs<K>): ReactNode
+  rich<K extends keyof C & string>(key: K, ...args: RichArgs<C, K>): ReactNode
 }
 
 const DEFAULT_TAGS: Tags = {
@@ -94,8 +94,10 @@ export function useLanguage(): string {
 
 /** t for a component: in the language on screen, and the component rendered
  *  again when that changes. A new function for each language, so a memo that
- *  depends on it is made again too. */
-export function useT(): TranslateRich {
+ *  depends on it is made again too. A plugin's components take it for the
+ *  plugin's keys and the app's: `useT<En & typeof en>()`, said once in the
+ *  plugin's words.ts. */
+export function useT<C = En>(): TranslateRich<C> {
   const lang = useLanguage()
-  return useMemo(() => bound(lang), [lang])
+  return useMemo(() => bound(lang) as unknown as TranslateRich<C>, [lang])
 }

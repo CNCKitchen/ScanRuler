@@ -4,6 +4,7 @@
 // maps — lives in useProject; this is the plain data half, so it can be
 // tested without a worker or a scene.
 
+import { msg, type Words } from '../i18n'
 import type { MeshUnits } from '../core/meshUnits'
 import { useStore } from '../state/store'
 import { useDeviation } from '../state/deviationStore'
@@ -121,16 +122,15 @@ export function sessionHolds(): Record<string, number> {
 
 /** What a count of sessionHolds is called, in words: "3 elements",
  *  "1 item on the 2D sheet"; a section's own key spelt out as words. */
-export function holdsWords(holds: Record<string, number>): string[] {
-  const NAMED: Record<string, [string, string]> = {
-    sheetItems: ['item on the 2D sheet', 'items on the 2D sheet'],
-  }
+export function holdsWords(holds: Record<string, number>): Words[] {
   return Object.entries(holds).map(([what, n]) => {
-    const [one, many] = NAMED[what] ?? (() => {
-      const words = what.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()
-      return [words.replace(/s$/, ''), words]
-    })()
-    return `${n} ${n === 1 ? one : many}`
+    if (what === 'elements') return msg('project.holds.elements', { n })
+    if (what === 'dimensions') return msg('project.holds.dimensions', { n })
+    if (what === 'sections') return msg('project.holds.sections', { n })
+    if (what === 'sheetItems') return msg('project.holds.sheetItems', { n })
+    // A plugin's own count, by its key: its name is not in the languages.
+    const words = what.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()
+    return `${n} ${n === 1 ? words.replace(/s$/, '') : words}`
   })
 }
 

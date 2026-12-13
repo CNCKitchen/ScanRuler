@@ -7,6 +7,7 @@
 // warning. A checkpoint comes back packed into a project file and opened
 // the way any project is.
 
+import { msg, wordsOf, type Words } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { draftHolds, useStore } from '../state/store'
 import { flatDraftHolds, useFlat } from '../state/flatStore'
@@ -21,9 +22,13 @@ import { RecoveryStorage, staleCheckpoints, type CheckpointInfo } from './recove
 import { ProjectSnapshotCache, type ProjectSnapshot } from './projectSnapshot'
 
 type Snapshot = ProjectSnapshot
+
+// The same message each time it is said, so that saying it again changes nothing.
+const SAVING = msg('recovery.saving')
+const SAVED = msg('recovery.saved')
 export interface RecoveryStatus {
   dirty: boolean
-  status: string
+  status: Words
   available: CheckpointInfo[]
   working: boolean
   restore: (id: string) => Promise<void>
@@ -48,7 +53,7 @@ export function useRecovery(capture: () => Snapshot, blocked: () => boolean, ope
   const refresh = useRef(() => {})
   const forgetCheckpoint = useRef(() => {})
   const storage = useRef<RecoveryStorage | null>(null)
-  const [state, setState] = useState({ dirty: false, status: '', available: [] as CheckpointInfo[], working: false })
+  const [state, setState] = useState({ dirty: false, status: '' as Words, available: [] as CheckpointInfo[], working: false })
   const update = (patch: Partial<typeof state>) => setState((s) =>
     (Object.keys(patch) as (keyof typeof state)[]).every((key) => s[key] === patch[key]) ? s : { ...s, ...patch })
 
@@ -61,7 +66,7 @@ export function useRecovery(capture: () => Snapshot, blocked: () => boolean, ope
     cache.invalidate()
     saved.current ??= cache.inspect().signature
     const reportError = (error: unknown) => {
-      if (!disposed) update({ status: `Local recovery unavailable: ${error instanceof Error ? error.message : String(error)}. Use Save Project.` })
+      if (!disposed) update({ status: msg('recovery.unavailable', { why: wordsOf(error) }) })
     }
     // What closed pages left behind, less what is too old or too many to keep.
     void db.left().then(async (rows) => {
@@ -103,11 +108,11 @@ export function useRecovery(capture: () => Snapshot, blocked: () => boolean, ope
         // Deleting the last piece of work is a change worth saving too.
         if (!hadContent.current) { cache.release(snapshot); return }
         writing = true
-        update({ status: 'Saving local checkpoint…' })
+        update({ status: SAVING })
         try { await db.write(snapshot.manifest, snapshot.members) }
         finally { cache.release(snapshot) }
         checkpointKey = current.signature
-        if (!disposed) update({ status: 'Local checkpoint saved' })
+        if (!disposed) update({ status: SAVED })
       } catch (error) { reportError(error) }
       finally { writing = false }
     }
@@ -193,7 +198,7 @@ export function useRecovery(capture: () => Snapshot, blocked: () => boolean, ope
       // The work is this page's now, checkpointed in this page's own slot.
       await db.remove(id).catch(() => {})
     } catch (error) {
-      update({ status: `Recovery failed: ${error instanceof Error ? error.message : String(error)}` })
+      update({ status: msg('recovery.failed', { why: wordsOf(error) }) })
     } finally { worker?.dispose(); update({ working: false }) }
   }
   const discard = async (id: string) => {
@@ -202,7 +207,7 @@ export function useRecovery(capture: () => Snapshot, blocked: () => boolean, ope
     try {
       await storage.current.remove(id)
       update({ available: await storage.current.left() })
-    } catch (error) { update({ status: `Could not discard checkpoint: ${String(error)}` }) }
+    } catch (error) { update({ status: msg('recovery.discardFailed', { why: wordsOf(error) }) }) }
     finally { update({ working: false }) }
   }
   return { ...state, restore, discard, markSaved, restored }

@@ -8,6 +8,7 @@ import {
 import { fitCirclePoints, fitLinePoints, flatPoint } from '../src/core/flat/fit'
 import { flatRoleOf } from '../src/core/flat/refs'
 import { datumFrame } from '../src/core/flat/datum'
+import { english } from '../src/i18n'
 
 describe('the flat dimension table', () => {
   it('has unique ids and two slots everywhere', () => {
@@ -92,7 +93,7 @@ describe('point – line', () => {
     ])
     const v = evaluateFlatDimension('flat-dist-point-line', [flatPoint([30, 3]), l])
     expect(v.raw).toBeCloseTo(3, 9)
-    expect(v.warning).toMatch(/beyond the measured section/)
+    expect(english(v.warning!)).toMatch(/beyond the measured section/)
   })
 })
 
@@ -123,14 +124,14 @@ describe('line – line distance', () => {
     ])
     const warned = evaluateFlatDimension('flat-dist-line-line', [a, slight])
     expect(warned.value).toBeDefined()
-    expect(warned.warning).toMatch(/off parallel/)
+    expect(english(warned.warning!)).toMatch(/off parallel/)
     // 10° fold: no meaningful single distance.
     const folded = fitLinePoints([
       [0, 5],
       [10, 5 + Math.tan((10 * Math.PI) / 180) * 10],
     ])
     const refused = evaluateFlatDimension('flat-dist-line-line', [a, folded])
-    expect(refused.invalid).toMatch(/angle dimension/)
+    expect(english(refused.invalid!)).toMatch(/angle dimension/)
   })
 })
 
@@ -147,7 +148,7 @@ describe('line – line angle', () => {
     const v = evaluateFlatDimension('flat-angle-line-line', [a, b])
     expect(v.raw).toBeGreaterThan(44)
     expect(v.raw).toBeLessThan(46)
-    expect(v.detail).toMatch(/Supplement/)
+    expect(english(v.detail!)).toMatch(/Supplement/)
     expect(v.arc).toBeDefined()
     // The hinge sits where the lines cross — on line A (y = 0).
     expect(v.arc!.vertex[1]).toBeCloseTo(0, 6)
@@ -170,6 +171,6 @@ describe('line – line angle', () => {
 describe('unknown types', () => {
   it('come back invalid rather than throwing', () => {
     const v = evaluateFlatDimension('flat-nonsense', [flatPoint([0, 0]), flatPoint([1, 1])])
-    expect(v.invalid).toMatch(/Unknown/)
+    expect(english(v.invalid!)).toMatch(/Unknown/)
   })
 })

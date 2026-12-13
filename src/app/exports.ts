@@ -2,6 +2,7 @@
 // The ways measurements leave the tool as geometry: the created elements as
 // analytic STEP, and the scan itself as a mesh (STL or 3MF) or a point cloud
 // in the pose it is shown in.
+import { msg, wordsOf, type Words } from '../i18n'
 import type { RefObject } from 'react'
 import { drawnFit } from '../core/elements/assumed'
 import type { StepSection } from '../core/exportStep'
@@ -50,10 +51,10 @@ export const exportStem = (fallback = 'scan'): string => {
  *  Keep the session usable and report the failure through the normal UI. */
 export async function runExport(job: () => Promise<void>): Promise<void> {
   const id = `export-${++nextExportId}`
-  useTaskActivity.getState().setTask(id, { text: 'Preparing or saving export...', percent: null })
+  useTaskActivity.getState().setTask(id, { text: msg('export.preparing'), percent: null })
   try { await job() }
   catch (error) {
-    useStore.getState().setError(`Export failed — ${error instanceof Error ? error.message : String(error)}`)
+    useStore.getState().setError(msg('export.failed', { why: wordsOf(error) }))
   } finally {
     useTaskActivity.getState().setTask(id, null)
   }
@@ -101,8 +102,8 @@ export interface BuiltFile {
   name: string
   mimeType: string
   bytes: Uint8Array
-  /** What the status line says once it is out. */
-  status: string
+  /** What the status line says once it is out — said in English to an agent. */
+  status: Words
 }
 
 export const textBytes = (text: string) => new TextEncoder().encode(text)
@@ -139,21 +140,26 @@ export async function buildElementsStep(): Promise<BuiltFile | null> {
     store.stepStyle,
     groups,
   )
-  const what: string[] = []
-  if (els.length) what.push(`${els.length} element${els.length === 1 ? '' : 's'}`)
+  const what: Words[] = []
+  if (els.length) what.push(msg('export.step.elements', { n: els.length }))
   if (onSections) {
     const measured = groups.filter((g) => g.elements.length > 0)
-    const where = measured.length === 1 ? measured[0].name : `${measured.length} sections`
-    what.push(`${onSections} on ${where}`)
+    what.push(
+      measured.length === 1
+        ? msg('export.step.onSection', { n: onSections, name: measured[0].name })
+        : msg('export.step.onSections', { n: onSections, sections: measured.length }),
+    )
   }
-  if (blocks && store.stepStyle === 'solids') what.push(`${blocks} extruded shadow${blocks === 1 ? '' : 's'}`)
+  if (blocks && store.stepStyle === 'solids') what.push(msg('export.step.shadows', { n: blocks }))
+  const went = what.reduce((a, b) => msg('export.step.and', { a, b }))
+  const style = store.stepStyle === 'solids' ? 'solids' : 'surfaces'
   return {
     name,
     mimeType: 'model/step',
     bytes: textBytes(text),
-    status: `${what.join(' and ')} exported to ${name} as ${
-      store.stepStyle === 'solids' ? 'solids and faces' : 'construction surfaces'
-    }${assumed ? ` — ${assumed} at ${assumed === 1 ? 'its' : 'their'} assumed Ø` : ''}.`,
+    status: assumed
+      ? msg('export.step.done.assumed', { style, what: went, name, assumed: msg('export.step.assumed', { n: assumed }) })
+      : msg('export.step.done', { style, what: went, name }),
   }
 }
 
@@ -184,7 +190,7 @@ export function buildScanMesh(scene: SceneManager | null, format: MeshFormat): B
     format,
     [{ name: stem, positions, indices: index ?? null, colors: colors ?? null }],
     align?.transform ?? null,
-    `ScanRuler scan export - ${stem}`,
+    `ScanRuler scan export - ${stem}`, // i18n-ok: written into the file
   )
   if (!file) return null
   // Never the name it came in under, however little has happened to it: the
@@ -195,9 +201,7 @@ export function buildScanMesh(scene: SceneManager | null, format: MeshFormat): B
     name,
     mimeType: file.mimeType,
     bytes: file.bytes,
-    status: `Scan exported to ${name} — ${file.triangles.toLocaleString('en-US')} triangles${
-      moved ? ', in its aligned position' : ''
-    }.`,
+    status: msg(moved ? 'export.mesh.done.moved' : 'export.mesh.done', { name, n: file.triangles }),
   }
 }
 
@@ -239,16 +243,17 @@ export async function buildScanPointCloud(scene: SceneManager | null, format: Cl
   const transform = align?.transform ?? null
   const bytes =
     format === 'ply'
-      ? new Uint8Array(buildPointCloudPly(positions, normals, transform, `ScanRuler point cloud - ${stem}`))
+      ? new Uint8Array(buildPointCloudPly(positions, normals, transform, `ScanRuler point cloud - ${stem}`)) // i18n-ok: written into the file
       : buildPointCloudXyz(positions, normals, transform)
   const points = positions.length / 3
   return {
     name,
     mimeType: format === 'ply' ? 'application/octet-stream' : 'text/plain',
     bytes,
-    status: `Point cloud exported to ${name} — ${points.toLocaleString('en-US')} points${
-      normals ? ' with normals' : ''
-    }${moved ? ', in its aligned position' : ''}.`,
+    status: msg(
+      normals ? (moved ? 'export.cloud.done.normals.moved' : 'export.cloud.done.normals') : moved ? 'export.cloud.done.moved' : 'export.cloud.done',
+      { name, n: points },
+    ),
   }
 }
 

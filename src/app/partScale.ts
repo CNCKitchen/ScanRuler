@@ -100,8 +100,7 @@ export function partScale({ sceneRef, sources, imports, swapScan, remeasureScan,
       return false
     }
     let done = false
-    // i18n-ok: the step's name in the undo history, which is kept in English
-    const step = `Scale part ×${+factor.toPrecision(6)}`
+    const step = msg('history.scalePart', { factor: +factor.toPrecision(6) })
     await runImport(imports, msg('scale.status.scaling'), () => historyAsync(step, async () => {
       const source = sources.current.scan!
       const before = useStore.getState()

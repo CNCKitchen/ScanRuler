@@ -11,6 +11,7 @@ import { loadSimplifier } from '../core/reduce'
 import { defaultWrapGap, WrapMemo, wrapMesh, type WrapResult, type WrapSettings } from '../core/wrap'
 import { runJob, type WrapRunner } from '../core/wrapJobs'
 import { boxMesh, icosphere } from '../../../tests/helpers'
+import { english } from '../../../src/i18n'
 
 vi.setConfig({ testTimeout: 180_000 })
 
@@ -296,7 +297,7 @@ describe('Wrap', () => {
     const g = mesh(joined(cuboid([0, 0, 0], [10, 10, 10]), cuboid([5, 5, 5], [15, 15, 15])))
     const memo = new WrapMemo()
     const at = (grow: number, kept?: WrapMemo) => wrapMesh(g.positions, g.indices, { gap: 0.8, grow, edges: 'smooth' }, simplifier, undefined, undefined, kept)
-    const kept = (w: WrapResult) => w.report.stages.some((s) => s.name === 'Kept from the wrap before')
+    const kept = (w: WrapResult) => w.report.stages.some((s) => english(s.name) === 'Kept from the wrap before')
     expect(kept(await at(0.1, memo))).toBe(false)
     const again = await at(0.2, memo)
     expect(kept(again)).toBe(true)

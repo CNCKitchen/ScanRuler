@@ -33,6 +33,10 @@
 // The parameters a key takes are read off its English text by the compiler,
 // so a missing or misspelt one does not build, and neither does a key that
 // is not there.
+//
+// A plugin brings its own words — plugins/<id>/locales, the same shape as
+// src/locales — and adds them with pluginWords(), which hands back a msg()
+// that knows its keys beside the app's. They are said like any others.
 
 import en from '../locales/en'
 
@@ -80,6 +84,56 @@ const tables: Record<string, Catalog> = { en }
 let current = 'en'
 const listeners = new Set<() => void>()
 
+/** A language's file as a bundler hands it over: loaded when asked for. */
+export type LanguageFile = () => Promise<{ default: Catalog }>
+
+/** The plugins' own languages, by language id: what languages.ts loads
+ *  beside the app's file when a language is chosen. */
+const pluginFiles = new Map<string, LanguageFile[]>()
+const fileListeners = new Set<(lang: string, file: LanguageFile) => void>()
+
+/** The plugins' files for a language. */
+export const pluginLanguageFiles = (lang: string): readonly LanguageFile[] => pluginFiles.get(lang) ?? []
+
+/** Called when a plugin adds a language file — one may after the language
+ *  on screen was chosen; returns how to stop. */
+export function onLanguageFile(listener: (lang: string, file: LanguageFile) => void): () => void {
+  fileListeners.add(listener)
+  return () => fileListeners.delete(listener)
+}
+
+/** Entries added to a language already in hand, or kept for when it is
+ *  shown; what is on screen is said again if it is the one. */
+export function addWords(lang: string, table: Catalog): void {
+  tables[lang] = { ...tables[lang], ...table }
+  if (lang === current) for (const listener of listeners) listener()
+}
+
+// A plugin's words, added beside the app's: its English entries, and its
+// other languages as files to load when one is chosen —
+//
+//   import en from './locales/en'
+//   export const msg = pluginWords(en, import.meta.glob(['./locales/*/index.ts', '!./locales/en/index.ts']))
+//
+// (each file is plugins/<id>/locales/<language>/index.ts). Returns msg() for
+// the plugin's keys and the app's. Its keys start with the plugin's own
+// prefix, so that none is one of the app's.
+export function pluginWords<const C extends Catalog>(
+  english: C,
+  files: Readonly<Record<string, () => Promise<unknown>>> = {},
+): <K extends keyof (En & C) & string>(key: K, ...args: Args<En & C, K>) => Message {
+  addWords('en', english)
+  for (const [path, file] of Object.entries(files)) {
+    const lang = path.split('/').at(-2)
+    if (!lang || lang === 'en') continue
+    const list = pluginFiles.get(lang) ?? []
+    pluginFiles.set(lang, list)
+    list.push(file as LanguageFile)
+    for (const listener of fileListeners) listener(lang, file as LanguageFile)
+  }
+  return msg as never
+}
+
 /** The language on screen. */
 export const language = (): string => current
 
@@ -91,7 +145,7 @@ export function onLanguage(listener: () => void): () => void {
 
 /** Put a language on screen, given its entries — languages.ts loads them. */
 export function showLanguage(id: string, table?: Catalog): void {
-  if (table) tables[id] = table
+  if (table) tables[id] = { ...tables[id], ...table }
   if (!tables[id] || id === current) return
   current = id
   for (const listener of listeners) listener()
@@ -115,7 +169,7 @@ function grouped(n: number, lang: string): string {
 /** The sentence a key stands for in `lang`, its form chosen, placeholders
  *  still in it. English where the language has none; the key where neither. */
 export function template(lang: string, key: string, params?: Message['params']): string {
-  const entry = tables[lang]?.[key] ?? (en as Catalog)[key]
+  const entry = tables[lang]?.[key] ?? tables.en[key]
   if (entry === undefined) return key
   if (typeof entry === 'string') return entry
   const by = entry.$by

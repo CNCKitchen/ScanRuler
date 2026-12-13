@@ -7,6 +7,7 @@
 // its slot while it is open, so the checkpoints offered for recovery are only
 // those of pages since closed or crashed, not of another tab still working.
 
+import { t } from '../i18n'
 import type { ProjectManifest } from '../core/project/manifest'
 import type { ArchiveMember } from '../core/project/archive'
 
@@ -105,7 +106,7 @@ export class RecoveryStorage {
   async write(manifest: ProjectManifest, members: ArchiveMember[]): Promise<void> {
     const changed = !this.members || members.length !== this.members.length ||
       members.some((member, i) => member.name !== this.members![i].name || member.bytes !== this.members![i].bytes)
-    const info: CheckpointInfo = { id: this.id, name: manifest.name ?? manifest.scan?.fileName ?? manifest.flat.image?.fileName ?? 'CAD project', savedAt: Date.now() }
+    const info: CheckpointInfo = { id: this.id, name: manifest.name ?? manifest.scan?.fileName ?? manifest.flat.image?.fileName ?? t('recovery.unnamed'), savedAt: Date.now() }
     await this.transaction<void>('readwrite', (tx) => {
       tx.objectStore('info').put(info, this.id)
       tx.objectStore('checkpoints').put({ ...info, manifest }, this.id)

@@ -42,6 +42,8 @@ import { buildAdjacency } from '../../../src/core/geometry/adjacency'
 import { compactEdit, type EditedMesh } from './edit'
 import { round125 } from './reduce'
 import { triangleAreaSum } from '../../../src/core/geometry/centroid'
+import { MessageError, type Words } from '../../../src/i18n'
+import { msg } from '../words'
 
 export interface SmoothSettings {
   /** Bumps smaller across than this are smoothed out, mm — the radius of the
@@ -132,7 +134,7 @@ export function smoothMesh(
   indices: Uint32Array,
   vertexCount: number,
   settings: SmoothSettings,
-  onProgress?: (text: string) => void,
+  onProgress?: (text: Words) => void,
 ): EditedMesh & { report: SmoothReport } {
   const { size, limit, keepEdges } = settings
   if (!(size > 0)) throw new Error('The size must be more than zero.')
@@ -142,7 +144,7 @@ export function smoothMesh(
   for (let i = 0; i < indices.length; i++) used[indices[i]] = 1
   const { offsets, list } = buildAdjacency(indices, vertexCount)
   const region = settings.region ?? null
-  if (region && region.length === 0) throw new Error('Nothing is marked — mark the surface to smooth on the part first.')
+  if (region && region.length === 0) throw new MessageError(msg('mesh.smooth.error.noMark'))
   // How much of its fitted move each vertex makes: all of it, or, in a marked
   // region, a share that fades to nothing at the region's edge.
   const reach = region ? regionShares(positions, used, region, size, offsets, list) : null
@@ -169,7 +171,7 @@ export function smoothMesh(
   const phi = new Float64Array(6)
 
   for (let pass = 0; pass < PASSES; pass++) {
-    onProgress?.(`Smoothing — pass ${pass + 1} of ${PASSES}…`)
+    onProgress?.(msg('mesh.smooth.progress.pass', { pass: pass + 1, passes: PASSES }))
     vertexNormals(cur, indices, normals)
     smoothNormals(normals, offsets, list, used)
     // Drawn afresh each pass, so what one draw leaves of the finest bumps the
@@ -182,7 +184,7 @@ export function smoothMesh(
 
     for (let cell = 0; cell < grid.cells; cell++) {
       if (cell % progressEvery === 0 && cell > 0) {
-        onProgress?.(`Smoothing — pass ${pass + 1} of ${PASSES}, ${Math.round((100 * cell) / grid.cells)} %…`)
+        onProgress?.(msg('mesh.smooth.progress.pass.percent', { pass: pass + 1, passes: PASSES, percent: Math.round((100 * cell) / grid.cells) }))
       }
       if (reach) {
         // Nothing in this cell moves: nothing to fit.

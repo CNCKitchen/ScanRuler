@@ -14,7 +14,7 @@ import type { StepInfo } from './parsers/step'
 import type { ThicknessMethod } from './thickness/thickness'
 import type { AxialWindow, ElementKind, FitOutput, FitSettings, TextureNote, Vec3 } from './types'
 import type { ObjCompanions } from './parsers/objTexture'
-import type { Message } from '../i18n'
+import type { Message, Words } from '../i18n'
 import type { FitGuide } from './fit/guide'
 import type { RayGrid, RimCircle, ScanRim, Tessellation } from './geometry/scanQa'
 import type { SheetReading } from './geometry/sheet'
@@ -284,7 +284,7 @@ export type WorkerResponse =
   | { type: 'import-ok'; requestId: number }
   /** What a request is doing, and — from one that can tell — how far it
    *  has got, 0 to 1. */
-  | { type: 'progress'; requestId?: number; text: string; fraction?: number }
+  | { type: 'progress'; requestId?: number; text: Words; fraction?: number }
   | {
       type: 'loaded'
       requestId: number

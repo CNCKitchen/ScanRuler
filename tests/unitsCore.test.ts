@@ -202,7 +202,7 @@ describe('reports in inches', () => {
     const text = buildElementReport('scan.stl', 'Bore', bore, 1, stats, 0.508, 2.54, 60, null, 'in')
     expect(text).toContain('Element: Bore — cylinder, ⌀0.5000 in × 2.000 in as drawn')
     expect(text).not.toMatch(/\bmm\b/)
-    expect(describeTarget(bore)).toBe('cylinder, ⌀12.700 mm × 50.8 mm as drawn')
+    expect(english(describeTarget(bore))).toBe('cylinder, ⌀12.700 mm × 50.8 mm as drawn')
   })
 
   it('writes a thickness report in inches', () => {

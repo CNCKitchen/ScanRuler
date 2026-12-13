@@ -11,6 +11,7 @@
 // default when storage is unavailable (private mode, blocked cookies) or holds
 // something this version cannot read.
 
+import { msg, type Words } from '../i18n'
 import { create } from 'zustand'
 import { colormapById, type ColormapId } from '../core/field/colormap'
 import { meshUnitsOf, type MeshUnits } from '../core/meshUnits'
@@ -34,10 +35,10 @@ import {
 /** Light or dark chassis, or whichever the operating system is set to. */
 export type UiTheme = 'light' | 'dark' | 'system'
 
-export const UI_THEMES: { id: UiTheme; label: string }[] = [
-  { id: 'light', label: 'Light' },
-  { id: 'dark', label: 'Dark' },
-  { id: 'system', label: 'System' },
+export const UI_THEMES: { id: UiTheme; label: Words }[] = [
+  { id: 'light', label: msg('theme.ui.light') },
+  { id: 'dark', label: msg('theme.ui.dark') },
+  { id: 'system', label: msg('theme.ui.system') },
 ]
 
 const UI_THEME_KEY = 'scanruler.uitheme'
@@ -134,7 +135,7 @@ const storedUiTheme = (): UiTheme => {
 /** The operating system's preference, watched so that "System" follows it
  *  live rather than at the next reload. Absent outside a browser. */
 const systemDark =
-  typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null
+  typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null // i18n-ok: a media query
 
 const resolveDark = (theme: UiTheme): boolean =>
   theme === 'dark' || (theme === 'system' && Boolean(systemDark?.matches))

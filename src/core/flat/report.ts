@@ -5,6 +5,7 @@
 // are in the part's frame — because a figure without its traceability line is
 // how wrong numbers get trusted.
 
+import { english } from '../../i18n'
 import type { FlatDatum, FlatFrame } from './datum'
 import { fitInFrame, frameMirrored } from './datum'
 import type { FlatDimensionValue } from './dimensions'
@@ -95,7 +96,7 @@ export function buildFlatReport(r: FlatReportInput): string {
     lines.push('Elements')
     for (const el of r.elements) {
       if (!el.fit) {
-        lines.push(`  ${el.name}: no fit — ${el.error ?? 'unavailable'}`)
+        lines.push(`  ${el.name}: no fit — ${english(el.error ?? 'unavailable')}`)
         continue
       }
       const shown = fitInFrame(el.fit, r.frame)
@@ -108,13 +109,13 @@ export function buildFlatReport(r: FlatReportInput): string {
     lines.push('Dimensions')
     for (const d of r.dimensions) {
       if (d.value.invalid) {
-        lines.push(`  ${d.title} — ${d.value.label}: invalid (${d.value.invalid})`)
+        lines.push(`  ${d.title} — ${english(d.value.label)}: invalid (${english(d.value.invalid)})`)
         continue
       }
-      const extras = [d.value.detail, d.value.warning && `⚠ ${d.value.warning}`]
+      const extras = [d.value.detail && english(d.value.detail), d.value.warning && `⚠ ${english(d.value.warning)}`]
         .filter(Boolean)
         .join(' — ')
-      lines.push(`  ${d.title} — ${d.value.label}: ${d.value.value}${extras ? ` (${extras})` : ''}`)
+      lines.push(`  ${d.title} — ${english(d.value.label)}: ${d.value.value}${extras ? ` (${extras})` : ''}`)
     }
   }
   if (r.counts && r.counts.length > 0) {
@@ -176,7 +177,7 @@ export function buildFlatCsv(r: FlatReportInput): string {
   )
   for (const el of r.elements) {
     if (!el.fit) {
-      rows.push([el.name, el.kind, '', '', '', '', '', '', '', '', '', el.error ?? 'no fit'].map(csv).join(','))
+      rows.push([el.name, el.kind, '', '', '', '', '', '', '', '', '', english(el.error ?? 'no fit')].map(csv).join(','))
       continue
     }
     const fit = fitInFrame(el.fit, r.frame)
@@ -205,9 +206,9 @@ export function buildFlatCsv(r: FlatReportInput): string {
       rows.push(
         [
           d.title,
-          d.value.label,
+          english(d.value.label),
           d.value.raw !== undefined ? (angle ? d.value.raw.toFixed(4) : shown(d.value.raw, 4)) : '',
-          d.value.invalid ?? d.value.warning ?? '',
+          english(d.value.invalid ?? d.value.warning ?? ''),
         ]
           .map(csv)
           .join(','),

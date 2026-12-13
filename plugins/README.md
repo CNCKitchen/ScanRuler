@@ -62,6 +62,7 @@ it allows. `?plugins=none` in the address runs the app without any.
 | `MapLegend` `marks` | `src/ui/MapLegend.tsx` | a value called out on a map's ramp — a line across it and its figure, and with `to` the stretch from it hatched along the ramp: a band read differently inside the scale |
 | `SceneManager.addLayer` | `src/viewer/sceneLayers.ts` | drawing and picking in the 3D viewport — and, with `cycle` and `cycling`, what the arrow keys step through under the cursor; with the host's `claimDrag`, the plain left-drag while the cursor is over what the layer drags |
 | `offerSolids` | `src/app/solids.ts` | closed bodies a workspace lends the others as triangles — the Reverse engineer's bodies for Mesh Tools' Boolean |
+| `pluginWords` | `src/i18n/index.ts` | the plugin's own words: `plugins/<id>/locales/<language>/index.ts`, English and every translation, added beside the app's — `words.ts` gives `msg()` and `useT.ts` gives `useT()` for the plugin's keys and the app's (see [docs/translating.md](../docs/translating.md)). What the plugin hands the app to show — its tab's label and title, the start pane, the names of its undo steps — is `Words`: a message, said in the language on screen |
 | `ci.json` | `plugins/<id>/ci.json` | browser checks `npm run e2e:ci` runs |
 
 Tests live in `plugins/<id>/tests/` and run with the app's (`npm test`);

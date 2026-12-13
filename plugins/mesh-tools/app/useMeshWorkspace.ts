@@ -29,8 +29,9 @@ import { editedCopy } from '../state/editedCopy'
 import { offeredSolids, useSolids } from '../../../src/app/solids'
 import { booleanSolids, elementSolidsKey } from './booleanSolids'
 import type { EditRun, MeshToolsSession } from './meshToolsSession'
+import { sentences, wordsOf } from '../../../src/i18n'
+import { msg } from '../words'
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /**
  * Make a survey for the tool in hand: `ask` the worker, and hand what it
@@ -46,8 +47,8 @@ export function runSurvey<T>(ask: () => Promise<T>, current: () => boolean, done
     })
     .catch((e: unknown) => {
       if (!current()) return
-      useMeshTools.getState().setSurveyFailed(message(e))
-      useStore.getState().setError(message(e))
+      useMeshTools.getState().setSurveyFailed(wordsOf(e))
+      useStore.getState().setError(wordsOf(e))
     })
 }
 
@@ -181,7 +182,7 @@ export function useMeshWorkspace(session: MeshToolsSession) {
         meshOfSolid(solid).then(
           (mesh) => ({ key: solid.key, name: solid.name, mesh }),
           (e: unknown) => {
-            if (!stale) useStore.getState().setError(`${solid.name} could not be meshed: ${message(e)}`)
+            if (!stale) useStore.getState().setError(msg('mesh.session.solid.failed', { name: solid.name, why: wordsOf(e) }))
             return null
           },
         ),
@@ -272,11 +273,11 @@ export function useMeshWorkspace(session: MeshToolsSession) {
         useMeshTools.getState().setTrimBreak(report, null)
         useStore
           .getState()
-          .setStatus(`The break where ${solid.name} reaches into the part is marked in teal — ${fmtArea(report.area, usePrefs.getState().units, 1)}. Put it right with the marking tools if it caught anything but the fracture, then trim.`)
+          .setStatus(msg('mesh.status.break.marked', { name: solid.name, area: fmtArea(report.area, usePrefs.getState().units, 1) }))
       } catch (e) {
         if (!current()) return
         clearMarking()
-        useMeshTools.getState().setTrimBreak(null, message(e))
+        useMeshTools.getState().setTrimBreak(null, wordsOf(e))
         useStore.getState().setStatus('')
       }
     })()
@@ -550,7 +551,7 @@ export function useMeshWorkspace(session: MeshToolsSession) {
     const setup = stretchSetupOf({ stretchRef, stretchAt, stretchAtAuto, stretchAmount, stretchScope, stretchPiece, stretchPreview: last }, elements)
     if (!setup) {
       meshSceneOf(scene).setStretchPreview(null)
-      useMeshTools.getState().setStretchPreview(null, 'Choose what to stretch along — a coordinate axis, or an element with a direction.')
+      useMeshTools.getState().setStretchPreview(null, msg('mesh.session.choose.stretch'))
       return
     }
     const waiting = pickingPiece({ stretchScope, stretchPreview: last }) && !stretchPiece
@@ -571,7 +572,7 @@ export function useMeshWorkspace(session: MeshToolsSession) {
         .catch((e: unknown) => {
           if (!current()) return
           meshSceneOf(scene).setStretchPreview(null)
-          useMeshTools.getState().setStretchPreview(null, message(e))
+          useMeshTools.getState().setStretchPreview(null, wordsOf(e))
         })
     }, 80)
     return () => {
@@ -675,16 +676,19 @@ export function useMeshWorkspace(session: MeshToolsSession) {
         // What was found, for the status strip, in the units on screen.
         const first = survey.found[0]
         const units = usePrefs.getState().units
+        const repeat = first && { axis: first.name, pitch: fmtLen(first.pitch, units, 2), units: first.units }
         useStore
           .getState()
           .setStatus(
-            first
-              ? `Magic extend: repeats along ${first.name} every ${fmtLen(first.pitch, units, 2)}, about ${first.units} units${survey.found.length > 1 ? ` — and along ${survey.found.slice(1).map((f) => f.name).join(', ')}` : ''}.`
-              : 'Magic extend: no repeating unit found.',
+            !repeat
+              ? msg('mesh.status.pattern.none')
+              : survey.found.length > 1
+                ? msg('mesh.status.pattern.found.more', { ...repeat, others: survey.found.slice(1).map((f) => f.name).join(', ') })
+                : msg('mesh.status.pattern.found', repeat),
           )
       })
       .catch((e: unknown) => {
-        if (current()) useMeshTools.getState().setPatternSurvey(null, 'failed', message(e))
+        if (current()) useMeshTools.getState().setPatternSurvey(null, 'failed', wordsOf(e))
       })
     return () => {
       stale = true
@@ -765,7 +769,7 @@ export function useMeshWorkspace(session: MeshToolsSession) {
         .catch((e: unknown) => {
           if (!current()) return
           atRest()
-          useMeshTools.getState().setPatternPreview(null, message(e))
+          useMeshTools.getState().setPatternPreview(null, wordsOf(e))
         })
     }, 80)
     return () => {
@@ -858,20 +862,23 @@ export function useMeshWorkspace(session: MeshToolsSession) {
         const stats = summarizeCopyDeviation(values)
         useMeshTools.getState().setCopyDeviationStats(stats)
         const units = usePrefs.getState().units
-        const added = stats.added > 0 ? `; ${((100 * stats.added) / values.length).toFixed(1)} % of it is surface an edit added` : ''
+        const within = { max: fmtLen(stats.maxAbs, units, 3), rms: fmtLen(stats.rms, units, 3) }
         // Measured at the copy's own points, which a reduction leaves on the
         // surface: the triangles between them can stray much further.
         const reduced = useMeshTools.getState().pending.some((e) => e.kind === 'reduce')
-          ? ' Only at its own points: the triangles between them can stray further, which the reduction’s Accuracy view measures.'
-          : ''
         useStore
           .getState()
           .setStatus(
-            `The edited copy is within ${fmtLen(stats.maxAbs, units, 3)} of the scan in use, RMS ${fmtLen(stats.rms, units, 3)}${added}.${reduced}`,
+            sentences([
+              stats.added > 0
+                ? msg('mesh.status.copy.within.added', { ...within, percent: ((100 * stats.added) / values.length).toFixed(1) })
+                : msg('mesh.status.copy.within', within),
+              ...(reduced ? [msg('mesh.status.copy.reduced')] : []),
+            ]),
           )
       })
       .catch((e: unknown) => {
-        if (!stale) useStore.getState().setError(e instanceof Error ? e.message : String(e))
+        if (!stale) useStore.getState().setError(wordsOf(e))
       })
     return () => {
       stale = true

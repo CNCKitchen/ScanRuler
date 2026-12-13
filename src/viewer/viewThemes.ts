@@ -18,15 +18,16 @@
  * layers, the faceting of a coarse mesh and the ripple of a bad scan all show
  * up in the highlight long before they show up in matt shading.
  */
+import { msg, type Words } from '../i18n'
 import * as THREE from 'three'
 import { UNMEASURED_RGB } from '../core/field/colormap'
 
 export interface ViewTheme {
   id: string
   /** Shown in the settings dialog’s picker. */
-  label: string
+  label: Words
   /** One line beside it: what this scheme is for. */
-  hint: string
+  hint: Words
   /** The stage behind the parts. The same in both schemes — it matches the
    *  `--stage` chassis grey in the stylesheet, and the canvas has to sit in the
    *  instrument rather than on top of it. This is the light instrument's;
@@ -123,8 +124,8 @@ const SCANNER_ACCENTS: ViewTheme['accents'] = {
 export const VIEW_THEMES: readonly ViewTheme[] = [
   {
     id: 'studio',
-    label: 'Studio grey',
-    hint: 'Matt grey part, evenly lit',
+    label: msg('theme.view.studio'),
+    hint: msg('theme.view.studio.hint'),
     stage: STAGE,
     // The machined-aluminium grey a map's unmeasured patches wear too — the two
     // mean the same thing here, that nothing has been measured on this surface.
@@ -164,8 +165,8 @@ export const VIEW_THEMES: readonly ViewTheme[] = [
   },
   {
     id: 'scanner',
-    label: 'Scanner blue',
-    hint: 'Glossy blue under a hard light — surface detail stands out',
+    label: msg('theme.view.scanner'),
+    hint: msg('theme.view.scanner.hint'),
     stage: STAGE,
     // Deeper and duller than the first of the element colours (a saturated
     // #1877c0), which is painted straight onto this surface and has to read as

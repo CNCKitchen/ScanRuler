@@ -4,6 +4,7 @@
 // never millimetres — so a recalibration re-derives every fit from what was
 // actually picked, and nothing measured is ever baked to a stale scale.
 
+import { msg, type Message, type Words } from '../../i18n'
 import { FitError } from '../fit/errors'
 import { evaluateFlatConstruction, evaluateFlatPicks, flatMethod } from './construct'
 import type { PixelsPerMm } from './image'
@@ -28,16 +29,16 @@ export interface FlatElement {
    *  null when the source has gone degenerate. */
   fit: FlatFit | null
   /** Why the fit is null, user-facing. */
-  error: string | null
+  error: Words | null
   visible: boolean
 }
 
-export const FLAT_KIND_LABELS: Record<FlatElementKind, string> = {
-  point: 'Point',
-  line: 'Line',
-  circle: 'Circle',
-  arc: 'Arc',
-  spline: 'Spline',
+export const FLAT_KIND_LABELS: Record<FlatElementKind, Message> = {
+  point: msg('kind.point'),
+  line: msg('kind.line'),
+  circle: msg('kind.circle'),
+  arc: msg('flat.kind.arc'),
+  spline: msg('flat.kind.spline'),
 }
 
 /** px → document units. With no scale in force the document IS pixels. */
@@ -75,7 +76,7 @@ export function evaluateFlatSource(
   }
   const refs = source.refs.map((id) => {
     const fit = fitOf(id)
-    if (!fit) throw new FitError('A referenced element is unavailable.')
+    if (!fit) throw new FitError(msg('dim.invalid.unavailable'))
     return fit
   })
   return evaluateFlatConstruction(source.method, refs)
@@ -108,7 +109,7 @@ export function evaluateFlatElements(
       out = { ...el, fit, error: null }
     } catch (e) {
       if (!(e instanceof FitError)) throw e
-      out = { ...el, fit: null, error: e.message }
+      out = { ...el, fit: null, error: e.words }
     } finally {
       busy.delete(el.id)
     }

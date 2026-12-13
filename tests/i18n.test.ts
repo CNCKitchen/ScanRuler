@@ -3,7 +3,8 @@
 // as data said in two languages at once, and what a language's file must
 // hold to be one — checked for every language in src/locales.
 import { afterEach, describe, expect, it } from 'vitest'
-import { english, fill, isMessage, language, MessageError, msg, say, showLanguage, t, template, wordsOf, type Catalog, type Entry } from '../src/i18n'
+import { addWords, english, fill, isMessage, language, MessageError, msg, pluginWords, say, showLanguage, t, template, wordsOf, type Catalog } from '../src/i18n'
+import { englishFaults, keyFaults, translationFaults } from '../src/i18n/check'
 import en from '../src/locales/en'
 
 const languages = import.meta.glob<{ default: Catalog }>(['../src/locales/*/index.ts', '!../src/locales/en/index.ts'], { eager: true })
@@ -68,61 +69,34 @@ describe('a message', () => {
   })
 })
 
-/** The placeholders a sentence names. */
-const placeholders = (text: string) => new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))
-/** The tags a sentence carries, opened or standing alone. */
-const tags = (text: string) => [...text.matchAll(/<([a-zA-Z][\w-]*)\s*\/?>/g)].map((m) => m[1]).sort()
-const forms = (entry: Entry): [form: string, text: string][] =>
-  typeof entry === 'string' ? [['', entry]] : Object.entries(entry).filter(([form]) => form !== '$by')
-/** Every value a key can be given: what its English forms name, the count of
- *  a plural, and what $by selects on. */
-function paramsOf(entry: Entry): Set<string> {
-  const names = new Set(forms(entry).flatMap(([, text]) => [...placeholders(text)]))
-  if (typeof entry !== 'string') names.add(entry.$by ?? 'n')
-  return names
-}
-
 describe('the English entries', () => {
   it('have an `other` form wherever they have forms', () => {
-    for (const [key, entry] of Object.entries(en as Catalog))
-      if (typeof entry !== 'string') expect(entry.other, key).toBeTypeOf('string')
+    expect(englishFaults(en)).toEqual([])
   })
 })
 
 describe.each(Object.entries(languages).map(([path, file]) => [idOf(path), file.default] as const))('the %s entries', (id, table) => {
-  const plural = new Set(new Intl.PluralRules(id).resolvedOptions().pluralCategories)
+  it('are the English keys, with only the values and tags the English entry has, in forms the language has', () => {
+    expect(translationFaults(id, en, table)).toEqual([])
+  })
+})
 
-  it('are the English keys, no more and no fewer', () => {
-    expect(Object.keys(table).filter((k) => !(k in en))).toEqual([])
-    expect(Object.keys(en).filter((k) => !(k in table))).toEqual([])
+describe("a plugin's words", () => {
+  it('are said beside the app\'s, in English until its language is in hand', () => {
+    const own = pluginWords({ 'zz.hello': 'Hello {name}', 'zz.parts': { one: '{n} part', other: '{n} parts' } } as const)
+    expect(english(own('zz.hello', { name: 'you' }))).toBe('Hello you')
+    expect(english(own('common.cancel'))).toBe('Cancel')
+    showLanguage('xx', { 'common.cancel': 'Abbrechen' })
+    expect(t.words(own('zz.parts', { n: 2 }))).toBe('2 parts')
+    addWords('xx', { 'zz.parts': { one: '{n} Teil', other: '{n} Teile' } })
+    expect(t.words(own('zz.parts', { n: 2 }))).toBe('2 Teile')
+    expect(t.words(own('common.cancel'))).toBe('Abbrechen')
   })
 
-  it('name only values the English entry is given, and keep its tags', () => {
-    const wrong: string[] = []
-    for (const [key, entry] of Object.entries(table)) {
-      const source = (en as Catalog)[key]
-      if (source === undefined) continue
-      const known = paramsOf(source)
-      const sourceTags = tags(forms(source).find(([form]) => form === 'other' || form === '')![1]).join()
-      for (const [form, text] of forms(entry)) {
-        for (const name of placeholders(text)) if (!known.has(name)) wrong.push(`${key}${form && `.${form}`}: {${name}} is not a value of this entry`)
-        if (tags(text).join() !== sourceTags) wrong.push(`${key}${form && `.${form}`}: tags <${tags(text).join()}> for English <${sourceTags}>`)
-      }
-    }
-    expect(wrong).toEqual([])
-  })
-
-  it('have forms the language has, on a value the entry is given', () => {
-    const wrong: string[] = []
-    for (const [key, entry] of Object.entries(table)) {
-      if (typeof entry === 'string') continue
-      const source = (en as Catalog)[key]
-      if (source === undefined) continue
-      if (typeof entry.other !== 'string') wrong.push(`${key}: no \`other\` form`)
-      if (!paramsOf(source).has(entry.$by ?? 'n')) wrong.push(`${key}: forms by {${entry.$by ?? 'n'}}, which the entry is not given`)
-      if (entry.$by === undefined)
-        for (const [form] of forms(entry)) if (!plural.has(form as Intl.LDMLPluralRule) && !/^\d+$/.test(form)) wrong.push(`${key}.${form}: not a plural form of ${id}`)
-    }
-    expect(wrong).toEqual([])
+  it('must keep to its prefix and off the app\'s keys', () => {
+    expect(keyFaults('zz.', { 'zz.a': 'A', 'common.cancel': 'No', other: 'B' }, en)).toEqual([
+      "common.cancel: a key of the app's",
+      'other: does not start with zz.',
+    ])
   })
 })

@@ -19,6 +19,7 @@
 // real arc — enough sweep, a residual the size of the noise. A click on a
 // straight stretch finds no such scale, and says so.
 
+import { msg } from '../../i18n'
 import { FitError } from '../fit/errors'
 import { fitArcPoints, fitCirclePoints, fitLinePoints } from './fit'
 import type { Vec2 } from './types'
@@ -319,12 +320,12 @@ function seedIndex(view: ChainView, seed: number): number {
  */
 export function growLineFromSeed(chain: readonly Vec2[], seed: number): Vec2[] {
   const view = viewChain(chain)
-  if (view.points.length < 4) throw new FitError('Too few edge points here for a line.')
+  if (view.points.length < 4) throw new FitError(msg('flat.error.growFew.line'))
   const run = grow(view, seedIndex(view, seed), INIT_HALF, LINE_SPEC)
   if (!run || run.members.length < 4) {
-    throw new FitError("Couldn't fit a line at this point — too little straight edge under the click.")
+    throw new FitError(msg('flat.error.grow.line.short'))
   }
-  const curved = "Couldn't fit a line at this point — the edge here is curved. Click on a straight stretch of it."
+  const curved = msg('flat.error.grow.line.curved')
   if (run.sigma > FIT_SCATTERS_MAX * view.scatter) throw new FitError(curved)
   // A short line on a tight arc has a σ the noise could explain; what gives
   // it away is a circle that explains its points significantly better, at
@@ -350,7 +351,7 @@ export function growLineFromSeed(chain: readonly Vec2[], seed: number): Vec2[] {
 export function growCircleFromSeed(chain: readonly Vec2[], seed: number): Vec2[] {
   const view = viewChain(chain)
   const n = view.points.length
-  if (n < 6) throw new FitError('Too few edge points here for a circle.')
+  if (n < 6) throw new FitError(msg('flat.error.growFew.circle'))
   const s = seedIndex(view, seed)
   const maxSigma = FIT_SCATTERS_MAX * view.scatter
   for (const half of CIRCLE_SCALES) {
@@ -374,9 +375,7 @@ export function growCircleFromSeed(chain: readonly Vec2[], seed: number): Vec2[]
     }
     if (covers(view, lo, hi)) break
   }
-  throw new FitError(
-    "Couldn't fit a circle at this point — the edge here is straight or not round. Click on the round part of the edge.",
-  )
+  throw new FitError(msg('flat.error.grow.circle.straight'))
 }
 
 /** The growth for a kind — what the store dispatches a click on. */

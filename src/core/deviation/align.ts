@@ -17,6 +17,7 @@ import { preAlignCandidates, principalFrame } from './prealign'
 import { identityRigid, rigidDisagreement, type Rigid } from './rigid'
 import { runSteps, type Steps } from './steps'
 import type { NominalSurface } from './surface'
+import { MessageError, msg, type Words } from '../../i18n'
 
 /** How the scan came to lie on the reference: a best fit of one of three
  *  kinds — or none at all, `built`, for a reference modelled on this very
@@ -66,7 +67,7 @@ export interface AlignOptions {
   coarseSamples?: number
   /** Points used for the final fit. */
   fineSamples?: number
-  onProgress?: (text: string) => void
+  onProgress?: (text: Words) => void
   /** Helper workers for the closest-point passes of the automatic fit. */
   pool?: IcpPool
   /** Called with poses along the way, so the view can show the part settling
@@ -139,16 +140,13 @@ function* fine(
     onIteration:
       onProgress || onTransform
         ? (i, d, m) => {
-            // units-ok: built in the worker, which holds no display units
-            onProgress?.(`Aligning — pass ${i}, mean deviation ${d.toFixed(4)} mm…`)
+            onProgress?.(msg('deviation.progress.align.pass', { pass: i, mean: d.toFixed(4) }))
             onTransform?.(m, i, d)
           }
         : undefined,
   })
   if (r.matched === 0) {
-    throw new Error(
-      'No scan point found reference surface facing its way, so the scan was left where it was. Check that the scan and the reference are the same part, or pick a few point pairs to start from.',
-    )
+    throw new MessageError(msg('deviation.align.error.noMatch'))
   }
   return {
     transform: r.transform,
@@ -192,7 +190,7 @@ export function* autoAlignSteps(
   const fineCount = options.fineSamples ?? 25_000
   const progress = options.onProgress
 
-  progress?.('Aligning — measuring principal axes…')
+  progress?.(msg('deviation.progress.align.axes'))
   const coarse = sampleScan(scanPositions, scanNormals, coarseCount)
   const scanFrame = principalFrame(coarse.xyz)
   const nominalFrame = principalFrame(surface.positions)
@@ -224,7 +222,7 @@ export function* autoAlignSteps(
     : [{ samples: coarse, screen: coarse }]
   const screened = []
   for (let i = 0; i < candidates.length; i++) {
-    progress?.(`Aligning — screening start ${i + 1} of ${candidates.length}…`)
+    progress?.(msg('deviation.progress.align.screening', { i: i + 1, of: candidates.length }))
     for (const { samples, screen } of windings) {
       const r = yield* icpSteps(surface, screen, candidates[i], {
         maxIterations: SCREEN_ITERATIONS,
@@ -240,7 +238,7 @@ export function* autoAlignSteps(
   const shortlist = screened.slice(0, SHORTLIST)
   const scored = []
   for (let i = 0; i < shortlist.length; i++) {
-    progress?.(`Aligning — trying start ${i + 1} of ${shortlist.length}…`)
+    progress?.(msg('deviation.progress.align.trying', { i: i + 1, of: shortlist.length }))
     const samples = shortlist[i].samples
     scored.push({
       samples,
@@ -282,7 +280,7 @@ export function* autoAlignSteps(
     rigidDisagreement(winner.transform, runnerUp.transform, scanFrame.centroid, radius) >
       surface.bboxDiagonal * 0.01
 
-  progress?.('Aligning — refining…')
+  progress?.(msg('deviation.progress.align.refining'))
   // The fine samples wound the way the winner was.
   const sampled = sampleScan(scanPositions, scanNormals, fineCount)
   const samples = winner.samples === coarse ? sampled : flipped(sampled)
@@ -331,31 +329,23 @@ export function* alignFromPairsSteps(
   vertices?: Uint32Array | null,
 ): Steps<AlignResult> {
   if (pairs.length < 3) {
-    throw new Error('Pick at least three point pairs — two cannot fix a rotation.')
+    throw new MessageError(msg('deviation.align.error.fewPairs'))
   }
   const solved = absoluteOrientation(
     pairs.map((p) => p.scan),
     pairs.map((p) => p.nominal),
   )
-  if (!solved) throw new Error('Could not solve the picked points.')
+  if (!solved) throw new MessageError(msg('deviation.align.error.unsolved'))
   if (solved.conditioning < 0.02) {
-    throw new Error(
-      'The picked points are nearly in a line — add one away from that line, so the rotation about it is fixed.',
-    )
+    throw new MessageError(msg('deviation.align.error.inLine'))
   }
 
   const selected = vertices && vertices.length > 0 ? vertices : null
   if (selected && selected.length < MIN_LOCAL_POINTS) {
-    throw new Error(
-      `Select more surface — a fit needs at least ${MIN_LOCAL_POINTS} selected points, and this selection has ${selected.length}. Clear the selection to fit on the whole scan.`,
-    )
+    throw new MessageError(msg('deviation.align.error.fewSelected', { min: MIN_LOCAL_POINTS, have: selected.length }))
   }
 
-  options.onProgress?.(
-    selected
-      ? 'Aligning — refining from picked points, on the selected surface…'
-      : 'Aligning — refining from picked points…',
-  )
+  options.onProgress?.(msg(selected ? 'deviation.progress.align.points.selected' : 'deviation.progress.align.points'))
   const source = selected ? gatherVertices(scanPositions, scanNormals, selected) : null
   const samples = sampleScan(
     source ? source.positions : scanPositions,
@@ -450,19 +440,17 @@ export function* alignLocalSteps(
   options: LocalAlignOptions,
 ): Steps<AlignResult> {
   if (vertices.length < MIN_LOCAL_POINTS) {
-    throw new Error(
-      `Mark more surface — a local fit needs at least ${MIN_LOCAL_POINTS} marked points, and this selection has ${vertices.length}.`,
-    )
+    throw new MessageError(msg('deviation.align.error.fewMarked', { min: MIN_LOCAL_POINTS, have: vertices.length }))
   }
   if (!(options.maxDistance > 0)) {
-    throw new Error('The maximum search distance must be greater than zero.')
+    throw new MessageError(msg('deviation.align.error.maxDistance'))
   }
 
-  options.onProgress?.('Fine fit — reading the marked surface…')
+  options.onProgress?.(msg('deviation.progress.fine.reading'))
   const picked = gatherVertices(scanPositions, scanNormals, vertices)
   const samples = sampleScan(picked.positions, picked.normals, options.fineSamples ?? 25_000)
 
-  options.onProgress?.('Fine fit — refining on the marked surface…')
+  options.onProgress?.(msg('deviation.progress.fine.refining'))
   const r = yield* icpSteps(surface, samples, start, {
     maxIterations: FINE_ITERATIONS,
     rejectMedianFactor: 3,
@@ -483,18 +471,14 @@ export function* alignLocalSteps(
     onIteration:
       options.onProgress || options.onTransform
         ? (i, d, m) => {
-            // units-ok: built in the worker, which holds no display units
-            options.onProgress?.(`Fine fit — pass ${i}, mean deviation ${d.toFixed(4)} mm…`)
+            options.onProgress?.(msg('deviation.progress.fine.pass', { pass: i, mean: d.toFixed(4) }))
             options.onTransform?.(m, i, d)
           }
         : undefined,
   })
 
   if (r.matched === 0) {
-    throw new Error(
-      // units-ok: built in the worker, which holds no display units
-      `No marked point found reference surface within ${options.maxDistance} mm. Raise the maximum search distance, or run the global best fit first.`,
-    )
+    throw new MessageError(msg('deviation.align.error.noMarkedMatch', { distance: options.maxDistance }))
   }
 
   return {

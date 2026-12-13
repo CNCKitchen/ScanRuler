@@ -4,6 +4,7 @@
 // scan the worker holds — found by workerPlugins.ts, asked for by
 // MeshWorkerClient.pluginCall.
 
+import type { Words } from '../i18n'
 import type { NominalSurface } from './deviation/surface'
 import type { Rigid } from './deviation/rigid'
 import type { MeshGraph } from './types'
@@ -19,10 +20,10 @@ export interface WorkerContext {
   takeStaged(id: number): MeshGraph | undefined
   /** A line for the status strip while the request runs, and optionally the
    *  measured fraction of this phase, not an estimate of the whole job. */
-  progress(text: string, fraction?: number): void
+  progress(text: Words, fraction?: number): void
   /** A mesh prepared for closest-point queries, built on first use and kept
    *  until its vertices move. `why` is what the status says meanwhile. */
-  surfaceOf(mesh: MeshGraph, why: string): NominalSurface
+  surfaceOf(mesh: MeshGraph, why: Words): NominalSurface
 }
 
 /** A request's answer, with the buffers to hand over rather than copy. */

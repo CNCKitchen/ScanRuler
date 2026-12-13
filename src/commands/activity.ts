@@ -5,6 +5,7 @@
 // changes the session is held to, which the command host sets. The registry
 // (registry.ts) runs them; it is loaded with the agent connection.
 
+import type { Words } from '../i18n'
 import { create } from 'zustand'
 
 interface ActivityState {
@@ -43,7 +44,7 @@ export const commandGuard = (): CommandGuard => guard
 
 // ---- What a plugin is busy with ----------------------------------------------------
 
-const busyChecks = new Map<string, () => string | null>()
+const busyChecks = new Map<string, () => Words | null>()
 
 /** A store a wait can watch: what zustand's stores have. */
 export interface Watchable {
@@ -81,7 +82,7 @@ export function watchSessionStores(stores: readonly Watchable[]): () => void {
  *  work the plugin would start again meanwhile to wait for. Called from
  *  the plugin's install(); the returned function takes it out again. Two
  *  under one id throw. */
-export function registerBusy(id: string, check: () => string | null, stores: readonly Watchable[] = [], stop?: (done: Promise<unknown>) => Promise<void>): () => void {
+export function registerBusy(id: string, check: () => Words | null, stores: readonly Watchable[] = [], stop?: (done: Promise<unknown>) => Promise<void>): () => void {
   if (busyChecks.has(id)) throw new Error(`Two busy checks share the id "${id}".`)
   busyChecks.set(id, check)
   busyStores.set(id, stores)
@@ -119,7 +120,7 @@ export function watchSession(listener: () => void, also: readonly Watchable[] = 
 }
 
 /** What a plugin is busy with, the first that is, or null. */
-export function pluginBusy(): string | null {
+export function pluginBusy(): Words | null {
   for (const check of busyChecks.values()) {
     try {
       const busy = check()

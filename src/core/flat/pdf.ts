@@ -20,6 +20,14 @@
 
 import { inflateSync, unzlibSync } from 'fflate'
 import { MAX_IMAGE_PIXELS, type PixelsPerMm } from './image'
+import { MessageError, msg, type Message } from '../../i18n'
+
+/** A stream this cannot unpack: why, said once the file's name is known. */
+class Unread extends Error {
+  constructor(readonly why: (name: string) => Message) {
+    super('The stream is packed in a way this app does not read.') // i18n-ok: never shown — `why` is
+  }
+}
 
 /** The scan a PDF holds, ready to be decoded and laid on the sheet. */
 export interface PdfScan {
@@ -59,20 +67,20 @@ export function isPdf(bytes: Uint8Array): boolean {
  *  Throws, naming the file, when there is none this can read. */
 export function pdfScan(name: string, bytes: Uint8Array): PdfScan {
   const doc = new PdfDocument(bytes)
-  if (doc.encrypted) throw new Error(`${name} is encrypted — save it again without a password, or scan to PNG or JPEG.`)
+  if (doc.encrypted) throw new MessageError(msg('flat.open.pdf.encrypted', { name }))
   const { page, pages } = doc.firstPage(name)
   const found = findImages(doc, page)
   if (found.length === 0) {
-    throw new Error(`${name} has no scanned image on its first page — this reads scans saved as PDF, not drawings made of lines and text.`)
+    throw new MessageError(msg('flat.open.pdf.noImage', { name }))
   }
   // The scan is the largest image; a scanner's layers or a logo come smaller.
   const size = (s: PdfStream) => intOf(doc.get(s.dict, 'Width')) * intOf(doc.get(s.dict, 'Height'))
   const { image, ctm } = found.reduce((a, b) => (size(b.image) > size(a.image) ? b : a))
   const width = intOf(doc.get(image.dict, 'Width'))
   const height = intOf(doc.get(image.dict, 'Height'))
-  if (width <= 0 || height <= 0) throw new Error(`${name}: the scan in it has no size.`)
+  if (width <= 0 || height <= 0) throw new MessageError(msg('flat.open.pdf.noSize', { name }))
   if (width * height > MAX_IMAGE_PIXELS) {
-    throw new Error(`${name} is too large to open: ${width} x ${height} pixels, more than the ${Math.round(MAX_IMAGE_PIXELS / 1e6)} million this app can decode.`)
+    throw new MessageError(msg('flat.open.tooLarge', { name, width, height, million: Math.round(MAX_IMAGE_PIXELS / 1e6) }))
   }
 
   // The image fills the unit square of the space it is drawn in, so the
@@ -83,7 +91,7 @@ export function pdfScan(name: string, bytes: Uint8Array): PdfScan {
   const v: [number, number] = [ctm[2] * unit, ctm[3] * unit]
   const uMm = Math.hypot(u[0], u[1]) * MM_PER_PT
   const vMm = Math.hypot(v[0], v[1]) * MM_PER_PT
-  if (!(uMm > 0) || !(vMm > 0)) throw new Error(`${name}: the scan in it is drawn at no size.`)
+  if (!(uMm > 0) || !(vMm > 0)) throw new MessageError(msg('flat.open.pdf.drawnNoSize', { name }))
   const along = { u: width / uMm, v: height / vMm }
 
   const turn = quarterTurn(u, v, page.rotate, width, height)
@@ -393,7 +401,7 @@ class PdfDocument {
       if (f === 'FlateDecode' || f === 'Fl') bytes = unpredict(inflate(bytes), isDict(p) ? (k) => numOr(this.get(p, k), NaN) : () => NaN)
       else if (f === 'DCTDecode' || f === 'DCT' || f === 'JPXDecode' || f === 'CCITTFaxDecode' || f === 'CCF' || f === 'JBIG2Decode') {
         return { bytes, codec: f }
-      } else throw new Error(`compressed with ${f ?? 'an unknown filter'}, which this app does not read`)
+      } else throw new Unread(f ? (name) => msg('flat.open.pdf.filter', { name, filter: f }) : (name) => msg('flat.open.pdf.filter.unknown', { name }))
     }
     return { bytes, codec: null }
   }
@@ -408,7 +416,7 @@ class PdfDocument {
   firstPage(name: string): { page: PageInfo; pages: number } {
     const root = this.catalog()
     const tree = root && this.dict(root, 'Pages')
-    if (!tree) throw new Error(`${name} could not be read as a PDF: it has no pages.`)
+    if (!tree) throw new MessageError(msg('flat.open.pdf.noPages', { name }))
     const pages = Math.max(1, intOf(this.get(tree, 'Count')))
     // Down the tree to the first leaf, taking what a page inherits.
     let node: Dict = tree
@@ -416,10 +424,10 @@ class PdfDocument {
     let rotate = numOr(this.get(node, 'Rotate'), 0)
     const seen = new Set<Dict>()
     while (nameOf(this.get(node, 'Type')) !== 'Page' && this.get(node, 'Kids') !== undefined) {
-      if (seen.has(node) || seen.size > 64) throw new Error(`${name} could not be read as a PDF: its pages loop.`)
+      if (seen.has(node) || seen.size > 64) throw new MessageError(msg('flat.open.pdf.loop', { name }))
       seen.add(node)
       const kids = this.listOf(node, 'Kids').filter(isDict)
-      if (kids.length === 0) throw new Error(`${name} could not be read as a PDF: it has no pages.`)
+      if (kids.length === 0) throw new MessageError(msg('flat.open.pdf.noPages', { name }))
       node = kids[0]
       resources = this.dict(node, 'Resources') ?? resources
       rotate = numOr(this.get(node, 'Rotate'), rotate)
@@ -564,7 +572,7 @@ function unpredict(bytes: Uint8Array, parm: (key: string) => number): Uint8Array
   const bpp = Math.max(1, Math.ceil((colors * bpc) / 8))
   const row = Math.ceil((colors * bpc * columns) / 8)
   if (predictor === 2) {
-    if (bpc !== 8) throw new Error('compressed with a TIFF predictor this app does not read')
+    if (bpc !== 8) throw new Unread((name) => msg('flat.open.pdf.predictor', { name }))
     const out = bytes.slice()
     for (let r = 0; r + row <= out.length; r += row) for (let i = colors; i < row; i++) out[r + i] = (out[r + i] + out[r + i - colors]) & 0xff
     return out
@@ -775,18 +783,19 @@ function decodeImage(doc: PdfDocument, image: PdfStream, resources: Dict, name: 
   try {
     data = doc.data(image)
   } catch (e) {
-    throw new Error(`${name}: the scan in it is ${e instanceof Error ? e.message : String(e)} — scan to PNG or JPEG instead.`)
+    if (e instanceof Unread) throw new MessageError(e.why(name))
+    throw new MessageError(msg('flat.open.pdf.unreadable', { name, why: e instanceof Error ? e.message : String(e) }))
   }
   if (data.codec === 'DCTDecode' || data.codec === 'DCT') return { kind: 'jpeg', bytes: data.bytes }
   if (data.codec === 'CCITTFaxDecode' || data.codec === 'CCF' || data.codec === 'JBIG2Decode') {
-    throw new Error(`${name}: the scan in it is stored black and white (${data.codec.replace('Decode', '')}), which this app does not read — scan in grey or colour, or to PNG.`)
+    throw new MessageError(msg('flat.open.pdf.bilevel', { name, codec: data.codec.replace('Decode', '') }))
   }
-  if (data.codec === 'JPXDecode') throw new Error(`${name}: the scan in it is stored as JPEG 2000, which a browser does not decode — scan to PNG or JPEG instead.`)
+  if (data.codec === 'JPXDecode') throw new MessageError(msg('flat.open.pdf.jpeg2000', { name }))
 
   const space = colorSpace(doc, doc.get(image.dict, 'ColorSpace') ?? doc.get(image.dict, 'CS'), resources)
-  if (!space) throw new Error(`${name}: the scan in it is in a colour space this app does not read — scan to PNG or JPEG instead.`)
+  if (!space) throw new MessageError(msg('flat.open.pdf.colourSpace', { name }))
   const bpc = intOf(doc.get(image.dict, 'BitsPerComponent')) || 8
-  if (![1, 2, 4, 8, 16].includes(bpc)) throw new Error(`${name}: the scan in it has ${bpc} bits a sample, which this app does not read.`)
+  if (![1, 2, 4, 8, 16].includes(bpc)) throw new MessageError(msg('flat.open.pdf.bits', { name, bits: bpc }))
   const decodeArr = doc.get(image.dict, 'Decode')
   const decode = Array.isArray(decodeArr) && decodeArr.every((x) => typeof x === 'number') ? (decodeArr as number[]) : null
   return { kind: 'rgba', data: toRgba(data.bytes, width, height, bpc, space, decode) }

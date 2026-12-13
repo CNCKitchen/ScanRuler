@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { evalSpline, splineHandles } from '../src/core/flat/spline'
 import type { FlatSplineFit } from '../src/core/flat/types'
 import { useFlat } from '../src/state/flatStore'
+import { english } from '../src/i18n'
 
 // The store is a module-level singleton; each test starts from a fresh image.
 function reset() {
@@ -97,7 +98,7 @@ describe('the flat draft flow', () => {
     useFlat.getState().deleteElement(l2)
     const orphan = useFlat.getState().elements.find((e) => e.id === pid)!
     expect(orphan.fit).toBeNull()
-    expect(orphan.error).toMatch(/unavailable/)
+    expect(english(orphan.error!)).toMatch(/unavailable/)
   })
 
   it('names later elements past deleted ones', () => {
@@ -442,7 +443,7 @@ describe('the spline draft', () => {
     // Two consecutive picks on one spot cannot carry a curve, and say so.
     useFlat.getState().addDraftPick([500, 100])
     expect(useFlat.getState().draft!.fit).toBeNull()
-    expect(useFlat.getState().draft!.error).toMatch(/coincide/)
+    expect(english(useFlat.getState().draft!.error!)).toMatch(/coincide/)
   })
 
   it('re-derives a spline and its handles under a new calibration', () => {

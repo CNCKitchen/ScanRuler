@@ -5,7 +5,7 @@ import { useMark } from '../../../../src/state/markStore'
 import { InfoDot } from '../../../../src/ui/InfoDot'
 import { MarkTools } from '../../../../src/ui/MarkTools'
 import { useMeshTools } from '../../state/meshStore'
-import { count } from '../meshFormat'
+import { useT } from '../../useT'
 
 export function DeleteTool({
   ready,
@@ -22,39 +22,27 @@ export function DeleteTool({
   const editing = useMeshTools((s) => s.editing)
   const confirming = useMeshTools((s) => s.confirming)
   const setConfirming = useMeshTools((s) => s.setConfirming)
+  const t = useT()
 
   return (
     <div className="group" data-test="delete-tool">
       <div className="sec-head">
-        Delete marked
-        <InfoDot title="Deleting marked surface">
-          <p>
-            What the scanner saw that is not the part: the clamp that held it, the fixture it sat
-            in, a patch of the table, a finger. Mark it on the part with a <b>window</b>, a{' '}
-            <b>brush</b> or a <b>lasso</b> — marked surface turns orange — and delete it. A
-            triangle goes when all three of its corners are marked, exactly the triangles shown in
-            orange.
-          </p>
-          <p>
-            It is deleted from the edited copy. The hole it leaves stays open — close it with{' '}
-            <b>Fill holes</b> if the part should be closed there. <b>Ctrl+Z</b> puts the surface
-            back.
-          </p>
+        {t('mesh.delete.name')}
+        <InfoDot title={t('mesh.delete.info.title')}>
+          <p>{t.rich('mesh.delete.info.what')}</p>
+          <p>{t.rich('mesh.delete.info.copy')}</p>
         </InfoDot>
       </div>
 
-      <MarkTools escapeNote="The marking stays until it is deleted or cleared." onClear={onClear} />
+      <MarkTools escapeNote={t('mesh.delete.escape')} onClear={onClear} />
 
       {confirming && marked > 0 ? (
-        <div className="confirmbox" data-test="delete-confirm" role="alertdialog" aria-label="Delete the marked surface">
-          <p>
-            Delete the surface marked on the part — <b>{count(marked)} points</b> — from the edited
-            copy?
-          </p>
-          <p className="hint">Ctrl+Z puts it back.</p>
+        <div className="confirmbox" data-test="delete-confirm" role="alertdialog" aria-label={t('mesh.delete.confirm.label')}>
+          <p>{t.rich('mesh.delete.confirm', { n: marked })}</p>
+          <p className="hint">{t('mesh.delete.confirm.undo')}</p>
           <div className="toolrow">
-            <button data-test="delete-keep" onClick={() => setConfirming(false)} title="Leave the scan as it is (Esc)">
-              Keep it
+            <button data-test="delete-keep" onClick={() => setConfirming(false)} title={t('mesh.delete.keep.title')}>
+              {t('mesh.delete.keep')}
             </button>
             <button
               className="primary"
@@ -62,9 +50,9 @@ export function DeleteTool({
               data-confirm={1}
               disabled={busy}
               onClick={onDelete}
-              title="Take the marked surface off the scan (Enter)"
+              title={t('mesh.delete.confirm.title')}
             >
-              Delete
+              {t('common.delete')}
             </button>
           </div>
         </div>
@@ -78,14 +66,14 @@ export function DeleteTool({
           {editing ? (
             <>
               <span className="spinner" />
-              Deleting…
+              {t('mesh.delete.deleting')}
             </>
           ) : (
-            'Delete marked surface…'
+            t('mesh.delete.run')
           )}
         </button>
       )}
-      {ready && marked === 0 && !editing && <p className="hint">Pick Window, Brush or Lasso and mark what is to go.</p>}
+      {ready && marked === 0 && !editing && <p className="hint">{t('mesh.delete.hint')}</p>}
     </div>
   )
 }

@@ -1448,8 +1448,9 @@ button.primary svg.icon .i-adt,
 }
 
 /* A name too long for its key goes onto two lines rather than losing its
-   end — "Patch network" in a four-across row. */
-.kindrow.featurekeys:not(.three) button span {
+   end — "Patch network" in a four-across row, "Boolesche Operation" in a
+   three-across one. */
+.kindrow.featurekeys button span {
   white-space: normal;
   text-wrap: balance;
 }

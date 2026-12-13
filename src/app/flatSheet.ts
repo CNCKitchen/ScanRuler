@@ -8,6 +8,7 @@
 // the picks. This module is the one place that conversion happens on the
 // way out.
 
+import { english, type Words } from '../i18n'
 import { collectsEdgePoints, flatMethod } from '../core/flat/construct'
 import { datumFrame, fitInFrame, sheetPose, type FlatFrame, type SheetPose } from '../core/flat/datum'
 import { evaluateFlatDimensions, type FlatDimension } from '../core/flat/dimensions'
@@ -15,7 +16,7 @@ import type { FlatElement } from '../core/flat/elements'
 import type { FlatDatum } from '../core/flat/datum'
 import type { PixelsPerMm } from '../core/flat/image'
 import { splineHandles, type SplineHandle } from '../core/flat/spline'
-import { formatFlatPrimary, sheetUnits } from '../core/flat/summary'
+import { flatPrimaryWords, sheetUnits } from '../core/flat/summary'
 import type { DisplayUnits } from '../core/units'
 import type { FlatFit, Vec2 } from '../core/flat/types'
 import {
@@ -191,12 +192,15 @@ export function sheetDatumPreview(
 /** The measured elements with their headline values — read in the datum
  *  frame when one is set, drawn where they were measured, the values in
  *  `units` on a sheet in millimetres. An element open for editing is drawn
- *  by its draft instead. */
+ *  by its draft instead. The values are in English, as a drawing and an
+ *  agent read them, unless `say` says them otherwise — the stage's, in the
+ *  language on screen. */
 export function sheetElements(
   s: Pick<SheetSource, 'pxPerMm' | 'elements' | 'draft' | 'datum' | 'mirror'>,
   units: DisplayUnits = 'mm',
+  say: (words: Words) => string = english,
 ): SheetElement[] {
-  // units-ok: the sheet's document unit, an id formatFlatPrimary takes
+  // units-ok: the sheet's document unit, an id flatPrimaryWords takes
   const unit = s.pxPerMm ? 'mm' : 'px'
   const frame = sheetFrame(s)
   return s.elements
@@ -205,7 +209,7 @@ export function sheetElements(
       fit: e.fit!,
       color: e.color,
       name: e.name,
-      value: formatFlatPrimary(fitInFrame(e.fit!, frame), unit, units),
+      value: say(flatPrimaryWords(fitInFrame(e.fit!, frame), unit, units)),
     }))
 }
 

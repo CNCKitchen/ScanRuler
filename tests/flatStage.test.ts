@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { EdgeIndex, snapPick, snapRadiusPx, thinEdgePoints } from '../src/core/flat/snap'
 import { toolOf, useFlat } from '../src/state/flatStore'
+import { english } from '../src/i18n'
 
 function reset() {
   useFlat.setState({
@@ -165,7 +166,7 @@ describe('a click on the sheet', () => {
     // A click on no edge says so and keeps what was collected.
     useFlat.getState().stageClick([50, 10], meta, edges())
     expect(useFlat.getState().draft!.picks.length).toBe(801)
-    expect(useFlat.getState().draft!.error).toMatch(/No detected edge/)
+    expect(english(useFlat.getState().draft!.error!)).toMatch(/No detected edge/)
     // The next change to the draft clears the note.
     useFlat.getState().undoDraftPick()
     expect(useFlat.getState().draft!.picks.length).toBe(0)
@@ -178,7 +179,7 @@ describe('a click on the sheet', () => {
     const draft = useFlat.getState().draft!
     expect(draft.picks.length).toBe(0)
     expect(draft.fit).toBeNull()
-    expect(draft.error).toMatch(/straight/)
+    expect(english(draft.error!)).toMatch(/straight/)
   })
 })
 

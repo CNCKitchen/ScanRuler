@@ -10,6 +10,7 @@ import { buildThicknessReport } from '../core/thickness/report'
 import type { ThicknessStats } from '../core/thickness/thickness'
 import { usePrefs } from '../state/prefsStore'
 import type { DisplayUnits } from '../core/units'
+import { msg, wordsOf } from '../i18n'
 
 export function thicknessWorkspace({
   clientRef,
@@ -24,7 +25,7 @@ export function thicknessWorkspace({
     const scanVersion = clientRef.current!.scanVersion
     const t = useThickness.getState()
     t.begin()
-    useStore.getState().setStatus('Measuring wall thickness…')
+    useStore.getState().setStatus(msg('thickness.status.measuring'))
     try {
       const result = await clientRef.current!.thickness({
         method: t.method,
@@ -37,11 +38,10 @@ export function thicknessWorkspace({
       thickness.current = result.values
       thicknessRgb.current = null
       useThickness.getState().resolve(result.suggestedLow, result.suggestedHigh)
-      useStore.getState().setStatus('Wall thickness measured.')
+      useStore.getState().setStatus(msg('thickness.status.measured'))
     } catch (e) {
       if (scanVersion !== clientRef.current!.scanVersion) return
-      const message = e instanceof Error ? e.message : String(e)
-      useThickness.getState().fail(message)
+      useThickness.getState().fail(wordsOf(e))
       useStore.getState().setStatus('')
     }
   }

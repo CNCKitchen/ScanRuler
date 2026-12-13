@@ -147,8 +147,9 @@ function onHelpers(
     for (let i = 0; i < helpers; i++) {
       const w = new Worker(new URL('./deviationHelper.ts', import.meta.url), { type: 'module' })
       workers.push(w)
+      // i18n-ok: for the console only — the caller warns there and measures in this thread instead
       w.onerror = (e) => fail(`A deviation helper failed${e.message ? `: ${e.message}` : '.'}`)
-      w.onmessageerror = () => fail('A deviation helper returned an unreadable answer.')
+      w.onmessageerror = () => fail('A deviation helper returned an unreadable answer.') // i18n-ok: as above
       w.onmessage = ({ data }: MessageEvent<DeviationHelperResponse>) => {
         if (settled) return
         if (data.type === 'error') return fail(data.message)

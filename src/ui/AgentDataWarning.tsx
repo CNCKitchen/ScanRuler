@@ -7,8 +7,10 @@
 
 import { usePrefs } from '../state/prefsStore'
 import { useModal } from './modalFocus'
+import { useT } from '../i18n/react'
 
 export function AgentDataWarning() {
+  const t = useT()
   const asking = usePrefs((s) => s.agentDataAsking)
   const answer = usePrefs((s) => s.answerAgentData)
   // Over Settings when its switch asked: Escape answers this, not both.
@@ -28,32 +30,20 @@ export function AgentDataWarning() {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modalhead">
-          <h2 id="agent-data-title">Your data will no longer stay on this computer</h2>
-          <button className="x" onClick={() => answer(false)} aria-label="Cancel">
+          <h2 id="agent-data-title">{t('shell.agentData.title')}</h2>
+          <button className="x" onClick={() => answer(false)} aria-label={t('common.cancel')}>
             ×
           </button>
         </div>
-        <p>
-          Without an agent, everything stays in this browser. With one connected, what the agent
-          reads — measurements, reports, pictures of the part, file names, notes, and any file it
-          opens itself — is processed by the agent and the AI model behind it. <b>Unless that model
-          runs on this computer, all of this goes to the model’s provider</b>, under that provider’s
-          terms.
-        </p>
-        <p>
-          ScanRuler itself sends nothing anywhere: the connection only reaches the agent’s helper on
-          this computer. Don’t connect an agent while you work on parts you may not share with its
-          provider.
-        </p>
-        <p className="dim">
-          Asked once in this browser. Settings → Agents switches the connection off at any time.
-        </p>
+        <p>{t.rich('shell.agentData.what')}</p>
+        <p>{t('shell.agentData.own')}</p>
+        <p className="dim">{t('shell.agentData.once')}</p>
         <div className="modalfoot">
           <button data-test="agent-data-decline" onClick={() => answer(false)}>
-            Cancel
+            {t('common.cancel')}
           </button>
           <button className="primary" data-test="agent-data-accept" onClick={() => answer(true)}>
-            Connect the agent
+            {t('shell.agentData.connect')}
           </button>
         </div>
       </div>

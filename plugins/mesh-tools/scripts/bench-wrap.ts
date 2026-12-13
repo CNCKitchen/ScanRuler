@@ -28,6 +28,7 @@ import { loadSimplifier } from '../core/reduce'
 import { defaultWrapGap, WrapMemo, wrapMesh, type WrapReport } from '../core/wrap'
 import { closedness } from '../core/boolean'
 import { workerPool, type JobWorker, type WrapRunner } from '../core/wrapJobs'
+import { english } from '../../../src/i18n'
 
 interface Input {
   name: string
@@ -279,7 +280,7 @@ async function bench(name: string, make: () => Input): Promise<void> {
       (edges === 'sharp' ? `, ${report.sharpEdges.toLocaleString('en-US')} edge points and ${report.sharpCorners} corners put back` : '') +
       (shut.open || shut.bad ? `, NOT CLOSED: ${shut.open} open, ${shut.bad} bad edges` : ', closed'),
   )
-  for (const s of report.stages) console.log(`  ${s.name.padEnd(28)} ${ms(s.ms).padStart(9)}`)
+  for (const s of report.stages) console.log(`  ${english(s.name).padEnd(28)} ${ms(s.ms).padStart(9)}`)
   console.log(`  ${'total'.padEnd(28)} ${ms(total).padStart(9)}`)
   console.log(`  peak memory: ${(peakRss / MB).toFixed(0)} MB resident, ${(peakArrays / MB).toFixed(0)} MB heap and arrays`)
   // Grow by changed, the gap not: from the field kept.
@@ -287,7 +288,7 @@ async function bench(name: string, make: () => Input): Promise<void> {
   const again = performance.now()
   try {
     const kept = (await wrapMesh(input.positions.slice(), input.indices.slice(), { gap, grow: regrow, edges }, simplifier, undefined, runner, memo)).report
-    const used = kept.stages.some((s) => s.name === 'Kept from the wrap before')
+    const used = kept.stages.some((s) => english(s.name) === 'Kept from the wrap before')
     console.log(`  grow ${regrow} mm after it: ${ms(performance.now() - again)}${used ? ', the field kept' : ', measured again'}`)
   } catch (e) {
     console.log(`  grow ${regrow} mm after it: refused — ${e instanceof Error ? e.message : e}`)

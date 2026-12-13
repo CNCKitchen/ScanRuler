@@ -7,7 +7,7 @@
 // every key of the English one. To add one: copy src/locales/en, translate
 // the values, and list it below — see docs/translating.md.
 
-import { showLanguage, type Catalog } from './index'
+import { addWords, language, onLanguageFile, pluginLanguageFiles, showLanguage, type Catalog, type LanguageFile } from './index'
 
 export interface Language {
   id: string
@@ -28,6 +28,16 @@ export const LANGUAGES: readonly Language[] = [
 const LANGUAGE_KEY = 'scanruler.lang'
 
 const files = import.meta.glob<{ default: Catalog }>(['../locales/*/index.ts', '!../locales/en/index.ts'])
+
+/** A plugin's file read, or nothing where it would not load. */
+const loaded = (file: LanguageFile): Promise<Catalog> => file().then((m) => m.default, () => ({}))
+
+// A plugin that brings its words after the language was chosen — one found
+// late — has them said as soon as they are read.
+let loading: string | null = null
+onLanguageFile((lang, file) => {
+  if (lang === language() || lang === loading) void loaded(file).then((table) => addWords(lang, table))
+})
 
 const known = (id: unknown): id is string => typeof id === 'string' && LANGUAGES.some((l) => l.id === id)
 
@@ -61,10 +71,16 @@ export async function setLanguage(id: string, remember = true): Promise<boolean>
   if (id !== 'en') {
     const load = files[`../locales/${id}/index.ts`]
     if (!load) return false
+    loading = id
     try {
-      showLanguage(id, (await load()).default)
+      // The app's file and the plugins' own, as one table: a plugin's that
+      // will not load leaves its words in English, and the rest in place.
+      const [own, ...added] = await Promise.all([load(), ...pluginLanguageFiles(id).map(loaded)])
+      showLanguage(id, Object.assign({}, own.default, ...added))
     } catch {
       return false
+    } finally {
+      if (loading === id) loading = null
     }
   } else showLanguage('en')
   if (typeof document !== 'undefined') document.documentElement.lang = id

@@ -94,7 +94,8 @@ export function sessionBusy(): string | null {
   if (useThickness.getState().status === 'running') return 'the wall thickness is being measured'
   if (useFlat.getState().imageBusy) return 'the image is being read'
   if (s.draft?.status === 'fitting' || s.elements.some((e) => e.status === 'fitting')) return 'an element is being fitted'
-  return pluginBusy()
+  const plugin = pluginBusy()
+  return plugin === null ? null : english(plugin)
 }
 
 /** Make `next` the host the commands work through, and hold them to the

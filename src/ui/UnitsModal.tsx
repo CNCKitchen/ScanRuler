@@ -10,6 +10,7 @@ import { MESH_UNITS, type MeshUnits } from '../core/meshUnits'
 import { usePrefs } from '../state/prefsStore'
 import { useUnitsPrompt } from '../state/unitsPromptStore'
 import { useModal } from './modalFocus'
+import { useT } from '../i18n/react'
 
 export function UnitsModal() {
   const request = useUnitsPrompt((s) => s.request)
@@ -18,6 +19,7 @@ export function UnitsModal() {
   const offered = usePrefs((s) => s.stlUnits)
   const [units, setUnits] = useState<MeshUnits>(offered)
   const [remember, setRemember] = useState(false)
+  const t = useT()
 
   // Each question starts from the last answer, and without the switch set:
   // "Don't ask again" is a decision for each file it is put to, not a
@@ -61,17 +63,14 @@ export function UnitsModal() {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modalhead">
-          <h2 id="units-title">Units of {request.fileName}</h2>
-          <button className="x" data-test="units-cancel" onClick={cancel} aria-label="Cancel">
+          <h2 id="units-title">{t('units.title', { file: request.fileName })}</h2>
+          <button className="x" data-test="units-cancel" onClick={cancel} aria-label={t('common.cancel')}>
             ×
           </button>
         </div>
-        <p className="dim">
-          An STL file carries no units — a 1 in it is whatever the program that wrote it meant.
-          Say what this one is in and it is read in millimetres, like everything measured here.
-        </p>
+        <p className="dim">{t('units.intro')}</p>
         <div className="setting">
-          <span id="units-label">Coordinates in</span>
+          <span id="units-label">{t('units.label')}</span>
           <div className="keys" role="radiogroup" aria-labelledby="units-label">
             {MESH_UNITS.map((u) => (
               <button
@@ -82,7 +81,7 @@ export function UnitsModal() {
                 data-test={`units-${u.id}`}
                 onClick={() => setUnits(u.id)}
               >
-                {u.label}
+                {t(`units.name.${u.id}`)}
               </button>
             ))}
           </div>
@@ -94,15 +93,12 @@ export function UnitsModal() {
             checked={remember}
             onChange={(e) => setRemember(e.target.checked)}
           />
-          <span>
-            <b>Don't ask again</b> — read every STL in these units. Settings brings the question
-            back.
-          </span>
+          <span>{t.rich('units.remember')}</span>
         </label>
         <div className="modalfoot">
-          <button onClick={cancel}>Cancel</button>
+          <button onClick={cancel}>{t('common.cancel')}</button>
           <button className="primary" data-test="units-open" data-autofocus onClick={() => answer(units, remember)}>
-            Open
+            {t('units.open')}
           </button>
         </div>
       </div>

@@ -14,6 +14,7 @@ import { CYLINDER_SIDES, PLANE_SIDES, type ExtendSide } from '../core/elements/e
 import type { SectionFrame } from '../core/section/frame'
 import type { FitData, Vec3 } from '../core/types'
 import { lengthDecimals } from '../core/units'
+import { t as inLanguage } from '../i18n'
 
 /** A plugin grip's side: a name of the plugin's own, none of the app's. */
 export type PluginGripSide = string & {}
@@ -262,13 +263,13 @@ export class ExtendGrips {
     if (!this.field || this.field.side !== field.side) {
       this.dropField()
       const div = document.createElement('div')
-      div.className = 'viewport-label grip-field'
+      div.className = 'viewport-label grip-field' // i18n-ok: class names
       const input = document.createElement('input')
       input.type = 'text'
       input.inputMode = 'decimal'
       input.spellcheck = false
       input.dataset.test = 'grip-field'
-      input.title = 'The number this grip drags — type a value and press Enter; Escape closes the field'
+      input.title = inLanguage('shell.grip.field')
       const unit = document.createElement('i')
       div.append(input, unit)
       // The label layer takes no pointer events, so a field on it has to
@@ -303,7 +304,7 @@ export class ExtendGrips {
     const round = (v: number): number => Math.round(v * 10 ** places) / 10 ** places
     const shown = field.text ?? String(round(field.value))
     if (document.activeElement !== f.input && (f.value !== field.value || f.input.value !== shown)) f.input.value = shown
-    f.input.title = field.text ? `${field.text} = ${round(field.value)} ${field.unit}` : 'The number this grip drags — type a value and press Enter; Escape closes the field'
+    f.input.title = field.text ? `${field.text} = ${round(field.value)} ${field.unit}` : inLanguage('shell.grip.field')
     f.value = field.value
     this.placeField()
   }

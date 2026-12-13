@@ -50,20 +50,25 @@ export const CONNECTOR_ASK =
   'Update the scanruler MCP server in this app to scanruler-mcp@latest, then tell me to quit the app completely and open it again.'
 
 /** One step per AI app to update the connector, copy-ready: the setting
- *  with `@latest`, which has npx fetch the newest at each start. */
-export const CONNECTOR_STEPS: { app: string; how: string; text: string }[] = [
+ *  with `@latest`, which has npx fetch the newest at each start. `how` is
+ *  what the agent is told; the banner says the same by `kind`, in the
+ *  language on screen (shell.connector.how.<kind>). */
+export const CONNECTOR_STEPS: { app: string; kind: 'terminal' | 'config'; how: string; text: string }[] = [
   {
     app: 'Claude Code',
+    kind: 'terminal',
     how: 'run in a terminal',
     text: 'claude mcp remove scanruler\nclaude mcp add --scope user scanruler -- npx -y scanruler-mcp@latest',
   },
   {
     app: 'Codex',
+    kind: 'terminal',
     how: 'run in a terminal',
     text: 'codex mcp remove scanruler\ncodex mcp add scanruler -- npx -y scanruler-mcp@latest',
   },
   {
     app: 'Claude Desktop',
+    kind: 'config',
     how: 'in Settings → Developer → Edit Config, change "scanruler-mcp" in the scanruler entry to "scanruler-mcp@latest", so the line reads',
     text: '"args": ["-y", "scanruler-mcp@latest"]',
   },

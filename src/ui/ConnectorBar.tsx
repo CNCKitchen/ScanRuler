@@ -10,8 +10,11 @@ import { useState } from 'react'
 import { CONNECTOR_ASK, CONNECTOR_STEPS, serverTooOld, useAgentLink, WANTS_SERVER } from '../commands/agentLink'
 import { usePrefs } from '../state/prefsStore'
 import { CopyButton } from './CopyButton'
+import { msg } from '../i18n'
+import { useT } from '../i18n/react'
 
 export function ConnectorBar() {
+  const t = useT()
   const agentLink = usePrefs((s) => s.agentLink)
   const server = useAgentLink((s) => s.server)
   const [hidden, setHidden] = useState<string | null>(null)
@@ -19,35 +22,29 @@ export function ConnectorBar() {
   const which = server?.version ?? 'old'
   if (hidden === which) return null
   return (
-    <aside className="connector-bar" data-test="connector-bar" aria-label="ScanRuler connector out of date">
+    <aside className="connector-bar" data-test="connector-bar" aria-label={t('shell.connector.label')}>
       <p>
-        <b>Your ScanRuler connector is out of date.</b> Your AI app started scanruler-mcp{' '}
-        {server?.version ? server.version : `older than ${WANTS_SERVER}`}; this ScanRuler needs {WANTS_SERVER} or newer, so some of what the
-        agent asks may not work.
+        {server?.version
+          ? t.rich('shell.connector.old', { version: server.version, wants: WANTS_SERVER })
+          : t.rich('shell.connector.old.unknown', { wants: WANTS_SERVER })}
       </p>
       <div className="connector-ask" data-test="connector-bar-ask">
-        <b>Easiest: ask your AI agent.</b> Paste this into its chat:
+        {t.rich('shell.connector.ask')}
         <code>{CONNECTOR_ASK}</code>
-        <CopyButton label="Copy" className="ghost" onCopy={() => void navigator.clipboard?.writeText(CONNECTOR_ASK)} />
+        <CopyButton label={t('shell.copy')} className="ghost" onCopy={() => void navigator.clipboard?.writeText(CONNECTOR_ASK)} />
       </div>
-      <p>
-        <b>Or by hand:</b> change the app's ScanRuler setting to the one below, then <b>quit the app completely</b> (not just its window){' '}
-        <b>and open it again</b>. With more than one AI app open, the old connector may be another app's — one left open in the background
-        holds the connection for all of them: quit it.
-      </p>
+      <p>{t.rich('shell.connector.byHand')}</p>
       <ul>
         {CONNECTOR_STEPS.map((step) => (
           <li key={step.app}>
-            <span>
-              <b>{step.app}</b> — {step.how}:
-            </span>
+            <span>{t.rich('shell.connector.step', { app: step.app, how: msg(`shell.connector.how.${step.kind}`) })}</span>
             <code>{step.text}</code>
-            <CopyButton label="Copy" className="ghost" onCopy={() => void navigator.clipboard?.writeText(step.text)} />
+            <CopyButton label={t('shell.copy')} className="ghost" onCopy={() => void navigator.clipboard?.writeText(step.text)} />
           </li>
         ))}
       </ul>
       <button className="ghost" data-test="connector-bar-hide" onClick={() => setHidden(which)}>
-        Hide
+        {t('shell.connector.hide')}
       </button>
     </aside>
   )

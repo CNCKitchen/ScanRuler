@@ -32,72 +32,32 @@ import { exportTrimmedMesh } from './exportTrimmed'
 import { exportEditedMesh } from './exportEdited'
 import { useMeshWorkspace } from './useMeshWorkspace'
 import { createMeshToolsSession, installMeshToolsSession } from './meshToolsSession'
+import { useT } from '../useT'
+import { msg } from '../words'
 
-const MESH_VIEWS: { id: MeshView; icon: IconName; label: string; title: string }[] = [
-  {
-    id: 'reduced',
-    icon: 'wsMesh',
-    label: 'Reduced',
-    title: 'The reduced mesh with every triangle edge drawn — what goes to CAD',
-  },
-  {
-    id: 'deviation',
-    icon: 'compare',
-    label: 'Accuracy',
-    title: 'The scan coloured by how far the reduced mesh strays from it — green on it, a dark cap past the tolerance',
-  },
-  {
-    id: 'scan',
-    icon: 'scan',
-    label: 'Scan',
-    title: 'The scan as it is, at its full density',
-  },
+/** The view keys of a tool that makes something beside the scan; each is
+ *  named and described by mesh.view.<tool>.<id> and its .title. */
+const MESH_VIEWS: { id: MeshView; icon: IconName }[] = [
+  { id: 'reduced', icon: 'wsMesh' },
+  { id: 'deviation', icon: 'compare' },
+  { id: 'scan', icon: 'scan' },
 ]
 
-const TRIM_VIEWS: { id: TrimView; icon: IconName; label: string; title: string }[] = [
-  {
-    id: 'piece',
-    icon: 'combine',
-    label: 'Piece',
-    title: 'The piece cut to fit the break, its mating face in teal, over the scan ghosted — what goes to print',
-  },
-  {
-    id: 'gap',
-    icon: 'compare',
-    label: 'Gap',
-    title: 'The piece’s mating face coloured by how far it is from the part, against the offset — read where it lies over the break, grey past its rim',
-  },
-  {
-    id: 'break',
-    icon: 'scan',
-    label: 'Break',
-    title: 'The scan with the break marked on it, and the bodies on offer — to put the break right, or pick another body',
-  },
+const TRIM_VIEWS: { id: TrimView; icon: IconName }[] = [
+  { id: 'piece', icon: 'combine' },
+  { id: 'gap', icon: 'compare' },
+  { id: 'break', icon: 'scan' },
 ]
 
-const WRAP_VIEWS: { id: WrapView; icon: IconName; label: string; title: string }[] = [
-  {
-    id: 'wrap',
-    icon: 'wsMesh',
-    label: 'Wrap',
-    title: 'The wrap, amber where it bridges an opening rather than lying on the part',
-  },
-  {
-    id: 'inside',
-    icon: 'compare',
-    label: 'Inside',
-    title: 'The wrap see-through over the part — what is inside it goes with it',
-  },
-  {
-    id: 'scan',
-    icon: 'scan',
-    label: 'Scan',
-    title: 'The part as it is',
-  },
+const WRAP_VIEWS: { id: WrapView; icon: IconName }[] = [
+  { id: 'wrap', icon: 'wsMesh' },
+  { id: 'inside', icon: 'compare' },
+  { id: 'scan', icon: 'scan' },
 ]
 
 export function useMeshPlugin(host: PluginHost): PluginRuntime {
   const { sceneRef } = host
+  const t = useT()
   // The workspace's verbs, which its commands run too — see
   // meshToolsSession. The maps it shows are the session's: how far the
   // reduced mesh strays from each scan vertex, and how far the edited copy
@@ -368,14 +328,14 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
         on: !showReduced && wrapShown !== 'wrap' && (!listing || scanListed),
         set: (on) => useMeshTools.getState().setPartShown('scan', on),
         disabled: !fileName
-          ? 'Load a scan first'
+          ? t('mesh.view.scan.none')
           : listing
             ? undefined
             : tool === 'reduce'
-              ? 'The view keys say what is shown of the reduction'
+              ? t('mesh.view.scan.reduce')
               : tool === 'wrap'
-                ? 'The view keys say what is shown of the wrap'
-                : 'The scan is what the tool works on — close the tool to put it away',
+                ? t('mesh.view.scan.wrap')
+                : t('mesh.view.scan.tool'),
       },
     },
     marking: session
@@ -416,9 +376,8 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
       />
     ) : null,
     startPane: {
-      title: 'Cleaning up and reducing a scan',
-      blurb:
-        'Load a scan and clean it up — clear the stray islands, delete what is not the part, turn it the right way out, cut off the base it stood on, mirror it, stretch a band of it longer or shorter, fill its holes, smooth out the scatter, expand or shrink it, hollow it, wrap it in one closed skin — and reduce it to a light mesh to model over in CAD, held within a tolerance you set, measured against the scan to prove it, and exported where you aligned it. STL, PLY, OBJ or 3MF, in millimetres — everything stays in this browser.',
+      title: msg('mesh.panel.start.title'),
+      blurb: msg('mesh.panel.start.blurb'),
     },
     panel: (
       <MeshPanel
@@ -471,8 +430,8 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
                 value: `${((report.within / report.measured) * 100).toFixed(2)} %`,
               },
               { label: '99.9 %', value: len.fmt(report.p999, 3, { bare: true }) },
-              { label: 'max', value: len.fmt(report.max, 3, { bare: true }) },
-              { label: 'RMS', value: len.fmt(report.rms, 3, { bare: true }) },
+              { label: t('mesh.view.legend.max'), value: len.fmt(report.max, 3, { bare: true }) },
+              { label: t('mesh.view.legend.rms'), value: len.fmt(report.rms, 3, { bare: true }) },
             ]}
             format={signed}
             histogram={null}
@@ -480,7 +439,7 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
             zeroAt={0}
             // Signed from the reduced mesh's side: a scan point outside it is
             // the mesh cutting into the part there.
-            ends={{ high: 'mesh inside the scan', low: 'mesh outside the scan' }}
+            ends={{ high: t('mesh.view.legend.reduce.high'), low: t('mesh.view.legend.reduce.low') }}
           />
         )}
         {copyMapShown && copyStats && (
@@ -489,10 +448,10 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
             unit={len.word()}
             scale={reductionScale(copyStats.range)}
             stats={[
-              { label: 'max', value: len.fmt(copyStats.maxAbs, 3, { bare: true }) },
-              { label: 'RMS', value: len.fmt(copyStats.rms, 3, { bare: true }) },
+              { label: t('mesh.view.legend.max'), value: len.fmt(copyStats.maxAbs, 3, { bare: true }) },
+              { label: t('mesh.view.legend.rms'), value: len.fmt(copyStats.rms, 3, { bare: true }) },
               ...(copyStats.added > 0
-                ? [{ label: 'added', value: `${((copyStats.added / (copyStats.added + copyStats.measured)) * 100).toFixed(1)} %` }]
+                ? [{ label: t('mesh.view.legend.added'), value: `${((copyStats.added / (copyStats.added + copyStats.measured)) * 100).toFixed(1)} %` }]
                 : []),
             ]}
             format={signed}
@@ -501,7 +460,7 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
             zeroAt={0}
             // Signed from the scan's side: a point of the copy outside the
             // scan is surface an edit moved out.
-            ends={{ high: 'copy outside the scan', low: 'copy inside the scan' }}
+            ends={{ high: t('mesh.view.legend.copy.high'), low: t('mesh.view.legend.copy.low') }}
           />
         )}
         {gapLegend && gapLegend.report.fit && (
@@ -510,10 +469,10 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
             unit={len.word()}
             scale={reductionScale(gapLegend.gapRange)}
             stats={[
-              { label: 'median', value: signed(gapLegend.report.fit.median) },
+              { label: t('mesh.view.legend.median'), value: signed(gapLegend.report.fit.median) },
               { label: '5 %', value: signed(gapLegend.report.fit.p05) },
               { label: '95 %', value: signed(gapLegend.report.fit.p95) },
-              { label: 'least', value: signed(gapLegend.report.fit.min) },
+              { label: t('mesh.view.legend.least'), value: signed(gapLegend.report.fit.min) },
             ]}
             format={signed}
             histogram={null}
@@ -521,12 +480,12 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
             zeroAt={0}
             // Against the offset: a point further off the part than it is
             // reads high, one nearer reads low.
-            ends={{ high: 'further off the part', low: 'nearer the part' }}
+            ends={{ high: t('mesh.view.legend.gap.high'), low: t('mesh.view.legend.gap.low') }}
           />
         )}
         {tool === 'reduce' && !report && !applied && fileName && (
           <div className="hintchip" data-test="mesh-ready-chip">
-            Part loaded — reduce the mesh in the panel
+            {t('mesh.hint.reduce.chip')}
           </div>
         )}
       </>
@@ -534,7 +493,7 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
     viewKeys: (
       <>
         {tool === 'reduce' && (
-          <div className="keys" role="radiogroup" aria-label="What to show of the reduction">
+          <div className="keys" role="radiogroup" aria-label={t('mesh.view.reduce.aria')}>
             {MESH_VIEWS.map((v) => (
               <button
                 key={v.id}
@@ -544,16 +503,16 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
                 data-test={`mesh-view-${v.id}`}
                 disabled={report === null}
                 onClick={() => setMeshView(v.id)}
-                title={report !== null ? v.title : 'Reduce the scan first — the view keys show the result'}
+                title={report !== null ? t(`mesh.view.reduce.${v.id}.title`) : t('mesh.view.reduce.first')}
               >
                 <Icon name={v.icon} size={16} />
-                {v.label}
+                {t(`mesh.view.reduce.${v.id}`)}
               </button>
             ))}
           </div>
         )}
         {tool === 'wrap' && (
-          <div className="keys" role="radiogroup" aria-label="What to show of the wrap">
+          <div className="keys" role="radiogroup" aria-label={t('mesh.view.wrap.aria')}>
             {WRAP_VIEWS.map((v) => (
               <button
                 key={v.id}
@@ -563,16 +522,16 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
                 data-test={`wrap-view-${v.id}`}
                 disabled={!wrapMade}
                 onClick={() => setWrapView(v.id)}
-                title={wrapMade ? v.title : 'Wrap the part first — the view keys show the wrap'}
+                title={wrapMade ? t(`mesh.view.wrap.${v.id}.title`) : t('mesh.view.wrap.first')}
               >
                 <Icon name={v.icon} size={16} />
-                {v.label}
+                {t(`mesh.view.wrap.${v.id}`)}
               </button>
             ))}
           </div>
         )}
         {tool === 'trim' && (
-          <div className="keys" role="radiogroup" aria-label="What to show of the trim">
+          <div className="keys" role="radiogroup" aria-label={t('mesh.view.trim.aria')}>
             {TRIM_VIEWS.map((v) => (
               <button
                 key={v.id}
@@ -582,10 +541,10 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
                 data-test={`trim-view-${v.id}`}
                 disabled={!trimMade}
                 onClick={() => setTrimView(v.id)}
-                title={trimMade ? v.title : 'Trim a body to the break first — the view keys show the piece'}
+                title={trimMade ? t(`mesh.view.trim.${v.id}.title`) : t('mesh.view.trim.first')}
               >
                 <Icon name={v.icon} size={16} />
-                {v.label}
+                {t(`mesh.view.trim.${v.id}`)}
               </button>
             ))}
           </div>
@@ -605,13 +564,11 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
               setCopyDeviation(true)
             }}
             title={
-              hasCopy
-                ? 'Colour the edited copy by how far it is from the scan in use — what smoothing moved, where a patch stands off the surface; surface an edit added is grey'
-                : 'Edit the scan first — the deviation shows how far the edited copy is from the scan in use'
+              hasCopy ? t('mesh.view.copy.title') : t('mesh.view.copy.first')
             }
           >
             <Icon name="compare" size={16} />
-            Deviation
+            {t('mesh.view.copy')}
           </button>
         </div>
       </>

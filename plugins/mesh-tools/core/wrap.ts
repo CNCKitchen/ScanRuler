@@ -49,6 +49,8 @@
 //  7. Reduced to within a sixteenth of a cell, tile by tile on three
 //     tilings.
 
+import { MessageError, type Words } from '../../../src/i18n'
+import { msg } from '../words'
 import type { MeshoptSimplifier as Simplifier } from 'meshoptimizer/simplifier'
 import { round125 } from './round125'
 import { dropSpecks } from './marching'
@@ -75,7 +77,8 @@ export interface WrapSettings {
 }
 
 export interface WrapStage {
-  name: string
+  /** The step, as the result lists it. */
+  name: Words
   ms: number
 }
 
@@ -111,7 +114,7 @@ export interface WrapReport {
   sharpEdges: number
   sharpCorners: number
   /** Why so little of the part is left, when that is so — or null. */
-  warning: string | null
+  warning: Words | null
 }
 
 export interface WrapResult {
@@ -186,7 +189,7 @@ export async function wrapMesh(
   indices: Uint32Array,
   settings: WrapSettings,
   simplifier: typeof Simplifier | null,
-  onProgress?: (text: string) => void,
+  onProgress?: (text: Words) => void,
   runner?: WrapRunner,
   memo?: WrapMemo,
 ): Promise<WrapResult> {
@@ -194,18 +197,18 @@ export async function wrapMesh(
   if (!(gap > 0) || !Number.isFinite(gap)) throw new Error('The gap must be more than zero.')
   if (!(grow >= 0) || !Number.isFinite(grow)) throw new Error('Grow by must be zero or more.')
   // units-ok: worked out in the worker, also the agent's answer
-  if (grow > gap) throw new Error(`Grow by at most the gap, ${fmt(gap)} mm — or close a larger gap.`)
+  if (grow > gap) throw new MessageError(msg('mesh.wrap.error.growPastGap', { gap: `${fmt(gap)} mm` }))
   const triangles = indices.length / 3
   if (triangles === 0) throw new Error('There is no mesh to wrap.')
   const jobs = runner ?? inlineRunner(simplifier)
   const stages: WrapStage[] = []
   let clock = now()
-  const stage = (name: string) => {
+  const stage = (name: Words) => {
     const t = now()
     stages.push({ name, ms: t - clock })
     clock = t
   }
-  const say = (text: string) => onProgress?.(text)
+  const say = (text: Words) => onProgress?.(text)
 
   // ---- the grid --------------------------------------------------------------------------
   let lx = Infinity, ly = Infinity, lz = Infinity
@@ -243,10 +246,8 @@ export async function wrapMesh(
     return { dmaxS, pad, tiles, band: (area / (h * h)) * 2 * dmaxS }
   }
   const refuse = (h: number) =>
-    new Error(
-      // units-ok: worked out in the worker, also the agent's answer
-      `The part is too large to close gaps that fine — at its size the smallest gap that can be closed is ${fmt(round125(2 * MIN_CELLS_PER_R * h))} mm.`,
-    )
+    // units-ok: worked out in the worker, also the agent's answer
+    new MessageError(msg('mesh.wrap.error.tooLarge', { gap: `${fmt(round125(2 * MIN_CELLS_PER_R * h))} mm` }))
   /** Whether the cell is already as coarse as the whole of the part's area
    *  needs: then a band past the budget is let be rather than tried again. */
   const coarseForAll = (h: number) => sizeOf(h).band <= MAX_BAND_POINTS
@@ -294,7 +295,7 @@ export async function wrapMesh(
       return await wrapOn(h, null)
     } catch (e) {
       if (!(e instanceof TooFine)) throw e
-      stage('Trying a finer grid')
+      stage(msg('mesh.wrap.stage.finer'))
       while (!coarseForAll(h) || product(sizeOf(h).tiles) > MAX_TILES) h *= 1.1
     }
   }
@@ -391,17 +392,21 @@ export async function wrapMesh(
       }
     }
     let shown = -1
-    const progress = (what: string, done: number, of: number) => {
+    const progress = (
+      what: 'mesh.wrap.progress.distance.percent' | 'mesh.wrap.progress.fromOutside.percent' | 'mesh.wrap.progress.build.percent' | 'mesh.wrap.progress.snap.percent',
+      done: number,
+      of: number,
+    ) => {
       const pc = Math.min(100, Math.floor((100 * done) / Math.max(1, of)))
       if (pc !== shown) {
         shown = pc
-        say(`Wrapping — ${what}, ${pc} %…`)
+        say(msg(what, { percent: pc }))
       }
     }
-    if (kept) stage('Kept from the wrap before')
+    if (kept) stage(msg('mesh.wrap.stage.kept'))
     else {
       // ---- 1. the triangles into the tiles they reach -------------------------------------------
-      say('Wrapping — sorting the triangles into tiles…')
+      say(msg('mesh.wrap.progress.tiles'))
       const reach = (hS + 1) * h
       // Each triangle's range of tiles, three pairs: worked out once, then
       // counted and filled.
@@ -444,7 +449,7 @@ export async function wrapMesh(
           }
         }
       }
-      stage('Sorting into tiles')
+      stage(msg('mesh.wrap.stage.tiles'))
 
       // ---- 2. pass A from the outside in, and 3. the outside ---------------------------------------
       // The outside spreads tile by tile from the grid's border: a tile no
@@ -507,7 +512,7 @@ export async function wrapMesh(
       for (let q = 0; q < tileCount; q++) if (hasTriangles(q)) withTriangles++
       const open: number[] = []
       let bandPoints = 0
-      say('Wrapping — measuring the distance to the part…')
+      say(msg('mesh.wrap.progress.distance'))
       while (queue.length > 0) {
         const batch: number[] = []
         while (queue.length > 0) {
@@ -537,7 +542,7 @@ export async function wrapMesh(
             bandPoints += result.a.bandIdx.length
             if (bandPoints > MAX_BAND_POINTS && !coarseForAll(h)) throw new TooFine()
           },
-          (done) => progress('measuring the distance to the part', worked.length + done, withTriangles),
+          (done) => progress('mesh.wrap.progress.distance.percent', worked.length + done, withTriangles),
           (q) => binStart[q + 1] - binStart[q],
         )
         for (const q of batch) {
@@ -563,7 +568,7 @@ export async function wrapMesh(
         open.length = keep
       }
       worked.sort((a, b) => a - b)
-      stage('Distance to the part')
+      stage(msg('mesh.wrap.stage.distance'))
 
       for (let q = 0; q < tileCount; q++) {
         const n = runsOf(q).comps
@@ -571,7 +576,7 @@ export async function wrapMesh(
         for (let c = 0; c < n; c++) flags[c] = sets.same(compBase[q] + c, OUTSIDE) ? 1 : 0
         outside[q] = flags
       }
-      stage('Finding the outside')
+      stage(msg('mesh.wrap.stage.outside'))
 
       // ---- 4. pass C: distance from the outside, the signed field --------------------------------------
       // Where the outside begins, handed to every tile whose box reaches it.
@@ -645,10 +650,10 @@ export async function wrapMesh(
         (q, result) => {
           if (result.kind === 'c' && result.idx.length > 0) psi[q] = result
         },
-        (done, of) => progress('measuring the distance from the outside', done, of),
+        (done, of) => progress('mesh.wrap.progress.fromOutside.percent', done, of),
         (q) => (seedAt.get(q)?.at.length ?? 0) + (passA[q]?.bandIdx.length ?? 0),
       )
-      stage('Distance from the outside')
+      stage(msg('mesh.wrap.stage.fromOutside'))
       if (memo) memo.field = field
     }
 
@@ -728,7 +733,7 @@ export async function wrapMesh(
       (q, result) => {
         if (result.kind === 'm' && result.mesh.indices.length > 0) meshes[marchAt.get(q)!] = result.mesh
       },
-      (done, of) => progress('building the wrap', done, of),
+      (done, of) => progress('mesh.wrap.progress.build.percent', done, of),
       (q) => psi[q]?.idx.length ?? 0,
     )
     // Welded: a vertex on a plane two tiles share is one.
@@ -775,14 +780,12 @@ export async function wrapMesh(
     if (wrapIdx.length === 0) {
       const open = openEdgeCount(indices, positions.length / 3)
       if (open > 0 && grow === 0) {
-        throw new Error(
-          `Nothing to wrap — the mesh is an open surface (${open.toLocaleString('en-US')} open edges), and an open surface has no inside to wrap at Grow by 0. Grow it by half the thickness it should have.`,
-        )
+        throw new MessageError(msg('mesh.wrap.error.openSurface', { n: open }))
       }
       // units-ok: worked out in the worker, also the agent's answer
-      throw new Error(`Nothing to wrap — nothing of the part is thicker than the grid's cell, ${fmt(h)} mm. Grow it, or close a larger gap.`)
+      throw new MessageError(msg('mesh.wrap.error.tooThin', { cell: `${fmt(h)} mm` }))
     }
-    stage('Building the wrap')
+    stage(msg('mesh.wrap.stage.build'))
 
     // ---- 6. onto the part ------------------------------------------------------------------------------
     const nv = wrapPos.length / 3
@@ -843,14 +846,14 @@ export async function wrapMesh(
             facePlane[v * 3 + 2] = found.plane[e * 3 + 2]
           }
         },
-        (done, of) => progress('snapping onto the part', done, of),
+        (done, of) => progress('mesh.wrap.progress.snap.percent', done, of),
         (q) => groups.get(q)!.length * (1 + Math.log2(1 + binStart[q + 1] - binStart[q])),
       )
       unfoldSnaps(wrapPos, wrapIdx, snapped, target, second)
     }
     let bridge: Uint8Array = new Uint8Array(nv)
     for (let v = 0; v < nv; v++) bridge[v] = !snapped[v] && offPart[v] > BRIDGE_CELLS * h ? 1 : 0
-    stage('Snapping onto the part')
+    stage(msg('mesh.wrap.stage.snap'))
 
     // ---- sharp edges ------------------------------------------------------------------------------------
     // The part's own edges and corners put back where the grid rounded
@@ -858,7 +861,7 @@ export async function wrapMesh(
     let sharpEdges = 0
     let sharpCorners = 0
     if (settings.edges === 'sharp' && grow === 0) {
-      say('Wrapping — putting the edges back…')
+      say(msg('mesh.wrap.progress.edges'))
       for (let v = 0; v < nv; v++) if (!snapped[v]) facePlane[v * 3] = facePlane[v * 3 + 1] = facePlane[v * 3 + 2] = 0
       /** How far each of `points` is from the part, by tile on the workers. */
       const probe = async (points: Float32Array): Promise<Float32Array> => {
@@ -898,13 +901,13 @@ export async function wrapMesh(
       bridge = sharp.bridge
       sharpEdges = sharp.edges
       sharpCorners = sharp.corners
-      stage('Putting the edges back')
+      stage(msg('mesh.wrap.stage.edges'))
     }
 
     // ---- 7. reduced ---------------------------------------------------------------------------------------
     let outIdx: Uint32Array = wrapIdx
     if (simplifier) {
-      say('Wrapping — reducing the wrap…')
+      say(msg('mesh.wrap.progress.reduce'))
       // Tiles of the grid; for the second pass tiles twice the size,
       // shifted half a tile, whose faces lie in the middle of the first's;
       // for the third four times the size, shifted a tile and a half, whose
@@ -919,12 +922,12 @@ export async function wrapMesh(
         const K = clampInt(Math.floor(((z - plan.oz) * span + o) / k), nz)
         return I + nx * (J + ny * K)
       }
-      outIdx = await reduceManifold(jobs, wrapPos, wrapIdx, tileAt, Math.max(...dims.map(product)), settings.tolerance ?? h * REDUCE_SHARE, (text) =>
-        say(`Wrapping — reducing the wrap${text}…`),
+      outIdx = await reduceManifold(jobs, wrapPos, wrapIdx, tileAt, Math.max(...dims.map(product)), settings.tolerance ?? h * REDUCE_SHARE, (pass) =>
+        say(msg('mesh.wrap.progress.reduce.pass', { pass })),
       )
     }
     const out = compactWithFlags(wrapPos, outIdx, bridge)
-    stage('Reducing')
+    stage(msg('mesh.wrap.stage.reduce'))
 
     // ---- the report -----------------------------------------------------------------------------------------
     // Input triangles inside the wrap: their middle more than a cell and a
@@ -998,12 +1001,10 @@ export async function wrapMesh(
     if (grow === 0 && report.volume < 0.01 * (hx - lx) * (hy - ly) * (hz - lz)) {
       const open = openEdgeCount(indices, positions.length / 3)
       if (open > 0) {
-        report.warning =
-          `Little of the part is left: the mesh is open (${open.toLocaleString('en-US')} open edges), and where an opening is wider than the gap the ball gets behind the surface, which then has no inside. ` +
-          'Close a gap wider than the widest opening, or grow it.'
+        report.warning = msg('mesh.wrap.warning.open', { n: open })
       }
     }
-    stage('Report')
+    stage(msg('mesh.wrap.stage.report'))
     return { positions: out.positions, indices: out.indices, bridge: out.flags, report }
   }
 }
@@ -1319,7 +1320,7 @@ async function reduceManifold(
   tileOf: (x: number, y: number, z: number, level: number) => number,
   tiles: number,
   tolerance: number,
-  onPass: (text: string) => void,
+  onPass: (pass: number) => void,
 ): Promise<Uint32Array> {
   const nv = positions.length / 3
   const held = new Uint8Array(nv)
@@ -1425,7 +1426,7 @@ async function reduceManifold(
     return joined
   }
   for (let pass = 1; pass <= MAX_REDUCE_PASSES; pass++) {
-    if (pass > 1) onPass(`, pass ${pass}`)
+    if (pass > 1) onPass(pass)
     let reduced = indices
     for (let level = 0; level < 3; level++) reduced = await reduceInTiles(reduced, level)
     if (reduced.length === 0) return indices

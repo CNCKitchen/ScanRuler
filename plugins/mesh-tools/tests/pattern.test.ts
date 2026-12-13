@@ -12,8 +12,9 @@ import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d'
 import { buildMeshGraph } from '../../../src/core/geometry/buildGraph'
 import { meshCentroid } from '../../../src/core/geometry/centroid'
 import type { MeshGraph, Vec3 } from '../../../src/core/types'
+import { english } from '../../../src/i18n'
 import { closedness } from '../core/boolean'
-import { cutValid, extendPattern, PATTERN_NOT_CLOSED, snapCut, solidOf, surveyPattern, type PatternAxis, type PatternFound, type PatternSurvey } from '../core/pattern'
+import { cutValid, extendPattern, PATTERN_NOT_CLOSED, snapCut, solidOf, surveyPattern, type PatternAxis, type PatternFound, type PatternProgress, type PatternSurvey } from '../core/pattern'
 
 let wasm: ManifoldToplevel
 beforeAll(async () => {
@@ -77,7 +78,7 @@ function boredBlock(columns = 4): Manifold {
 }
 const BORE_UNIT = 24 * 74 * 40 - 3 * ngon(9) * 35
 
-function survey(g: MeshGraph, axes = AXES, progress?: (t: string, f: number) => void): PatternSurvey {
+function survey(g: MeshGraph, axes = AXES, progress?: PatternProgress): PatternSurvey {
   const solid = solidOf(wasm, g.positions, g.indices, g.vertexCount)
   try {
     return surveyPattern(solid, axes, progress)
@@ -293,7 +294,7 @@ describe('finding the repeat', () => {
 
   it('refuses an open mesh, saying how to close it', () => {
     const g = graphOf([cube([0, 0, 0], [10, 10, 10])])
-    expect(() => solidOf(wasm, g.positions, g.indices.slice(3), g.vertexCount)).toThrow(PATTERN_NOT_CLOSED)
+    expect(() => solidOf(wasm, g.positions, g.indices.slice(3), g.vertexCount)).toThrow(english(PATTERN_NOT_CLOSED))
   })
 })
 

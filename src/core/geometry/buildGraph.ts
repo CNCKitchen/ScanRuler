@@ -5,13 +5,14 @@
 // out where that can be told. A broken file is refused here with a message,
 // rather than read past the end of a buffer further on.
 
+import { msg, type Words } from '../../i18n'
 import type { MeshGraph, ParsedMesh } from '../types'
 import { weldTriangleSoup, filterDegenerateTriangles } from './weld'
 import { buildAdjacency } from './adjacency'
 import { computeVertexNormals, orientNormalsOutward } from './normals'
 import { extentOf } from './bounds'
 
-export function buildMeshGraph(parsed: ParsedMesh, onProgress?: (text: string) => void): MeshGraph {
+export function buildMeshGraph(parsed: ParsedMesh, onProgress?: (text: Words) => void): MeshGraph {
   if (parsed.positions.length === 0 || parsed.positions.length % 3 !== 0 ||
       (parsed.kind === 'soup' && parsed.positions.length % 9 !== 0)) {
     throw new Error('The file contains incomplete vertex or triangle coordinates.')
@@ -46,9 +47,9 @@ export function buildMeshGraph(parsed: ParsedMesh, onProgress?: (text: string) =
     if (indices[i] >= vertexCount) throw new Error('The file references vertices that do not exist.')
   }
 
-  onProgress?.('Building surface topology…')
+  onProgress?.(msg('parse.progress.topology'))
   const { offsets, list } = buildAdjacency(indices, vertexCount)
-  onProgress?.('Computing normals…')
+  onProgress?.(msg('parse.progress.normals'))
   const normals = computeVertexNormals(positions, indices)
   if (!parsed.keepWinding) orientNormalsOutward(positions, indices, normals)
 

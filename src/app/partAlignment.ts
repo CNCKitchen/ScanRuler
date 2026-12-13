@@ -60,8 +60,7 @@ export function partAlignment({ clientRef, sceneRef, imports, maps, clearPreview
    *  changes, so painted regions and fit seeds stay valid. A scan→reference
    *  best fit was measured in the old frame and is invalidated along with the
    *  deviation map on it. True when it went through. */
-  // i18n-ok: the step's name in the undo history, which is kept in English
-  const applyRigidToPart = (m: Rigid, reset = false) => imports.run(() => historyAsync('Align part', async () => {
+  const applyRigidToPart = (m: Rigid, reset = false) => imports.run(() => historyAsync(msg('history.alignPart'), async () => {
     useStore.setState({ busy: true })
     try {
       clearPreview()
@@ -134,7 +133,7 @@ export function partAlignment({ clientRef, sceneRef, imports, maps, clearPreview
     const s = useStore.getState()
     s.setError(null)
     s.setStatus(msg('align.auto.reading'))
-    s.setWorking('READING…')
+    s.setWorking(msg('shell.busy.reading'))
     try {
       const read0 = await clientRef.current!.autoAlign()
       const r = level === 'largest' ? autoAlignLevel(read0) : read0
@@ -181,7 +180,7 @@ export function partAlignment({ clientRef, sceneRef, imports, maps, clearPreview
     // Seconds of searching on a big scan, with nothing to show on the part
     // until the pose lands: the viewport says so meanwhile, as the symmetry
     // plane's own box does.
-    s.setWorking('SEARCHING…')
+    s.setWorking(msg('shell.busy.searching'))
     try {
       const ad = s.alignDraft
       const standing = ad ? alignmentPreview(ad, s.elements, s.modelSize, alignCenterOf(s)).preview : null

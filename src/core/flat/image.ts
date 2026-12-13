@@ -8,6 +8,8 @@
 // Parsing by hand rather than through an image library because this is all
 // that is asked of the container — the pixels themselves come from createImageBitmap.
 
+import { MessageError, msg } from '../../i18n'
+
 export interface PixelsPerMm {
   x: number
   y: number
@@ -107,7 +109,7 @@ export const MAX_IMAGE_PIXELS = 16384 * 16384
 export function assertImageDecodable(name: string, bytes: Uint8Array, maxPixels = MAX_IMAGE_PIXELS): void {
   const size = isPng(bytes) ? pngSize(bytes) : isJpeg(bytes) ? jpegSize(bytes) : null
   if (size && size.width * size.height > maxPixels) {
-    throw new Error(`${name} is too large to open: ${size.width} x ${size.height} pixels, more than the ${Math.round(maxPixels / 1e6)} million this app can decode.`)
+    throw new MessageError(msg('flat.open.tooLarge', { name, width: size.width, height: size.height, million: Math.round(maxPixels / 1e6) }))
   }
 }
 

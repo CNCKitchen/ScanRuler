@@ -233,15 +233,21 @@ export default {
   'status.loaded.noSize.meshroom': 'Photogrammetrie gibt einem Bauteil keine wahre Größe: „Bauteil skalieren“ unter Ausrichtung legt sie aus einer Länge fest, die am echten Bauteil gemessen wurde.',
   'status.loaded.noSize.off': 'Es misst {across} — seine Einheiten sehen falsch aus: „Bauteil skalieren“ unter Ausrichtung legt die Größe aus einer Länge fest, die am echten Bauteil gemessen wurde.',
 
-  // Was aus dem Auftrennen der scharfen Kanten wurde. „Sharp edges“ und „Always“
-  // stehen in den Einstellungen, die noch englisch sind — dort so benannt.
+  // Was aus dem Auftrennen der scharfen Kanten wurde. „Scharfe Kanten“ und
+  // „Immer scharf“ heißen so in den Einstellungen.
   'status.crease.budget': 'Scharfe Kanten werden glatt schattiert: Jede Kante ab {deg}° scharf zu zeichnen würde mehr Eckpunkte hinzufügen, als der Scan hat — versuch einen größeren Winkel.',
-  'status.crease.scan': 'Dieses Netz sieht nach einem Scan aus, deshalb werden seine Kanten glatt schattiert — stell „Sharp edges“ auf „Always“, um sie trotzdem aufzutrennen, ab einem Winkel, den das Rauschen nicht erreicht.',
+  'status.crease.scan': 'Dieses Netz sieht nach einem Scan aus, deshalb werden seine Kanten glatt schattiert — stell „Scharfe Kanten“ auf „Immer scharf“, um sie trotzdem aufzutrennen, ab einem Winkel, den das Rauschen nicht erreicht.',
   'status.crease.off': 'Scharfe Kanten glatt schattiert.',
   'status.crease.none': 'An diesem Netz gibt es keine Kanten von {deg}° oder mehr aufzutrennen.',
   'status.crease.sharp': 'Scharfe Kanten scharf gezeichnet.',
   'status.crease.split': {
     one: 'Kanten ab {deg}° scharf gezeichnet — {n} Eckpunkt aufgetrennt.',
     other: 'Kanten ab {deg}° scharf gezeichnet — {n} Eckpunkte aufgetrennt.',
+  },
+
+  // Die Rückfrage, bevor ein neuer Scan einen mit Messungen ersetzt; {n} ist deren Anzahl.
+  'stage.replaceScan': {
+    one: '{file} zu öffnen ersetzt den Scan, und die Messung darauf — Elemente, Bemaßungen und Schnitte — geht verloren. Fortfahren?',
+    other: '{file} zu öffnen ersetzt den Scan, und die {n} Messungen darauf — Elemente, Bemaßungen und Schnitte — gehen verloren. Fortfahren?',
   },
 } satisfies Translation<typeof en>

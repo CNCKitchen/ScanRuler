@@ -9,6 +9,8 @@
 // cannot be read that way any more, and says so in words the person can act
 // on.
 
+import { english, MessageError, msg, type Message } from '../i18n'
+
 /** Up to this size a scan or reference is kept as a copy of its bytes; past
  *  it, only the file it was opened from is kept. */
 export const KEEP_COPY_BYTES = 256 * 1024 * 1024
@@ -21,14 +23,14 @@ export function keptSource(file: File, buffer: ArrayBuffer, limit = KEEP_COPY_BY
 }
 
 /** What a source that can no longer be read is reported as. */
-export const unreadableSource = (name: string): string =>
-  `${name} can no longer be read — the file was changed, moved or deleted after it was opened, and a file this large is read from disk again rather than kept in memory. Open it again.`
+export const unreadableSource = (name: string): string => english(unreadableWords(name))
+const unreadableWords = (name: string): Message => msg('files.unreadable', { name })
 
 /** The file's bytes, read now. */
 export async function readSourceFile(file: Blob, name: string): Promise<ArrayBuffer> {
   try {
     return await file.arrayBuffer()
   } catch {
-    throw new Error(unreadableSource(name))
+    throw new MessageError(unreadableWords(name))
   }
 }

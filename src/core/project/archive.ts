@@ -3,6 +3,7 @@
 // files, deflated. A zip rather than a private container so the scan can be
 // pulled back out with any archive tool should the app ever go away.
 
+import { MessageError, msg } from '../../i18n'
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate'
 import { MANIFEST_NAME, validateManifest, type ProjectManifest } from './manifest'
 import { readSourceFile } from '../sourceFile'
@@ -52,14 +53,14 @@ export function packProject(manifest: ProjectManifest, members: ArchiveFile[], l
   const manifestBytes = strToU8(manifestText(manifest))
   const total = members.reduce((sum, member) => sum + member.bytes.byteLength, manifestBytes.byteLength)
   if (members.length + 1 > limits.members || manifestBytes.byteLength > limits.manifestBytes || total > limits.totalBytes) {
-    throw new Error('The project exceeds the supported archive size limits.')
+    throw new MessageError(msg('project.tooLarge'))
   }
   const entries: Zippable = {
     [MANIFEST_NAME]: [manifestBytes, { level: 6 }],
   }
   for (const m of members) {
     // Refused here rather than written into a file that will not open.
-    if (!isMemberName(m.name)) throw new Error(`The project cannot hold a file named "${m.name}".`)
+    if (!isMemberName(m.name)) throw new MessageError(msg('project.badMember', { name: m.name }))
     entries[m.name] = [m.bytes, { level: 6 }]
   }
   return zipSync(entries)
@@ -71,7 +72,7 @@ export interface UnpackedProject {
 }
 
 const PROJECT_LIMITS = { members: 16, manifestBytes: 64 * 1024 * 1024, totalBytes: 1024 * 1024 * 1024 }
-class ArchiveLimitError extends Error {}
+class ArchiveLimitError extends MessageError {}
 
 /** Read the archive back and check it is a project this build can open. */
 export function unpackProject(bytes: Uint8Array, limits = PROJECT_LIMITS): UnpackedProject {
@@ -81,42 +82,42 @@ export function unpackProject(bytes: Uint8Array, limits = PROJECT_LIMITS): Unpac
     const names = new Set<string>()
     files = unzipSync(bytes, { filter: ({ name, size, originalSize, compression }) => {
       if (names.has(name) || name.includes('/') || name.includes('\\') || name === '__proto__') {
-        throw new ArchiveLimitError('Malformed project: duplicate or invalid archive member.')
+        throw new ArchiveLimitError(msg('project.malformed', { what: 'duplicate or invalid archive member' }))
       }
       // Only stored and deflated members are written; and a stored member
       // yields its compressed bytes whatever size it declares, so the larger
       // of the two sizes is what counts against the limits.
-      if (compression !== 0 && compression !== 8) throw new ArchiveLimitError('Malformed project: unsupported archive compression.')
+      if (compression !== 0 && compression !== 8) throw new ArchiveLimitError(msg('project.malformed', { what: 'unsupported archive compression' }))
       const expanded = Math.max(size, originalSize)
       names.add(name)
       total += expanded
       if (names.size > limits.members || total > limits.totalBytes ||
           (name === MANIFEST_NAME && expanded > limits.manifestBytes)) {
-        throw new ArchiveLimitError('The project exceeds the supported archive size limits.')
+        throw new ArchiveLimitError(msg('project.tooLarge'))
       }
       return true
     } })
   } catch (error) {
     if (error instanceof ArchiveLimitError) throw error
-    throw new Error('Not a ScanRuler project file.')
+    throw new MessageError(msg('project.notProject'))
   }
   // The declared sizes are the archive's word only; what came out is checked too.
   let unpacked = 0
   for (const data of Object.values(files)) unpacked += data.byteLength
   if (unpacked > limits.totalBytes || (files[MANIFEST_NAME]?.byteLength ?? 0) > limits.manifestBytes) {
-    throw new Error('The project exceeds the supported archive size limits.')
+    throw new MessageError(msg('project.tooLarge'))
   }
   const raw = files[MANIFEST_NAME]
-  if (!raw) throw new Error('Not a ScanRuler project file.')
+  if (!raw) throw new MessageError(msg('project.notProject'))
   let parsed: unknown
   try {
     parsed = JSON.parse(strFromU8(raw))
   } catch {
-    throw new Error('Malformed project: project.json is not JSON.')
+    throw new MessageError(msg('project.malformed', { what: 'project.json is not JSON' }))
   }
   const manifest = validateManifest(parsed)
   for (const entry of [manifest.scan, ...(manifest.scan?.companions ?? []), manifest.deviation.reference, manifest.flat.image]) {
-    if (entry && !Object.hasOwn(files, entry.member)) throw new Error(`Project is missing ${entry.member}.`)
+    if (entry && !Object.hasOwn(files, entry.member)) throw new MessageError(msg('project.missing', { member: entry.member }))
   }
   const members = new Map<string, Uint8Array>()
   for (const [name, data] of Object.entries(files)) if (name !== MANIFEST_NAME) members.set(name, data)

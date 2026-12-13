@@ -112,7 +112,7 @@ interface AppState {
    *  reading the part's directions, Use symmetry looking for its mirror
    *  plane — as the word the viewport shows over the part meanwhile, or
    *  null. The strip's status line says what is being searched for. */
-  working: string | null
+  working: Words | null
   statusText: Words
   /** How far the job the status line describes has got, 0 to 1, when it
    *  says — a progress message from the worker — or null. */
@@ -226,7 +226,7 @@ interface AppState {
 
   setStatus: (text: Words) => void
   setError: (text: Words | null) => void
-  setWorking: (label: string | null) => void
+  setWorking: (label: Words | null) => void
   beginLoad: (name: string) => void
   finishLoad: (
     vertexCount: number,

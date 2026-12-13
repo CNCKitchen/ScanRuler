@@ -65,8 +65,9 @@ function startPool(surface: NominalSurface, helpers: number): ClosablePool {
   for (let i = 0; i < helpers; i++) {
     const slot = { worker: new Worker(new URL('./icpHelper.ts', import.meta.url), { type: 'module' }), ready: false }
     slots.push(slot)
+    // i18n-ok: for the console only — fail() warns there and the fit carries on in this thread
     slot.worker.onerror = (e) => fail(e.message || 'A helper failed.')
-    slot.worker.onmessageerror = () => fail('A helper returned an unreadable answer.')
+    slot.worker.onmessageerror = () => fail('A helper returned an unreadable answer.') // i18n-ok: as above
     slot.worker.onmessage = ({ data }: MessageEvent<IcpHelperResponse>) => {
       if (data.type === 'error') return fail(data.message)
       if (data.type === 'ready') slot.ready = true

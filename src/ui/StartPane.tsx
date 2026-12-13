@@ -15,6 +15,7 @@ import { SAMPLE_DETAIL } from '../app/sampleScan'
 import { bundleFiles, droppedFiles } from '../app/scanFiles'
 import { HiddenFileInput } from './ModelSlot'
 import { useT } from '../i18n/react'
+import type { Words } from '../i18n'
 
 export interface StartSlot {
   /** Which model the tile takes, in English: its id, which the hint ring and
@@ -92,12 +93,12 @@ export function StartPane({
   skip,
   onOpenSample,
 }: {
-  title: string
-  blurb: string
+  title: Words
+  blurb: Words
   slots: StartSlot[]
   /** A way past the door for a workspace that can work with no model at
    *  all, from a blank stage. */
-  skip?: { label: string; title: string; onClick: () => void }
+  skip?: { label: Words; title: Words; onClick: () => void }
   /** For someone with no scan to hand: the one that ships with the build. */
   onOpenSample?: () => Promise<void>
 }) {
@@ -112,8 +113,8 @@ export function StartPane({
   return (
     <div className="startpane" data-test="start-pane">
       <div className="starthead">
-        <b>{title}</b>
-        <span>{started ? t('start.oneToGo') : blurb}</span>
+        <b>{t.words(title)}</b>
+        <span>{started ? t('start.oneToGo') : t.words(blurb)}</span>
       </div>
       <div className="starttiles">
         {slots.map((slot) => (
@@ -141,8 +142,8 @@ export function StartPane({
       )}
       {skip && (
         <div className="startskip">
-          <button className="ghost" data-test="start-skip" title={skip.title} onClick={skip.onClick}>
-            {skip.label}
+          <button className="ghost" data-test="start-skip" title={t.words(skip.title)} onClick={skip.onClick}>
+            {t.words(skip.label)}
           </button>
         </div>
       )}

@@ -7,6 +7,8 @@ page.on('dialog', (dialog) => dialog.accept())
 try {
   const checks = await page.evaluate(async () => {
     const { useStore: measure } = await import('/src/state/store.ts')
+    // The status line and an error are messages: read as an agent reads them.
+    const { english } = await import('/src/i18n/index.ts')
     const { useFlat: flat } = await import('/src/state/flatStore.ts')
     const { useDeviation: deviation } = await import('/src/state/deviationStore.ts')
     const { useThickness: thickness } = await import('/src/state/thicknessStore.ts')
@@ -19,7 +21,7 @@ try {
     const pause = (ms = 40) => new Promise((resolve) => setTimeout(resolve, ms))
     const wait = async (predicate, name) => {
       for (let i = 0; i < 1500; i++) { await pause(); if (predicate()) return }
-      throw new Error(`${name}: ${measure.getState().errorText ?? measure.getState().statusText}; ${JSON.stringify(results)}`)
+      throw new Error(`${name}: ${english(measure.getState().errorText ?? measure.getState().statusText ?? '')}; ${JSON.stringify(results)}`)
     }
     const drop = (file) => {
       const dataTransfer = new DataTransfer(); dataTransfer.items.add(file)
@@ -182,7 +184,7 @@ try {
     await wait(() => !m().busy && !!m().errorText, 'failed import finished')
     record(history.useHistory.getState().past.length === beforeFailedImport, 'failed imports preserve undo history')
     drop(new File([saved], 'history.scanruler'))
-    await wait(() => !m().busy && m().statusText.includes('Project opened'), 'saved project reopened')
+    await wait(() => !m().busy && english(m().statusText ?? '').includes('Project opened'), 'saved project reopened')
     record(history.useHistory.getState().past.length === 0 && history.useHistory.getState().future.length === 0,
       'reopening a project starts fresh history')
     drop(new File([cube], 'replacement.obj'))

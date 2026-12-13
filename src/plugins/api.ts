@@ -18,6 +18,7 @@ import type { ScanSource } from '../app/scanSwap'
 import type { Rigid } from '../core/deviation/rigid'
 import type { FieldScale } from '../core/field/colormap'
 import type { HintResult } from '../core/hints'
+import type { Words } from '../i18n'
 import type { MeshUnits } from '../core/meshUnits'
 import type { ElementKind } from '../core/types'
 import type { MeshWorkerClient, ReferenceDeviationResult } from '../core/workerClient'
@@ -67,9 +68,9 @@ export interface WorkspaceTab {
   /** The workspace's id — the shell store's `workspace` while it is open,
    *  and what a project file says it was saved in. */
   id: string
-  label: string
+  label: Words
   /** The tab's tooltip under its label: what the workspace is for, in a sentence. */
-  title: string
+  title: Words
   icon: IconName
   /** Where the tab stands among the plugins' tabs, which follow the app's
    *  own; lower comes first. */
@@ -139,10 +140,10 @@ export interface PluginHost {
 
 /** What a workspace shows on an empty stage, before there is a part. */
 export interface StartPaneContent {
-  title: string
-  blurb: string
+  title: Words
+  blurb: Words
   /** A way past the door, for a workspace that can work with no model. */
-  skip?: { label: string; title: string; onClick: () => void }
+  skip?: { label: Words; title: Words; onClick: () => void }
 }
 
 /**
@@ -250,7 +251,7 @@ export interface ScanRulerPlugin {
    *  are keyed by it. */
   id: string
   /** The plugin's name as a person reads it. */
-  name: string
+  name: Words
   /** Still in beta: left out — not installed at all — until switched on in
    *  Settings, where it is offered under its workspace's label. A project
    *  opened while it is off keeps its part of the file, as in a build

@@ -7,6 +7,7 @@
 // import has replaced the models it was about; scanVersion and
 // nominalVersion are there for callers to tell.
 
+import type { Words } from '../i18n'
 import { WorkerRpc } from './workerRpc'
 import { readSourceFile } from './sourceFile'
 import type { MeshCentroid } from './geometry/centroid'
@@ -150,7 +151,7 @@ export class MeshWorkerClient {
    *  have been moved by the same transforms since. A restart reads the scan
    *  back in under its whole alignment at once, which rounds differently. */
   private renderParity = true
-  onProgress: ((text: string, fraction?: number) => void) | null = null
+  onProgress: ((text: Words, fraction?: number) => void) | null = null
   /** Poses from part-way through an alignment. Not a request result — they
    *  arrive while the request is still open, so they must not settle it. */
   onAlignProgress: ((transform: Rigid, iteration: number, meanDistance: number) => void) | null =

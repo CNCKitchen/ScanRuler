@@ -5,6 +5,7 @@
 // fetch shows as busy in the status bar the way an import does, and what
 // fails is said there too.
 
+import { msg, wordsOf } from '../i18n'
 import { useEffect, useRef } from 'react'
 import { internalWorkspace, workspaceNames } from '../commands/state'
 import { useShell } from '../state/shellStore'
@@ -21,7 +22,7 @@ export function useOpenFromAddress(handlers: OpenHandlers): void {
     const showWorkspace = () => {
       if (!workspace) return
       if (!workspaceNames().includes(workspace)) {
-        useStore.setState({ errorText: `There is no workspace "${workspace}" — there are ${workspaceNames().join(', ')}.` })
+        useStore.setState({ errorText: msg('files.address.noWorkspace', { name: workspace, names: workspaceNames().join(', ') }) })
         return
       }
       useShell.getState().setWorkspace(internalWorkspace(workspace))
@@ -37,12 +38,12 @@ export function useOpenFromAddress(handlers: OpenHandlers): void {
     }
     let dropped = false
     void (async () => {
-      useStore.setState({ busy: true, errorText: null, statusText: `Fetching ${request.name}…` })
+      useStore.setState({ busy: true, errorText: null, statusText: msg('files.address.fetching', { name: request.name }) })
       let file: File
       try {
         file = await fetchAddressFile(request)
       } catch (e) {
-        if (!dropped) useStore.setState({ busy: false, statusText: '', errorText: e instanceof Error ? e.message : String(e) })
+        if (!dropped) useStore.setState({ busy: false, statusText: '', errorText: wordsOf(e) })
         return
       }
       if (dropped) return

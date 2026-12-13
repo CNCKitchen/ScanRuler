@@ -26,6 +26,8 @@ import { paintField, type Colormap, type FieldScale } from '../../../src/core/fi
 import type { SectionFrame } from '../../../src/core/section/frame'
 import type { Vec3 } from '../../../src/core/types'
 import { unstretch } from '../core/stretch'
+import { t as onScreen } from '../../../src/i18n'
+import { msg } from '../words'
 
 /** The islands a removal would take: a warning orange, unlit, so it stands
  *  off the scan's grey under every scheme. */
@@ -1117,11 +1119,11 @@ export class MeshScene {
       material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, this.patternUniforms)
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vPatPos;')
+          .replace('#include <common>', '#include <common>\nvarying vec3 vPatPos;') // i18n-ok: shader source
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPatPos = position;')
         shader.fragmentShader = shader.fragmentShader
           .replace(
-            '#include <common>',
+            '#include <common>', // i18n-ok: shader source
             `#include <common>
 varying vec3 vPatPos;
 uniform vec3 uPatOrigin;
@@ -1136,7 +1138,7 @@ uniform vec2 uPatValid[${PATTERN_VALID_MAX}];
 uniform vec3 uPatColor;`,
           )
           .replace(
-            '#include <color_fragment>',
+            '#include <color_fragment>', // i18n-ok: shader source
             `#include <color_fragment>
 {
   float s = dot(vPatPos - uPatOrigin, uPatDir);
@@ -1211,7 +1213,7 @@ uniform vec3 uPatColor;`,
         const button = document.createElement('button')
         button.type = 'button'
         button.textContent = by > 0 ? '+' : '−'
-        button.title = by > 0 ? 'One unit more (+)' : 'One unit fewer (−)'
+        button.title = onScreen.words(msg(by > 0 ? 'mesh.view.pattern.more' : 'mesh.view.pattern.less'))
         button.dataset.test = by > 0 ? 'pattern-stage-more' : 'pattern-stage-less'
         // The label layer takes no pointer events, and a press on the
         // button is not one on the stage beneath it.
@@ -1271,7 +1273,7 @@ uniform vec3 uPatColor;`,
     for (const s of p.buttons) {
       const x = Math.round(s.by * ux * PATTERN_STEP_PX)
       const y = Math.round(s.by * uy * PATTERN_STEP_PX)
-      const placed = `translate(-50%, -50%) translate(${x}px, ${y}px)`
+      const placed = `translate(-50%, -50%) translate(${x}px, ${y}px)` // i18n-ok: a CSS transform
       if (placed !== s.placed) {
         s.button.style.transform = placed
         s.placed = placed

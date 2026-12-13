@@ -62,8 +62,11 @@ against the dev server; see docs/development.md for which ones need no scan.
   and in every other language there, added in the same change: `t()` from
   `useT()` in a component, `msg()` anywhere else (`src/i18n/`, see
   docs/translating.md). Never build a sentence from translated pieces. What
-  an agent reads stays English (`english()`). So far the 3D Measure
-  workspace is moved over; the check lists the files it holds to that.
+  an agent reads stays English (`english()`), and so do reports copied out
+  or written to a file. A plugin keeps its words in
+  `plugins/<id>/locales/` (`msg` from its `words.ts`, `useT` from its
+  `useT.ts`). The Reverse engineer is not moved over yet; the check lists
+  the app's files it holds to this and reads every other plugin whole.
 - **Dependency licenses.** Only permissive licenses (list in CONTRIBUTING.md
   section 2 and `.github/workflows/license-check.yml`). Never GPL, LGPL, or
   AGPL code we do not own; do not transcribe algorithms from such projects.

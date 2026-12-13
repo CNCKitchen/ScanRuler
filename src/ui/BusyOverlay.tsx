@@ -17,11 +17,12 @@ export function BusyOverlay() {
   // A search run for the user — Auto-align, Use symmetry — that takes
   // seconds on a big scan, with nothing on the part to show for it until it
   // ends.
-  const working = useStore((s) => s.working)
+  const workingWords = useStore((s) => s.working)
   const fitting = useStore(
     (s) => s.draft?.status === 'fitting' || s.elements.some((e) => e.status === 'fitting'),
   )
   const t = useT()
+  const working = workingWords === null ? null : t.words(workingWords)
   const statusText = t.words(useStore((s) => s.statusText))
   // How far the job has got, when it says: a bar under the spinner.
   const progress = useStore((s) => s.progress)
@@ -39,16 +40,16 @@ export function BusyOverlay() {
 
   const label =
     loading || nominalBusy
-      ? 'LOADING…'
+      ? t('shell.busy.loading')
       : working !== null
         ? working
         : fitting
-          ? 'FITTING…'
+          ? t('shell.busy.fitting')
           : aligning
-            ? 'ALIGNING…'
+            ? t('shell.busy.aligning')
             : volume && !mapping && !measuring
-              ? 'FINDING VOLUME ERRORS…'
-              : 'MEASURING…'
+              ? t('shell.busy.volume')
+              : t('shell.busy.measuring')
 
   // A fit is short and reports nothing, so the strip still holds the
   // instruction that started it — repeating that under the spinner would read

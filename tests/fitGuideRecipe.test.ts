@@ -7,6 +7,7 @@
 // the fit does.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { lostSurfaces } from '../src/app/useProject'
+import { english } from '../src/i18n'
 import { collectProject } from '../src/app/project'
 import { rigidFromAxisAngle } from '../src/core/deviation/rigid'
 import { moveGuide, scaleGuide, type FitGuide } from '../src/core/fit/guide'
@@ -146,12 +147,12 @@ describe('moveGuide and scaleGuide', () => {
 
 describe('the status line on opening', () => {
   it('names the elements whose surface was not found again', () => {
-    expect(lostSurfaces([])).toBe('')
-    expect(lostSurfaces([{ name: 'Bore', failed: 'No cylinder here.' }])).toBe(
-      ' The surface of Bore could not be found again — its saved fit stands (No cylinder here.).',
+    expect(lostSurfaces([])).toBe(null)
+    expect(english(lostSurfaces([{ name: 'Bore', failed: 'No cylinder here.' }])!)).toBe(
+      'The surface of Bore could not be found again — its saved fit stands (No cylinder here.).',
     )
-    expect(lostSurfaces([{ name: 'A', failed: 'x' }, { name: 'B', failed: 'y' }, { name: 'C', failed: 'z' }])).toBe(
-      ' The surfaces of A, B and C could not be found again — their saved fits stand (x).',
+    expect(english(lostSurfaces([{ name: 'A', failed: 'x' }, { name: 'B', failed: 'y' }, { name: 'C', failed: 'z' }])!)).toBe(
+      'The surfaces of A, B and C could not be found again — their saved fits stand (x).',
     )
   })
 })

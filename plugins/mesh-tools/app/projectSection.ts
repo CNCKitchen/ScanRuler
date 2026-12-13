@@ -16,6 +16,7 @@ import { array, fields, invalid, object } from '../../../src/core/project/valida
 import { useStore } from '../../../src/state/store'
 import { usePrefs } from '../../../src/state/prefsStore'
 import { DEFAULT_TRIANGLE_LIMIT, useMeshTools, type ScanEdit } from '../state/meshStore'
+import { msg } from '../words'
 
 /** The copy of the scan Mesh Tools edits, and every scan vertex's number on
  *  it — little-endian int32s, −1 for one an edit took. */
@@ -149,16 +150,16 @@ const GROW_SIDES: readonly string[] = ['hidden', 'both']
 /** Check a part as read from a file. */
 function validateMeshPart(raw: unknown): MeshPart {
   const x = object(raw, 'mesh')
-  fields(x, 'tolerance pieceSize', 'number', 'mesh')
-  fields(x, 'reduced toleranceAuto pieceSizeAuto', 'boolean', 'mesh')
-  if ((x.tolerance as number) <= 0 || (x.pieceSize as number) <= 0) invalid('mesh sizes')
+  fields(x, 'tolerance pieceSize', 'number', 'mesh') // i18n-ok: the file's own field names
+  fields(x, 'reduced toleranceAuto pieceSizeAuto', 'boolean', 'mesh') // i18n-ok: the file's own field names
+  if ((x.tolerance as number) <= 0 || (x.pieceSize as number) <= 0) invalid('mesh sizes') // i18n-ok: the file's own field names
   // Null is "no limit", from before the limit was always a number.
   if (x.maxTriangles !== null && (!Number.isSafeInteger(x.maxTriangles) || (x.maxTriangles as number) < 1)) invalid('mesh.maxTriangles')
   if (x.cut !== undefined) {
     const c = object(x.cut, 'mesh.cut')
     if (!(c.ref === 'x' || c.ref === 'y' || c.ref === 'z' || (Number.isSafeInteger(c.ref) && (c.ref as number) >= 0))) invalid('mesh.cut.ref')
     fields(c, 'offset', 'number', 'mesh.cut')
-    fields(c, 'offsetAuto cap', 'boolean', 'mesh.cut')
+    fields(c, 'offsetAuto cap', 'boolean', 'mesh.cut') // i18n-ok: the file's own field names
     if (c.keep !== 'plus' && c.keep !== 'minus') invalid('mesh.cut.keep')
   }
   if (x.mirror !== undefined) {
@@ -172,7 +173,7 @@ function validateMeshPart(raw: unknown): MeshPart {
   if (x.stretch !== undefined) {
     const t = object(x.stretch, 'mesh.stretch')
     if (!(t.ref === 'x' || t.ref === 'y' || t.ref === 'z' || (Number.isSafeInteger(t.ref) && (t.ref as number) >= 0))) invalid('mesh.stretch.ref')
-    fields(t, 'at amount', 'number', 'mesh.stretch')
+    fields(t, 'at amount', 'number', 'mesh.stretch') // i18n-ok: the file's own field names
     fields(t, 'atAuto', 'boolean', 'mesh.stretch')
     if (t.scope !== 'all' && t.scope !== 'piece') invalid('mesh.stretch.scope')
   }
@@ -185,8 +186,8 @@ function validateMeshPart(raw: unknown): MeshPart {
   }
   if (x.smooth !== undefined) {
     const s = object(x.smooth, 'mesh.smooth')
-    fields(s, 'size limit', 'number', 'mesh.smooth')
-    fields(s, 'sizeAuto limitAuto keepEdges', 'boolean', 'mesh.smooth')
+    fields(s, 'size limit', 'number', 'mesh.smooth') // i18n-ok: the file's own field names
+    fields(s, 'sizeAuto limitAuto keepEdges', 'boolean', 'mesh.smooth') // i18n-ok: the file's own field names
     if ((s.size as number) <= 0 || (s.limit as number) <= 0) invalid('mesh.smooth')
     if (s.scope !== undefined && s.scope !== 'all' && s.scope !== 'marked') invalid('mesh.smooth.scope')
   }
@@ -216,19 +217,19 @@ function validateMeshPart(raw: unknown): MeshPart {
   }
   if (x.scale !== undefined) {
     const c = object(x.scale, 'mesh.scale')
-    fields(c, 'factor minWall minTopBottom', 'number', 'mesh.scale')
+    fields(c, 'factor minWall minTopBottom', 'number', 'mesh.scale') // i18n-ok: the file's own field names
     if (!((c.factor as number) > 0) || !((c.minWall as number) >= 0) || !((c.minTopBottom as number) >= 0)) invalid('mesh.scale')
     if (!GROW_SIDES.includes(c.grow as string)) invalid('mesh.scale.grow')
   }
   if (x.trim !== undefined) {
     const t = object(x.trim, 'mesh.trim')
-    fields(t, 'offset depth', 'number', 'mesh.trim')
+    fields(t, 'offset depth', 'number', 'mesh.trim') // i18n-ok: the file's own field names
     fields(t, 'flip', 'boolean', 'mesh.trim')
     if (!((t.offset as number) >= 0) || !((t.depth as number) > 0)) invalid('mesh.trim')
   }
   if (x.wrap !== undefined) {
     const w = object(x.wrap, 'mesh.wrap')
-    fields(w, 'gap grow', 'number', 'mesh.wrap')
+    fields(w, 'gap grow', 'number', 'mesh.wrap') // i18n-ok: the file's own field names
     fields(w, 'gapAuto', 'boolean', 'mesh.wrap')
     if (!((w.gap as number) > 0) || !((w.grow as number) >= 0)) invalid('mesh.wrap')
     if (!WRAP_EDGES.includes(w.edges as string)) invalid('mesh.wrap.edges')
@@ -238,51 +239,51 @@ function validateMeshPart(raw: unknown): MeshPart {
   const scanEdits = (list: unknown, where: string) => {
     for (const item of array(list, where)) {
       const edit = object(item, where)
-      if (edit.kind === 'pieces') fields(edit, 'minSize pieces triangles', 'number', where)
+      if (edit.kind === 'pieces') fields(edit, 'minSize pieces triangles', 'number', where) // i18n-ok: the file's own field names
       else if (edit.kind === 'delete') fields(edit, 'triangles', 'number', where)
       else if (edit.kind === 'flip') {
         fields(edit, 'triangles', 'number', where)
         if (edit.region !== undefined && typeof edit.region !== 'number') invalid(`${where}.region`)
       } else if (edit.kind === 'cut') {
         fields(edit, 'plane', 'string', where)
-        fields(edit, 'removed capped open', 'number', where)
+        fields(edit, 'removed capped open', 'number', where) // i18n-ok: the file's own field names
       } else if (edit.kind === 'mirror') {
         fields(edit, 'plane', 'string', where)
         fields(edit, 'triangles', 'number', where)
         if (!MIRROR_MODES.includes(edit.mode as string)) invalid(`${where}.mode`)
       } else if (edit.kind === 'stretch') {
         fields(edit, 'axis', 'string', where)
-        fields(edit, 'at amount', 'number', where)
+        fields(edit, 'at amount', 'number', where) // i18n-ok: the file's own field names
         if (edit.piece !== undefined && typeof edit.piece !== 'boolean') invalid(`${where}.piece`)
       } else if (edit.kind === 'pattern') {
         fields(edit, 'axis', 'string', where)
-        fields(edit, 'pitch count at', 'number', where)
+        fields(edit, 'pitch count at', 'number', where) // i18n-ok: the file's own field names
       } else if (edit.kind === 'fill') {
-        fields(edit, 'maxSize holes triangles', 'number', where)
+        fields(edit, 'maxSize holes triangles', 'number', where) // i18n-ok: the file's own field names
         if (edit.mode !== 'curved' && edit.mode !== 'flat') invalid(`${where}.mode`)
       } else if (edit.kind === 'smooth') {
-        fields(edit, 'size limit maxMove', 'number', where)
+        fields(edit, 'size limit maxMove', 'number', where) // i18n-ok: the file's own field names
         if (edit.region !== undefined && typeof edit.region !== 'number') invalid(`${where}.region`)
       } else if (edit.kind === 'densify') {
-        fields(edit, 'maxEdge added triangles', 'number', where)
+        fields(edit, 'maxEdge added triangles', 'number', where) // i18n-ok: the file's own field names
       } else if (edit.kind === 'boolean') {
         fields(edit, 'solid', 'string', where)
-        fields(edit, 'removed added volume', 'number', where)
+        fields(edit, 'removed added volume', 'number', where) // i18n-ok: the file's own field names
         if (!BOOLEAN_OPS.includes(edit.op as string)) invalid(`${where}.op`)
       } else if (edit.kind === 'offset') {
-        fields(edit, 'distance maxMove', 'number', where)
+        fields(edit, 'distance maxMove', 'number', where) // i18n-ok: the file's own field names
         if (edit.region !== undefined && typeof edit.region !== 'number') invalid(`${where}.region`)
       } else if (edit.kind === 'scale') {
-        fields(edit, 'factor minWall minTopBottom thickened short', 'number', where)
+        fields(edit, 'factor minWall minTopBottom thickened short', 'number', where) // i18n-ok: the file's own field names
         if (!GROW_SIDES.includes(edit.grow as string)) invalid(`${where}.grow`)
       } else if (edit.kind === 'reduce') {
         fields(edit, 'tolerance p999 triangles', 'number', where)
         fields(edit, 'held', 'boolean', where)
       } else if (edit.kind === 'wrap') {
-        fields(edit, 'gap grow shells triangles dropped bridged', 'number', where)
+        fields(edit, 'gap grow shells triangles dropped bridged', 'number', where) // i18n-ok: the file's own field names
         if (!WRAP_EDGES.includes(edit.edges as string)) invalid(`${where}.edges`)
       } else if (edit.kind === 'shell') {
-        fields(edit, 'thickness triangles', 'number', where)
+        fields(edit, 'thickness triangles', 'number', where) // i18n-ok: the file's own field names
         if (edit.mode !== 'hollow' && edit.mode !== 'thicken') invalid(`${where}.mode`)
         if (edit.side !== undefined && !SIDES.includes(edit.side as string)) invalid(`${where}.side`)
         for (const key of ['cavities', 'volume'] as const) {
@@ -295,7 +296,7 @@ function validateMeshPart(raw: unknown): MeshPart {
   // The copy being edited: its files, and what was done to it.
   if (x.copy !== undefined) {
     const c = object(x.copy, 'mesh.copy')
-    fields(c, 'member mapMember', 'string', 'mesh.copy')
+    fields(c, 'member mapMember', 'string', 'mesh.copy') // i18n-ok: the file's own field names
     scanEdits(c.pending, 'mesh.copy.pending')
   }
   return raw as MeshPart
@@ -513,7 +514,7 @@ export const meshSection: ProjectSection<MeshPart> = {
   scaleHolds: () => {
     const n = useMeshTools.getState().pending.length
     return useMeshTools.getState().copyTriangles !== null || n > 0
-      ? [`an edited copy of the scan${n > 0 ? ` (${n} edit${n === 1 ? '' : 's'} not taken into use)` : ''} — use it for analysis or drop it first`]
+      ? [n > 0 ? msg('mesh.project.scaleHolds.pending', { n }) : msg('mesh.project.scaleHolds')]
       : []
   },
   watch(changed) {

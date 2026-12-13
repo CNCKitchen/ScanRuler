@@ -3,6 +3,7 @@
 // id order, its source had no fit yet and it broke (issue 34).
 import { describe, expect, it } from 'vitest'
 import { evaluateFlatElements, type FlatElement } from '../src/core/flat/elements'
+import { english } from '../src/i18n'
 
 const point = (id: number, at: [number, number]): FlatElement =>
   ({ id, name: `P${id}`, visible: true, source: { type: 'picks', method: 'flat-point-pick', picks: [at] }, fit: null, error: null }) as unknown as FlatElement
@@ -20,6 +21,6 @@ describe('evaluateFlatElements', () => {
 
   it('reads a loop of references as unavailable rather than recursing', () => {
     const out = evaluateFlatElements([midpoint(1, [2, 3]), midpoint(2, [1, 3]), point(3, [0, 0])], null)
-    expect(out[0].error ?? out[1].error).toMatch(/unavailable/)
+    expect(english(out[0].error ?? out[1].error ?? '')).toMatch(/unavailable/)
   })
 })

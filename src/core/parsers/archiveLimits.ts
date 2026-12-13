@@ -6,6 +6,7 @@
 // larger of its two sizes, and only the members actually read count towards
 // the total — a slicer project's thumbnails and settings are not unpacked.
 
+import { MessageError, msg } from '../../i18n'
 import type { UnzipFileFilter } from 'fflate'
 
 export interface ArchiveLimits {
@@ -22,9 +23,9 @@ export const THREE_MF_LIMITS: ArchiveLimits = {
   totalBytes: 1024 * 1024 * 1024,
 }
 
-export class ArchiveLimitError extends Error {
+export class ArchiveLimitError extends MessageError {
   constructor() {
-    super('The 3MF exceeds the supported archive size limits.')
+    super(msg('parse.3mf.archiveLimits'))
   }
 }
 

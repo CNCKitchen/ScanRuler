@@ -19,20 +19,21 @@ import {
 } from '../core/thickness/thickness'
 import type { MapStatus } from './deviationStore'
 import { probeSlice, type Probe, type ProbeSlice } from './probes'
+import type { Key, Words } from '../i18n'
 
 /** How hard the ray method works at each vertex. A single ray down the normal
  *  is exact wherever the two faces of a wall are parallel and fast enough to
  *  be the default; a cone finds the short way across a chamfer or a tapered
- *  rib, and costs its ray count. */
+ *  rib, and costs its ray count. Each is named by the key of its label. */
 export const CONE_CHOICES = [
-  { rays: 0, label: 'Single ray — fast' },
-  { rays: 6, label: '6-ray cone — tighter' },
-  { rays: 12, label: '12-ray cone — tightest' },
-] as const
+  { rays: 0, label: 'thickness.rays.single' },
+  { rays: 6, label: 'thickness.rays.six' },
+  { rays: 12, label: 'thickness.rays.twelve' },
+] as const satisfies readonly { rays: number; label: Key }[]
 
 interface ThicknessState extends ProbeSlice {
   status: MapStatus
-  message: string | null
+  message: Words | null
   stats: ThicknessStats | null
   histogram: FieldHistogram | null
   /** Bumped whenever a fresh thickness field lands, so the view repaints. */
@@ -63,7 +64,7 @@ interface ThicknessState extends ProbeSlice {
 
   begin: () => void
   resolve: (low: number, high: number) => void
-  fail: (message: string) => void
+  fail: (message: Words) => void
   setReadout: (stats: ThicknessStats, histogram: FieldHistogram) => void
   setMethod: (m: ThicknessMethod) => void
   setMaxThickness: (v: number) => void

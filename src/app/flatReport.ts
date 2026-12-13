@@ -6,7 +6,7 @@
 import { evaluateFlatDimensions } from '../core/flat/dimensions'
 import { buildFlatCsv, type FlatReportInput } from '../core/flat/report'
 import { describeCut, sectionRefName, tiltOf } from '../core/section/frame'
-import { english } from '../i18n'
+import { english, msg, type Message } from '../i18n'
 import { fileSafe } from '../core/project/manifest'
 import { useFlat } from '../state/flatStore'
 import { useStore } from '../state/store'
@@ -74,21 +74,20 @@ export const flatExportStem = (): string => {
  *  its header says. */
 export function buildFlatCsvFile(units: DisplayUnits = 'mm'): BuiltFile {
   const name = `${flatExportStem()}-measurements.csv`
-  return { name, mimeType: 'text/csv', bytes: textBytes(buildFlatCsv(flatReportInput(units))), status: `Measurements exported to ${name}.` }
+  return { name, mimeType: 'text/csv', bytes: textBytes(buildFlatCsv(flatReportInput(units))), status: msg('flat.app.export.csv', { name }) }
 }
 
-/** "1,234 edge chains and 3 elements" — with a word on the edges when a
- *  format did something to them, and a reason when there are none. */
-export function drawnSummary(input: FlatDrawingInput, edgeNote = '', showEdges = useFlat.getState().showEdges): string {
+/** What a drawing holds, for the status line: "1,234 edge chains and 3
+ *  elements" — with `thinned`, the length a format thinned the edges to, and
+ *  a reason when there are none. */
+export function drawnWords(input: FlatDrawingInput, thinned = '', showEdges = useFlat.getState().showEdges): Message {
   const chains = input.chains ? chainCount(input.chains) : 0
-  const pieces = input.edgePieces?.length ?? 0
   const edges = input.edgePieces
-    ? `${pieces.toLocaleString('en-US')} outline piece${pieces === 1 ? '' : 's'} (lines and arcs)`
+    ? msg('flat.app.drawn.pieces', { n: input.edgePieces.length })
     : chains
-      ? `${chains.toLocaleString('en-US')} edge chain${chains === 1 ? '' : 's'}${edgeNote ? ` ${edgeNote}` : ''}`
-      : showEdges
-        ? 'no edges'
-        : 'the edges hidden'
-  const n = input.elements.length
-  return `${edges} and ${n} element${n === 1 ? '' : 's'}`
+      ? thinned
+        ? msg('flat.app.drawn.chains.thinned', { n: chains, tolerance: thinned })
+        : msg('flat.app.drawn.chains', { n: chains })
+      : msg(showEdges ? 'flat.app.drawn.noEdges' : 'flat.app.drawn.hidden')
+  return msg('flat.app.drawn', { edges, elements: msg('flat.app.drawn.elements', { n: input.elements.length }) })
 }

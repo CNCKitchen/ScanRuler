@@ -8,6 +8,7 @@ import { InfoDot } from '../../../../src/ui/InfoDot'
 import { MarkTools } from '../../../../src/ui/MarkTools'
 import { NumberField } from '../../../../src/ui/NumberField'
 import { useMeshTools } from '../../state/meshStore'
+import { useT } from '../../useT'
 
 export function SmoothTool({
   ready,
@@ -35,45 +36,25 @@ export function SmoothTool({
       smoothSize: s.smoothSize,
     })),
   )
+  const t = useT()
   const marked = useMark((s) => s.count)
   const regional = m.smoothScope === 'marked'
 
   return (
     <div className="group" data-test="smooth-tool">
       <div className="sec-head">
-        Smooth
-        <InfoDot title="Smoothing the scan">
-          <p>
-            A scanner's scatter is bumps across the surface: it makes a flat face read as orange
-            peel, a reduction keep triangles for it, a thickness map speckle. Smoothing moves every
-            point onto a surface fitted to the scan around it — a gently curved patch{' '}
-            <b>Smooth bumps up to</b> across. A bump smaller than the patch is averaged away; a face,
-            a bore or a fillet larger than it is what the patch fits, and stays where it was, so the
-            part is not shrunk. Points move along the surface's normal only.
-          </p>
-          <p>
-            No point ever moves further than <b>Move at most</b> from where the scanner put it. It
-            starts well past the scatter of a good scan, to hold back only a fit that has run off;
-            set it lower to be sure of what the part's shape can lose.
-          </p>
-          <p>
-            <b>Keep sharp edges</b> fits each side of an edge where the surface turns by more than
-            30° on its own, so the faces are smoothed right up to the edge and the edge itself is
-            left as scanned: a machined edge is detail, not noise. Smoothing changes the edited
-            copy; <b>Ctrl+Z</b> puts it back.
-          </p>
-          <p>
-            <b>Marked region</b> smooths only the surface you mark with a window, the brush or a
-            lasso — a face that came out rough, leaving a textured one as it is. Each point moves
-            by less the nearer it is to the edge of the region, nothing at the edge itself, so the
-            smoothed patch runs into the scan around it without a step.
-          </p>
+        {t('mesh.smooth.title')}
+        <InfoDot title={t('mesh.smooth.info.title')}>
+          <p>{t.rich('mesh.smooth.info.what')}</p>
+          <p>{t.rich('mesh.smooth.info.limit')}</p>
+          <p>{t.rich('mesh.smooth.info.edges')}</p>
+          <p>{t.rich('mesh.smooth.info.marked')}</p>
         </InfoDot>
       </div>
 
       <div className="field">
-        <span>Smooth</span>
-        <div className="moderow" role="radiogroup" aria-label="What to smooth">
+        <span>{t('mesh.smooth.scope')}</span>
+        <div className="moderow" role="radiogroup" aria-label={t('mesh.smooth.scope.label')}>
           {(['all', 'marked'] as const).map((scope) => (
             <button
               key={scope}
@@ -83,19 +64,19 @@ export function SmoothTool({
               data-test={`smooth-scope-${scope}`}
               disabled={busy}
               onClick={() => m.setSmoothScope(scope)}
-              title={scope === 'all' ? 'Smooth the whole part' : 'Smooth only a region you mark on the part'}
+              title={t(`mesh.smooth.scope.${scope}.title`)}
             >
-              {scope === 'all' ? 'Whole part' : 'Marked region'}
+              {t(`mesh.smooth.scope.${scope}`)}
             </button>
           ))}
         </div>
       </div>
       {regional && (
-        <MarkTools escapeNote="The marking stays until it is smoothed or cleared." onClear={onClear} />
+        <MarkTools escapeNote={t('mesh.smooth.escape')} onClear={onClear} />
       )}
 
       <NumberField
-        label="Smooth bumps up to"
+        label={t('mesh.smooth.size')}
         testId="smooth-size"
         value={m.smoothSize}
         step={0.1}
@@ -103,10 +84,10 @@ export function SmoothTool({
         kind="length"
         disabled={busy}
         onCommit={m.setSmoothSize}
-        hint="Bumps smaller than this across are smoothed out; the part's shape larger than it stays. It starts at the orange peel a scanner leaves on a part this size."
+        hint={t('mesh.smooth.size.hint')}
       />
       <NumberField
-        label="Move at most"
+        label={t('mesh.smooth.limit')}
         testId="smooth-limit"
         value={m.smoothLimit}
         step={0.01}
@@ -114,7 +95,7 @@ export function SmoothTool({
         kind="length"
         disabled={busy}
         onCommit={m.setSmoothLimit}
-        hint="No point moves further than this from where the scanner put it. It starts well past the scatter of a good scan of a part this size."
+        hint={t('mesh.smooth.limit.hint')}
       />
       <label className="checkrow">
         <input
@@ -124,7 +105,7 @@ export function SmoothTool({
           checked={m.smoothEdges}
           onChange={(e) => m.setSmoothEdges(e.target.checked)}
         />
-        <span>Keep sharp edges</span>
+        <span>{t('mesh.smooth.edges')}</span>
       </label>
 
       <button
@@ -137,16 +118,16 @@ export function SmoothTool({
         {m.editing ? (
           <>
             <span className="spinner" />
-            Smoothing…
+            {t('mesh.smooth.running')}
           </>
         ) : regional ? (
-          'Smooth the marked region'
+          t('mesh.smooth.run.marked')
         ) : (
-          'Smooth'
+          t('mesh.smooth.run')
         )}
       </button>
       {regional && marked === 0 && (
-        <p className="hint">Mark the surface to smooth — pick Window, Brush or Lasso above.</p>
+        <p className="hint">{t('mesh.smooth.needMark')}</p>
       )}
     </div>
   )

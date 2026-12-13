@@ -32,6 +32,8 @@
 import type { Vec3 } from '../../../src/core/types'
 import { middleOffset } from './cutPlane'
 import { compactEdit, type EditedMesh } from './edit'
+import { MessageError } from '../../../src/i18n'
+import { msg } from '../words'
 
 export interface StretchSettings {
   /** The direction stretched along, through `origin`: the cut's place is
@@ -176,13 +178,13 @@ export function stretchMesh(positions: Float32Array, indices: Uint32Array, verte
   }
   if (!(max >= min)) throw new Error('There is no mesh to stretch.')
   const reach = max - min
-  if (!(reach > 0)) throw new Error('The part is flat across that direction — there is nothing along it to stretch.')
+  if (!(reach > 0)) throw new MessageError(msg('mesh.stretch.error.flat'))
 
   const at = settings.at ?? middleOffset((min + max) / 2, reach)
   if (!Number.isFinite(at)) throw new Error('The cut’s place has to be a number.')
-  if (!(at > min && at < max)) throw new Error('The cut lies off the part — place it across the part.')
+  if (!(at > min && at < max)) throw new MessageError(msg('mesh.stretch.error.offPart'))
   const out = amount < 0 ? at - amount : at
-  if (!(out < max)) throw new Error('That takes out everything past the cut — take out less than the part reaches past it.')
+  if (!(out < max)) throw new MessageError(msg('mesh.stretch.error.takesAll'))
 
   // A point this close to a plane is on it: put there, rather than leaving a
   // sliver of a triangle between it and the plane — a micrometre on a part a
@@ -596,7 +598,7 @@ function pieceOf(
       seed = v
     }
   }
-  if (seed < 0) throw new Error('Nothing of the part lies past the cut there — pick the piece to stretch.')
+  if (seed < 0) throw new MessageError(msg('mesh.stretch.error.noPiece'))
   const piece = root(seed)
   const moving = new Uint8Array(triCount)
   for (let t = 0; t < triCount; t++) if (past[t] && root(tris[t * 3]) === piece) moving[t] = 1

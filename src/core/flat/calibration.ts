@@ -8,6 +8,7 @@
 // Everything here works in image pixels and stays pure; the store owns what
 // the current scale is and where it came from.
 
+import { msg } from '../../i18n'
 import { fitCircle2d } from '../fit/circle2d'
 import { FitError } from '../fit/errors'
 import type { PixelsPerMm } from './image'
@@ -33,19 +34,17 @@ export function distanceCalibration(
   trueMm: number,
   opts: { current: PixelsPerMm | null; splitAxes: boolean },
 ): PixelsPerMm {
-  if (!(trueMm > 0)) throw new FitError('The true distance must be a positive length.')
+  if (!(trueMm > 0)) throw new FitError(msg('flat.cal.error.distance'))
   const dx = Math.abs(b[0] - a[0])
   const dy = Math.abs(b[1] - a[1])
   const lengthPx = Math.hypot(dx, dy)
-  if (!(lengthPx > 1)) throw new FitError('The two points coincide — pick the two ends of the reference.')
+  if (!(lengthPx > 1)) throw new FitError(msg('flat.cal.error.coincide'))
   const f = lengthPx / trueMm
 
   if (!opts.splitAxes) return { x: f, y: f }
   if (dx >= AXIS_DOMINANCE * dy) return { x: f, y: opts.current?.y ?? f }
   if (dy >= AXIS_DOMINANCE * dx) return { x: opts.current?.x ?? f, y: f }
-  throw new FitError(
-    'To calibrate one axis, the reference must run along it — this one is diagonal. Align the reference with an image edge, or calibrate both axes together.',
-  )
+  throw new FitError(msg('flat.cal.error.diagonal'))
 }
 
 /**
@@ -55,8 +54,8 @@ export function distanceCalibration(
  * two-point references instead when that matters.
  */
 export function diameterCalibration(picks: readonly Vec2[], trueMm: number): PixelsPerMm {
-  if (!(trueMm > 0)) throw new FitError('The true diameter must be a positive length.')
-  if (picks.length < 3) throw new FitError('A circle needs at least three points around its edge.')
+  if (!(trueMm > 0)) throw new FitError(msg('flat.cal.error.diameter'))
+  if (picks.length < 3) throw new FitError(msg('flat.cal.error.circlePoints'))
   const pu = new Float64Array(picks.length)
   const pv = new Float64Array(picks.length)
   for (let i = 0; i < picks.length; i++) {
@@ -64,9 +63,9 @@ export function diameterCalibration(picks: readonly Vec2[], trueMm: number): Pix
     pv[i] = picks[i][1]
   }
   const fit = fitCircle2d(pu, pv)
-  if (!fit) throw new FitError("Couldn't fit a circle through these points.")
+  if (!fit) throw new FitError(msg('flat.cal.error.noCircle'))
   const f = (2 * fit.r) / trueMm
-  if (!(f > 0)) throw new FitError("Couldn't fit a circle through these points.")
+  if (!(f > 0)) throw new FitError(msg('flat.cal.error.noCircle'))
   return { x: f, y: f }
 }
 

@@ -79,8 +79,9 @@ export function computeThicknessParallel(
     for (let i = 0; i < helpers; i++) {
       const w = new Worker(new URL('./thicknessHelper.ts', import.meta.url), { type: 'module' })
       workers.push(w)
+      // i18n-ok: never shown — the caller measures the ordinary way when the helpers fail
       w.onerror = (e) => fail(`A thickness helper failed${e.message ? `: ${e.message}` : '.'}`)
-      w.onmessageerror = () => fail('A thickness helper returned an unreadable answer.')
+      w.onmessageerror = () => fail('A thickness helper returned an unreadable answer.') // i18n-ok: as above
       w.onmessage = ({ data }: MessageEvent<HelperResponse>) => {
         if (settled) return
         if (data.type === 'error') return fail(data.message)

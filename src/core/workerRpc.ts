@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useTaskActivity } from '../state/taskActivity'
-import { MessageError } from '../i18n'
+import { isMessage, MessageError } from '../i18n'
 
 let nextWorkerId = 0
 
@@ -39,7 +39,7 @@ export class WorkerRpc {
     this.dead = false
     worker.onmessage = ({ data }) => {
       if (this.worker !== worker || this.dead) return
-      if (data.type === 'progress' && typeof data.text === 'string') {
+      if (data.type === 'progress' && (typeof data.text === 'string' || isMessage(data.text))) {
         const id = typeof data.requestId === 'number' ? data.requestId : this.activeRequests.values().next().value
         if (id !== undefined && this.activeRequests.has(id)) {
           const percent = typeof data.fraction === 'number' ? data.fraction * 100 : data.percent

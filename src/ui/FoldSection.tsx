@@ -9,6 +9,7 @@
 import type { ReactNode } from 'react'
 import { create } from 'zustand'
 import { Icon, type IconName } from './icons'
+import { useT } from '../i18n/react'
 
 const useFolds = create<{ open: Record<string, boolean>; setOpen: (id: string, open: boolean) => void }>((set) => ({
   open: {},
@@ -36,6 +37,7 @@ export function FoldSection({
   info?: ReactNode
   children: ReactNode
 }) {
+  const t = useT()
   const open = useFolds((s) => s.open[id] ?? false)
   const setOpen = useFolds((s) => s.setOpen)
   return (
@@ -46,7 +48,7 @@ export function FoldSection({
           className="fold"
           data-test={`fold-${id}`}
           aria-expanded={open}
-          title={open ? `Fold ${title.toLowerCase()} away` : `Open ${title.toLowerCase()}`}
+          title={open ? t('shell.fold.close', { title }) : t('shell.fold.open', { title })}
           onClick={() => setOpen(id, !open)}
         >
           <span className="chev" aria-hidden="true">

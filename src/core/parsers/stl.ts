@@ -4,6 +4,7 @@
 // and left to geometry/weld.ts to join up. The file's facet normals are
 // skipped; the normals are worked out from the welded mesh instead.
 
+import { MessageError, msg, type Words } from '../../i18n'
 import type { ParsedMesh } from '../types'
 import { gatherFloats, textPieces } from './textChunks'
 
@@ -13,7 +14,7 @@ import { gatherFloats, textPieces } from './textChunks'
  *  (looksAscii): a binary file whose exporter wrote "solid" into its header
  *  and padded the end, or left bytes after the last triangle, was read as
  *  ASCII and came out with no triangles. */
-export function parseSTL(buffer: ArrayBuffer, onProgress?: (text: string) => void): ParsedMesh {
+export function parseSTL(buffer: ArrayBuffer, onProgress?: (text: Words) => void): ParsedMesh {
   if (buffer.byteLength >= 84) {
     const dv = new DataView(buffer)
     const triCount = dv.getUint32(80, true)
@@ -29,7 +30,7 @@ export function parseSTL(buffer: ArrayBuffer, onProgress?: (text: string) => voi
     const fits = Math.floor((buffer.byteLength - 84) / 50)
     return parseBinary(dv, declared > 0 && declared <= fits ? declared : fits, onProgress)
   }
-  throw new Error('Not a valid STL file.')
+  throw new MessageError(msg('parse.stl.invalid'))
 }
 
 /** Whether a file starting "solid" goes on as ASCII STL: no control bytes
@@ -46,7 +47,7 @@ function looksAscii(buffer: ArrayBuffer): boolean {
   return /\bfacet\b|\bendsolid\b/.test(text) || bytes.length < 84
 }
 
-function parseBinary(dv: DataView, triCount: number, onProgress?: (text: string) => void): ParsedMesh {
+function parseBinary(dv: DataView, triCount: number, onProgress?: (text: Words) => void): ParsedMesh {
   const positions = new Float32Array(triCount * 9)
   let off = 84
   let k = 0
@@ -58,14 +59,14 @@ function parseBinary(dv: DataView, triCount: number, onProgress?: (text: string)
     }
     off += 2 // attribute byte count
     if (onProgress && (t & 0x3ffff) === 0 && t > 0) {
-      onProgress(`Reading STL… ${Math.round((t / triCount) * 100)}%`)
+      onProgress(msg('parse.progress.stl.percent', { percent: Math.round((t / triCount) * 100) }))
     }
   }
   return { kind: 'soup', positions }
 }
 
-function parseAscii(buffer: ArrayBuffer, onProgress?: (text: string) => void): ParsedMesh {
-  onProgress?.('Reading STL…')
+function parseAscii(buffer: ArrayBuffer, onProgress?: (text: Words) => void): ParsedMesh {
+  onProgress?.(msg('parse.progress.stl'))
   // A piece at a time, as a large file is too long to hold as text. The last
   // number must have a space after it: without one the piece may have cut it.
   const re = /vertex\s+(\S+)\s+(\S+)\s+(\S+)(?=\s)/g
@@ -84,11 +85,11 @@ function parseAscii(buffer: ArrayBuffer, onProgress?: (text: string) => void): P
   }
   for (const { text, done } of textPieces(new Uint8Array(buffer))) {
     read(tail + text)
-    onProgress?.(`Reading STL… ${Math.round(done * 100)}%`)
+    onProgress?.(msg('parse.progress.stl.percent', { percent: Math.round(done * 100) }))
   }
   read(tail + '\n')
   if (coords.length === 0 || coords.length % 9 !== 0) {
-    throw new Error('Could not read triangles from ASCII STL.')
+    throw new MessageError(msg('parse.stl.noTriangles'))
   }
   return { kind: 'soup', positions: coords.take() }
 }
