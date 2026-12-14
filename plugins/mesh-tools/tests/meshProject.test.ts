@@ -61,6 +61,7 @@ describe('the Mesh Tools part of a project', () => {
       smooth: { size: 1, sizeAuto: true, limit: 0.2, limitAuto: true, keepEdges: true, scope: 'all' },
       densify: { edge: 1, edgeAuto: true },
       boolean: { op: 'subtract' },
+      bore: { mode: 'move' },
       offset: { distance: 0.1, direction: 'expand', scope: 'all' },
       shell: { thickness: 2, thicknessAuto: true, side: 'in' },
       scale: { factor: 0.5, minWall: 0.8, minTopBottom: 0.6, grow: 'hidden' },
@@ -122,6 +123,7 @@ describe('the Mesh Tools part of a project', () => {
       trimOffset: 0.15,
       trimDepth: 0.5,
       trimFlip: true,
+      boreMode: 'boolean',
       edits: [
         { kind: 'delete', triangles: 120 },
         { kind: 'flip', triangles: 5000 },
@@ -141,6 +143,9 @@ describe('the Mesh Tools part of a project', () => {
         { kind: 'smooth', size: 0.5, limit: 0.02, maxMove: 0.018 },
         { kind: 'smooth', size: 2, limit: 0.5, maxMove: 0.1, region: 1200 },
         { kind: 'reduce', tolerance: 0.05, held: true, p999: 0.04, triangles: 90_000 },
+        { kind: 'bore', bore: 'hole', from: 8, to: 8.4 },
+        { kind: 'bore', bore: 'boss', from: 12, to: 11.5 },
+        { kind: 'bore', bore: 'hole', from: 6, to: 7, mode: 'boolean' },
       ],
     })
     const saved = useMeshTools.getState()
@@ -151,7 +156,7 @@ describe('the Mesh Tools part of a project', () => {
       stretchRef: 'x', stretchAt: 0, stretchAtAuto: true, stretchAmount: 0, stretchScope: 'all', holeSize: 5, fillMode: 'curved', smoothScope: 'all', smoothSize: 1, smoothEdges: true, boolOp: 'subtract',
       offsetDistance: 0.1, offsetDirection: 'expand', offsetScope: 'all', shellThickness: 2, shellThicknessAuto: true, shellSide: 'in', edits: [],
       scaleFactor: 0.5, scaleMinWall: 0.8, scaleMinTopBottom: 0.6, scaleGrow: 'hidden',
-      trimOffset: 0, trimDepth: 0.3, trimFlip: false,
+      trimOffset: 0, trimDepth: 0.3, trimFlip: false, boreMode: 'move',
     })
     prepareProjectState(validateManifest(json))()
     expect(useMeshTools.getState()).toMatchObject({
@@ -191,6 +196,7 @@ describe('the Mesh Tools part of a project', () => {
       trimOffset: 0.15,
       trimDepth: 0.5,
       trimFlip: true,
+      boreMode: 'boolean',
       edits: saved.edits,
     })
 
@@ -217,6 +223,10 @@ describe('the Mesh Tools part of a project', () => {
     expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, shell: { ...json.mesh.shell, side: 'left' } } }))).toThrow(/Malformed/)
     expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, edits: [{ kind: 'shell', mode: 'fill', thickness: 1, triangles: 1 }] } }))).toThrow(/Malformed/)
     expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, edits: [{ kind: 'offset', distance: '1', maxMove: 1 }] } }))).toThrow(/Malformed/)
+    expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, edits: [{ kind: 'bore', bore: 'slot', from: 8, to: 9 }] } }))).toThrow(/Malformed/)
+    expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, edits: [{ kind: 'bore', bore: 'hole', from: 8, to: '9' }] } }))).toThrow(/Malformed/)
+    expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, edits: [{ kind: 'bore', bore: 'hole', from: 8, to: 9, mode: 'drill' }] } }))).toThrow(/Malformed/)
+    expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, bore: { mode: 'drill' } } }))).toThrow(/Malformed/)
     expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, edits: [{ kind: 'reduce', tolerance: 0.05, held: 'yes', p999: 0.04, triangles: 1 }] } }))).toThrow(/Malformed/)
     expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, edits: [{ kind: 'flip', triangles: 3, region: 'top' }] } }))).toThrow(/Malformed/)
     expect(() => prepareProjectState(validateManifest({ ...json, mesh: { ...json.mesh, trim: { ...json.mesh.trim, offset: -0.1 } } }))).toThrow(/Malformed/)

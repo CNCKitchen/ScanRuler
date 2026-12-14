@@ -13,12 +13,12 @@ tool's key again, puts it away — and they are of the two kinds the
 workspace has:
 
 - **Remove islands**, **Delete marked**, **Flip normals**, **Cut**,
-  **Mirror**, **Stretch**, **Magic extend**, **Fill holes**, **Smooth**, **Densify**, **Shrink/expand**, **Boolean**,
+  **Mirror**, **Stretch**, **Magic extend**, **Hole size**, **Fill holes**, **Smooth**, **Densify**, **Shrink/expand**, **Boolean**,
   **Shell/hollow** and **Smart scale** edit a copy of the scan — the specks floating off it,
   what is not the part, a surface facing the wrong way, the
   base it stood on, the other hand of the part or the side it lost, a
   length that has to change, units of a repeating part to put in or take
-  out, the holes the scanner left, the scatter on it, the
+  out, a hole printed too tight or a pin too loose, the holes the scanner left, the scatter on it, the
   long triangles of an STL exported from CAD, the
   spray it was scanned under, a bore it could not see to the bottom of, the
   inside a print does not need, a model to print at a smaller scale with
@@ -37,7 +37,7 @@ tools work on. Switched off there it stays off for the next visit; the other
 workspaces draw the scan as they did.
 
 A good order is the one the keys suggest: islands and marked surface off
-first, the normals turned the right way out, then the cut, a mirror, a stretch and a magic extend, then the holes,
+first, the normals turned the right way out, then the cut, a mirror, a stretch, a magic extend and a hole's size, then the holes,
 smoothing, a shrink or an expansion, a boolean, the shell, a smart scale or a wrap, and the
 reduction last.
 
@@ -439,6 +439,77 @@ it may go and how many units can go — and `mesh.magic_extend`, with
 `count` (negative takes out), `along` (a direction found; left out, the
 first), `at` (the cut; one outside the places it may go is refused with
 the nearest) and `preview`.
+
+### Hole size
+
+A hole that came out too tight for its bolt, a pin too loose for its socket,
+a press fit that wants a tenth more: **Hole size** makes a round hole or a
+boss another diameter, the rest of the part as it was.
+
+1. Pick **Hole size**. It looks the mesh over for every round hole and
+   boss — a cylinder wall that goes at least 250° round its axis — counts
+   them under **Features found**, and draws their walls green on the part. A fillet along an edge or a
+   slot's rounded end goes a quarter or half the way round and is not one:
+   resized alone it would tear from the faces it runs into.
+2. **Click** a wall on the part — or into the opening: a click down a
+   counterbore's hole takes the hole, not the counterbore round it. The wall
+   under the pointer lights orange, with its diameter beside it. **Escape**
+   lets the choice go.
+3. The panel shows its **Diameter now**, and **New diameter** starts at it
+   to two decimal places; type the size wanted, as many places as it needs.
+   Choose **How** — **Move wall** or **Add / cut**, below — and **Resize
+   hole** (or **Resize boss**).
+
+It finds holes on a mesh exported from CAD by the round their corners lie
+on, so OpenSCAD's heptagon for a 3 mm hole reads 3 mm, not the polygon's
+flats; on a scan it fits the cylinder through the scatter, and pieces of one
+wall found from different starting points are put together and fitted
+again as one.
+
+#### Move wall
+
+Every vertex of the wall moves straight out from the axis — or in — by the
+change of radius, so a faceted hole stays the same polygon on the new
+circle and a scan's own scatter rides along. The surface the wall meets — the
+face round a hole, a boss's top, a counterbore's floor, a chamfer — follows
+in the plane square to the axis, the move fading out across a band of it; a
+face the axis runs into at a slant is followed along itself, so it stays
+where it was. The band stops short of any other wall in it — the
+counterbore's, the part's side — which stays where it is. On a mesh exported
+from CAD, a flat face is long slivers from one rim to another that the least
+move turns over; it is laid again between its moved rims, with the vertices
+it had.
+
+No vertex is added or taken, so the mesh is exactly as closed as it was, and
+the result is checked before it is kept: no triangle turned over, and no
+triangle cutting through one it did not cut through before. A size that does
+not fit — a hole opened through the part's side, a counterbore's floor run
+into its wall, a boss shrunk past what the surface round it can follow — is
+refused, and the message names the largest (or smallest) diameter that does
+fit.
+
+#### Add / cut
+
+Moving vertices keeps every triangle, and on a mesh with long, thin triangles
+round the hole that can be the thing that refuses. **Add / cut** leaves the
+surface round the hole where it is and changes the material instead, by a
+boolean: a hole opened up, or a boss made thinner, has a ring between the old
+diameter and the new cut out of the part; a hole made smaller, or a boss
+thicker, has one added. The cut runs through an end that is open — a chamfer
+at a hole's mouth is cut back to the new wall — and stops at one that is
+closed, so a blind hole is not deepened and a boss is not made taller. The
+ring ends where the wall does, all the way round: a hole that runs out into a
+slanting or curved face — a screw's hole into a bearing's pocket — ends
+further along on one side than the other, and material added to make it
+smaller follows that face rather than standing out of it. A countersink below
+a hole made smaller goes on down to the new hole, as CAD would draw it. A wall
+that goes only part of the way round — a hole a slot runs into — has the ring
+only where the wall is. On a mesh exported from CAD the new wall keeps the
+hole's polygon, its sides and where its corners are, where every vertex of the
+wall is a corner; a hole another solid was cut through, with vertices on its
+flats, and a scan get a fine round meshed at the wall's own edge length. The
+boolean needs the mesh closed: one with holes in it, or with edges three
+triangles share, is refused — fill or mend it first.
 
 ### Fill holes
 
@@ -1094,6 +1165,7 @@ tools `mesh_cut` and so on, registered from the plugin's `install()`
 | `mesh.cut_preview` | what a cut at a plane would close, bridge and leave open |
 | `mesh.stretch` | the mesh cut across an axis or an element's direction and the cut's section put in — or a slab taken out — the whole part past the cut, or one piece; with `preview`, what it would do without the edit; both name the measured features it would put out of round |
 | `mesh.find_patterns`, `mesh.magic_extend` | the unit the mesh repeats in a straight line — along each direction found, the pitch, the repeating stretch, about how many units, the cut and where it may go — and whole units of it put in or taken out at the cut, the ends as they were; with `preview`, what it would do without the edit |
+| `mesh.find_bores`, `mesh.resize_bore` | the round holes and bosses — kind, the middle of the axis (`at`), axis, diameter, length, how far round and how far the points scatter off the cylinder — and one of them, named by `at` (and `current`, its diameter now, between two on one axis), made `diameter` across; a size that does not fit is refused with the largest or smallest that does |
 | `mesh.mark` | a region marked on the part as the window, brush and lasso mark it, for Delete marked, Flip normals, Smooth or Shrink / expand — to look at before the edit, or for the person to put right |
 | `mesh.remove_islands`, `mesh.delete_marked`, `mesh.flip_normals`, `mesh.cut`, `mesh.fill_holes`, `mesh.smooth`, `mesh.densify`, `mesh.offset`, `mesh.boolean`, `mesh.shell`, `mesh.smart_scale` | the edits, each one step of the undo history — Flip normals turns the whole mesh over, or a region; Densify cuts the triangles down to `maxEdge`; Shell hollows a closed part or thickens an open one, as the panel's does; Smart scale takes `factor`, or `axis` and `length` (the size along it once scaled), with `minWall`, `minTopBottom` and `grow` |
 | `mesh.reduce`, `mesh.trim` | the reduced mesh and Trim to scan's piece, made beside the scan |

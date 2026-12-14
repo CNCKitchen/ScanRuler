@@ -5,6 +5,31 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.15.2 — 2026-12-14
+
+- **Hole size, in Mesh Tools** (2026-12-13). A new tool makes a round hole
+  or a boss another diameter: a hole printed too tight for its bolt, a pin
+  too loose for its socket. It finds every round hole and boss in the
+  mesh, draws them green on the part, and shows the diameter of the one
+  clicked; type the new one and it is made that size. It reads a faceted
+  CAD hole by the circle its corners lie on, so an OpenSCAD heptagon for a
+  3 mm hole reads 3 mm, and fits a scan's hole through its scatter. The wall moves
+  straight out from its axis, or in, and the surface round it follows,
+  stopping short of any other wall: a counterbore's floor keeps clear of
+  the counterbore's wall. No triangle is added or taken, so the mesh stays
+  as closed as it was. The result is checked for triangles turned over or
+  cut through, and a size that does not fit is refused with the largest or
+  smallest that does. A second way, **Add / cut**, leaves the surface
+  round the hole as it is and cuts a ring out to the new diameter, or adds
+  one, by a boolean: a chamfer is cut back to the new wall, a blind hole is
+  not deepened, a boss is not made taller, and a CAD hole keeps its
+  polygon. The ring ends where the hole's wall does all the way round, so a
+  hole that runs out into a slanting or curved face is made smaller without
+  material standing out of that face, and a hole a slot runs into gets
+  material only where its wall is. It needs the mesh closed. For agents:
+  `mesh.find_bores` lists them and `mesh.resize_bore` resizes one, its
+  `mode` choosing `move` or `boolean`.
+
 ## 0.15.1 — 2026-12-13
 
 - **German across the app** (2026-12-12). With **Deutsch** chosen in

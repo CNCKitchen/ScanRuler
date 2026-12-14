@@ -2,7 +2,7 @@
 // The Mesh Tools faceplate: the scan, the tools, the tool in hand — or with
 // none, the parts in the viewport — and the edited copy. The tools are of the two kinds the workspace has — the edits,
 // which change a copy of the scan until it is taken into use for every
-// workspace (Remove islands, Delete marked, Flip normals, Cut, Mirror, Stretch, Magic extend, Fill holes,
+// workspace (Remove islands, Delete marked, Flip normals, Cut, Mirror, Stretch, Magic extend, Hole size, Fill holes,
 // Smooth, Shrink / expand, Boolean, Shell, Smart scale, and Wrap once applied), and those that leave the instrument as
 // geometry for somebody else's: Reduce mesh, the scan reduced to a light mesh
 // to model over in CAD, held within a tolerance and measured to prove it, and
@@ -39,6 +39,7 @@ import { TrimTool } from './tools/TrimTool'
 import { HolesTool } from './tools/HolesTool'
 import { SmoothTool } from './tools/SmoothTool'
 import { DensifyTool } from './tools/DensifyTool'
+import { BoreTool } from './tools/BoreTool'
 import { OffsetTool } from './tools/OffsetTool'
 import { ShellTool } from './tools/ShellTool'
 import { ScaleTool } from './tools/ScaleTool'
@@ -57,6 +58,7 @@ const TOOLS: { id: MeshTool; icon: ReactNode }[] = [
   { id: 'mirror', icon: <Icon name="mirror" /> },
   { id: 'stretch', icon: <MeshIcon name="stretch" /> },
   { id: 'pattern', icon: <MeshIcon name="magicExtend" /> },
+  { id: 'bore', icon: <MeshIcon name="holeSize" /> },
   { id: 'holes', icon: <Icon name="fillHoles" /> },
   { id: 'smooth', icon: <Icon name="smoothMesh" /> },
   { id: 'densify', icon: <MeshIcon name="densify" /> },
@@ -83,6 +85,7 @@ export function MeshPanel({
   onStretch,
   onMagicExtend,
   onFillHoles,
+  onResizeBore,
   onSmooth,
   onDensify,
   onOffset,
@@ -115,6 +118,8 @@ export function MeshPanel({
   onStretch: () => void
   onMagicExtend: () => void
   onFillHoles: () => void
+  /** Make the bore chosen the diameter typed. */
+  onResizeBore: () => void
   onSmooth: () => void
   onDensify: () => void
   onOffset: () => void
@@ -225,6 +230,8 @@ export function MeshPanel({
         <MagicExtendTool ready={Boolean(scanName)} busy={busy} onExtend={onMagicExtend} />
       ) : tool === 'holes' ? (
         <HolesTool ready={Boolean(scanName)} busy={busy} onFill={onFillHoles} />
+      ) : tool === 'bore' ? (
+        <BoreTool ready={Boolean(scanName)} busy={busy} onResize={onResizeBore} />
       ) : tool === 'boolean' ? (
         <BooleanTool ready={Boolean(scanName)} busy={busy} onBoolean={onBoolean} />
       ) : tool === 'trim' ? (

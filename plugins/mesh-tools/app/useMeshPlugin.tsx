@@ -77,7 +77,7 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
   useEffect(() => tools.watch(), [tools])
   const { reduceField, reduceRgb, copyField, copyRgb } = tools
   const {
-    runReduce, applyReduction, discardReduction, removeIslands, deleteMarked, flipScan, cutScan, mirrorScan, stretchScan, patternScan, fillScanHoles, smoothScan, densifyScan, offsetScan, shellScan, smartScaleScan, booleanScan, trimScan,
+    runReduce, applyReduction, discardReduction, removeIslands, deleteMarked, flipScan, cutScan, mirrorScan, stretchScan, patternScan, fillScanHoles, resizeBore, smoothScan, densifyScan, offsetScan, shellScan, smartScaleScan, booleanScan, trimScan,
     wrap, cancelWrap, applyWrap, discardWrap, adoptEditedCopy, discardEditedCopy,
   } = useMeshWorkspace(tools)
   // The units on screen: the maps' figures and the status lines of the
@@ -218,10 +218,17 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
     }
   }, [session, sceneRef])
 
-  // A click on a hole's ring fills that hole alone.
+  // A click on a hole's ring fills that hole alone; one on a bore Hole size
+  // tinted chooses it, the diameter typed for the last one let go.
   useEffect(() => {
     const scene = sceneRef.current
-    if (scene) meshSceneOf(scene).onHolePick = (index) => void fillScanHoles(index, { units })
+    if (!scene) return
+    meshSceneOf(scene).onHolePick = (index) => void fillScanHoles(index, { units })
+    meshSceneOf(scene).onBorePick = (index) => {
+      const m = useMeshTools.getState()
+      const b = m.boreSurvey?.[index]
+      if (b && !m.editing) m.chooseBore({ center: b.center, diameter: 2 * b.radius })
+    }
   })
 
   // Stretch's arrows dragged: the cut slid along the direction — on the part
@@ -399,6 +406,7 @@ export function useMeshPlugin(host: PluginHost): PluginRuntime {
         onStretch={() => void stretchScan({ units })}
         onMagicExtend={() => void patternScan({ units })}
         onFillHoles={() => void fillScanHoles(undefined, { units })}
+        onResizeBore={() => void resizeBore(undefined, undefined, { units })}
         onSmooth={() => void smoothScan(undefined, { units })}
         onDensify={() => void densifyScan({ units })}
         onOffset={() => void offsetScan(undefined, { units })}

@@ -32,6 +32,7 @@ import { MESH_TOOLS, type ScanEditRequest, type ScanEdited, type TrimBody } from
 import { rigidApplyToPoints, rigidInvert, type Rigid } from '../../../src/core/deviation/rigid'
 import { composeVertexMaps, summarizeCopyDeviation } from '../core/edit'
 import type { BooleanTool } from '../core/boolean'
+import type { BorePick } from '../core/bores'
 import type { TrimReport } from '../core/trimToScan'
 import { buildBinaryPly } from '../core/plyWriter'
 import { cutPlaneOf } from '../core/cutPlane'
@@ -904,6 +905,48 @@ export function createMeshToolsSession({
     )
   }
 
+  // ---- Hole size ----------------------------------------------------------------------
+
+  /** Make a round hole or boss another size: the one `pick` names — the
+   *  panel's choice unless given — `diameter` across, mm — the size typed in
+   *  the panel unless given — its wall moved or by a boolean, as the panel's
+   *  mode says. The choice follows the bore to its new size. */
+  const resizeBore = async (pick?: BorePick, diameter?: number, run?: EditRun): Promise<EditLanded | null> => {
+    const m = useMeshTools.getState()
+    const at = pick ?? m.boreAt
+    const to = diameter ?? m.boreDiameter
+    if (!at || to === null) {
+      useStore.getState().setError(msg('mesh.session.bore.pick'))
+      return null
+    }
+    const len = lengthsOf(run?.units)
+    const mode = m.boreMode
+    const landed = await workerEdit(
+      step(msg('mesh.history.bore')),
+      msg('mesh.status.resizing'),
+      () => ({ type: 'resize-bore', pick: at, diameter: to, mode, units: len.units }),
+      (rep) => {
+        const b = rep.kind === 'bore' ? rep.report : null
+        const kind = b?.kind ?? 'hole'
+        const from = b?.from ?? 0
+        return {
+          edit: { kind: 'bore', bore: kind, from, to, ...(mode === 'boolean' ? { mode } : {}) },
+          status: sentences([
+            mode === 'boolean'
+              ? msg(kind === 'hole' ? 'mesh.status.resized.hole.boolean' : 'mesh.status.resized.boss.boolean', { from: len.fmt(from, 3), to: len.fmt(to, 3) })
+              : msg(kind === 'hole' ? 'mesh.status.resized.hole' : 'mesh.status.resized.boss', { from: len.fmt(from, 3), to: len.fmt(to, 3), n: num(b?.followed ?? 0) }),
+            UNDO_IT,
+          ]),
+        }
+      },
+      run,
+    )
+    // The bore's middle is where it was: its wall moved straight out from
+    // the axis, its ends no further along it.
+    if (landed && useMeshTools.getState().boreAt === m.boreAt) useMeshTools.getState().chooseBore({ center: at.center, diameter: to })
+    return landed
+  }
+
   // ---- Shrink / expand -----------------------------------------------------------------
 
   /** Move the copy's surface along its normal as the panel says — all of it,
@@ -1283,6 +1326,7 @@ export function createMeshToolsSession({
     stretchScan,
     patternScan,
     fillScanHoles,
+    resizeBore,
     smoothScan,
     densifyScan,
     offsetScan,

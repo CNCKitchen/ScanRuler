@@ -24,12 +24,12 @@ import type { Vec3 } from '../../../src/core/types'
 import { useStore } from '../../../src/state/store'
 import { useShell } from '../../../src/state/shellStore'
 import { useMark } from '../../../src/state/markStore'
-import { TRIM_MARK_COLOR, useMeshTools } from '../state/meshStore'
+import { chosenBore, TRIM_MARK_COLOR, useMeshTools } from '../state/meshStore'
 import { editedCopy } from '../state/editedCopy'
 import { offeredSolids, useSolids } from '../../../src/app/solids'
 import { booleanSolids, elementSolidsKey } from './booleanSolids'
 import type { EditRun, MeshToolsSession } from './meshToolsSession'
-import { sentences, wordsOf } from '../../../src/i18n'
+import { sentences, t as onScreen, wordsOf } from '../../../src/i18n'
 import { msg } from '../words'
 
 
@@ -408,6 +408,45 @@ export function useMeshWorkspace(session: MeshToolsSession) {
       stale = true
     }
   }, [wrapping, triangleCount, edits, copyVersion, clientRef])
+
+  // The round holes and bosses are found, and tinted on the part, while
+  // Hole size is in hand — again for each version of the mesh. The one
+  // chosen is found again in each survey by its middle and its size.
+  const sizingBores = workspace === 'mesh' && tool === 'bore' && fileName !== null && triangleCount > 0
+  const boreWalls = useRef<{ walls: Float32Array; offsets: Uint32Array } | null>(null)
+  useEffect(() => {
+    if (!sizingBores) return
+    const client = meshToolsOf(clientRef.current!)
+    const scanVersion = client.scanVersion
+    const editedVersion = client.editedVersion
+    let stale = false
+    useMeshTools.getState().setBoreSurvey(null)
+    void runSurvey(
+      () => client.surveyBores(),
+      () => !stale && scanVersion === client.scanVersion && editedVersion === client.editedVersion,
+      ({ bores, walls, offsets }) => {
+        boreWalls.current = { walls, offsets }
+        useMeshTools.getState().setBoreSurvey(bores)
+      },
+    )
+    return () => {
+      stale = true
+    }
+  }, [sizingBores, triangleCount, edits, copyVersion, appliedAlignment, surveyAttempt, clientRef])
+
+  const boreSurveyVersion = useMeshTools((s) => s.boreSurveyVersion)
+  const units = usePrefs((s) => s.units)
+  useEffect(() => {
+    const bores = sizingBores ? useMeshTools.getState().boreSurvey : null
+    const drawn = bores ? boreWalls.current : null
+    meshSceneOf(sceneRef.current)?.setBores(
+      bores && drawn ? { bores, walls: drawn.walls, offsets: drawn.offsets, label: (i) => onScreen.words(msg('mesh.bore.label', { diameter: fmtLen(2 * bores[i].radius, units, 2) })) } : null,
+    )
+  }, [sizingBores, boreSurveyVersion, units, sceneRef])
+  const boreChoice = useMeshTools(chosenBore)
+  useEffect(() => {
+    meshSceneOf(sceneRef.current)?.setBoreChoice(sizingBores ? boreChoice : -1)
+  }, [sizingBores, boreChoice, boreSurveyVersion, sceneRef])
 
   const holeSurveyVersion = useMeshTools((s) => s.holeSurveyVersion)
   useEffect(() => {

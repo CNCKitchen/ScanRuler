@@ -81,6 +81,15 @@ const ICONS = {
       <path className="i-a" d="M17 5h5M19.5 2.5v5" />
     </>
   ),
+  // A hole seen from above, a larger round dashed round it and arrows out
+  // from the one to the other: a bore made another size.
+  holeSize: (
+    <>
+      <path className="i-f" fillRule="evenodd" d="M2.5 2.5h19v19h-19ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" />
+      <circle className="i-a i-ds" cx="12" cy="12" r="7" />
+      <path className="i-a" d="M12 8.5V5.5m-1.5 1.5L12 5.5l1.5 1.5M12 15.5v3m-1.5-1.5 1.5 1.5 1.5-1.5" />
+    </>
+  ),
   // A part cut open: a wall the same thickness all round a sealed hollow.
   shellSolid: (
     <>

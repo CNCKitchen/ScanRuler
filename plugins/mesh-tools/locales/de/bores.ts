@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import type en from '../en/bores'
+import type { Translation } from '../../../../src/i18n'
+
+// Lochgröße: das Panel, die Markierungen auf dem Bauteil, was es meldet.
+export default {
+  // ---- Lochgröße: das Werkzeug ---------------------------------------------------
+  'mesh.panel.tool.bore': 'Lochgröße',
+  'mesh.panel.tool.bore.title': 'Eine runde Bohrung oder einen Zapfen im Durchmesser größer oder kleiner machen — eine zu eng gedruckte Bohrung, einen zu lockeren Stift —, die Fläche drumherum folgt, nichts reißt auf oder schiebt sich durch',
+  'mesh.bore.name': 'Lochgröße',
+  'mesh.bore.info.title': 'Lochgröße',
+  'mesh.bore.info.what': 'Findet jede runde Bohrung und jeden Zapfen im Netz — eine Zylinderwand, die fast ganz um ihre Achse reicht — und zeichnet sie grün auf dem Bauteil. Klick eine an, gib den Durchmesser ein, den sie haben soll, und sie bekommt diese Größe.',
+  'mesh.bore.info.how': 'Die Wand rückt gerade von ihrer Achse weg oder auf sie zu, so bleibt eine facettierte Bohrung dasselbe Vieleck auf dem neuen Kreis und ein Scan behält seine Struktur. Die Fläche drumherum — die Fläche, in der sie sich öffnet, eine Fase, der Boden einer Senkung — folgt über einen Streifen und hält vor jeder anderen Wand an.',
+  'mesh.bore.info.safe': 'Kein Dreieck kommt hinzu oder fällt weg, und das Ergebnis wird geprüft: nichts umgeklappt, nichts durchstoßen. Eine Größe, die nicht passt, wird abgelehnt, mit der größten — oder kleinsten —, die passt.',
+  'mesh.bore.looking': 'Suche runde Bohrungen und Zapfen …',
+  'mesh.bore.found': 'Gefundene Features',
+  'mesh.bore.info.boolean': 'Hinzufügen / Schneiden macht es stattdessen als boolesche Operation: Ein Zylinder mit dem neuen Durchmesser wird aus dem Bauteil geschnitten oder Material hinzugefügt, die Fläche drumherum bewegt sich gar nicht — eine Fase wird bis zur neuen Wand zurückgeschnitten, eine Sacklochbohrung nicht tiefer, ein Zapfen nicht höher, und eine Bohrung, die in eine schräge Fläche ausläuft, endet entlang dieser Fläche. Das Netz muss geschlossen sein.',
+  'mesh.bore.mode': 'Wie',
+  'mesh.bore.mode.label': 'Wie die Größe geändert wird',
+  'mesh.bore.mode.move': 'Wand verschieben',
+  'mesh.bore.mode.move.title': 'Die Wand nach außen oder innen verschieben, die Fläche drumherum folgt — kein Dreieck kommt hinzu oder fällt weg',
+  'mesh.bore.mode.boolean': 'Hinzufügen / Schneiden',
+  'mesh.bore.mode.boolean.title': 'Einen Zylinder mit dem neuen Durchmesser aus dem Bauteil schneiden oder Material hinzufügen, als boolesche Operation — die Fläche drumherum bleibt, wo sie ist; das Netz muss geschlossen sein',
+  'mesh.history.setBoreMode': 'wählen, wie ein Loch geändert wird',
+  'mesh.status.resized.hole.boolean': 'Bohrung per boolescher Operation auf {to} gebracht, vorher {from}.',
+  'mesh.status.resized.boss.boolean': 'Zapfen per boolescher Operation auf {to} gebracht, vorher {from}.',
+  'mesh.copy.edit.bore.hole.boolean': 'Bohrung Ø{from} per boolescher Operation auf Ø{to} gebracht',
+  'mesh.copy.edit.bore.boss.boolean': 'Zapfen Ø{from} per boolescher Operation auf Ø{to} gebracht',
+  'mesh.bore.none': 'Keine runde Bohrung und kein Zapfen gefunden. Eine Verrundung oder das runde Ende eines Langlochs zählt nicht: Sie reicht nicht weit genug herum.',
+  'mesh.bore.hint': '<b>Klick</b> eine Bohrung oder einen Zapfen auf dem Bauteil an — sie sind grün gezeichnet.',
+  'mesh.bore.current': 'Durchmesser jetzt',
+  'mesh.bore.diameter': 'Neuer Durchmesser',
+  'mesh.bore.diameter.hint': 'Der Durchmesser, den die Bohrung oder der Zapfen bekommen soll. Eine facettierte behält ihre Ecken auf dem neuen Kreis.',
+  'mesh.bore.run.hole': 'Bohrung ändern',
+  'mesh.bore.run.boss': 'Zapfen ändern',
+  'mesh.bore.running': 'Ändere …',
+  'mesh.bore.label': 'Ø{diameter}',
+  'mesh.bore.progress': 'Suche runde Bohrungen und Zapfen …',
+  'mesh.bore.resizing': 'Ändere die Größe …',
+  'mesh.history.bore': 'Lochgröße ändern',
+  'mesh.session.bore.pick': 'Wähl zuerst eine Bohrung oder einen Zapfen — klick sie auf dem Bauteil an — und gib den Durchmesser ein, den sie haben soll.',
+  'mesh.status.resizing': 'Größe wird geändert …',
+  'mesh.status.resized.hole': 'Bohrung auf {to} gebracht, vorher {from}; die Fläche drumherum ist an {n} Punkten gefolgt.',
+  'mesh.status.resized.boss': 'Zapfen auf {to} gebracht, vorher {from}; die Fläche drumherum ist an {n} Punkten gefolgt.',
+  'mesh.copy.edit.bore.hole': 'Bohrung Ø{from} auf Ø{to} gebracht',
+  'mesh.copy.edit.bore.boss': 'Zapfen Ø{from} auf Ø{to} gebracht',
+
+  // ---- Lochgröße: Ablehnungen ------------------------------------------------
+  'mesh.bore.error.none': 'Dort ist keine runde Bohrung und kein Zapfen mehr — wähl einen der gefundenen.',
+  'mesh.bore.error.size': 'Gib einen Durchmesser über null an.',
+  'mesh.bore.error.same': 'Er hat diese Größe schon.',
+  'mesh.bore.error.stuck.hole': 'Diese Bohrung lässt sich nicht ändern: Die Fläche um sie herum hat keinen Platz, ihr zu folgen.',
+  'mesh.bore.error.stuck.boss': 'Dieser Zapfen lässt sich nicht ändern: Die Fläche um ihn herum hat keinen Platz, ihm zu folgen.',
+  'mesh.bore.error.largest.hole': 'Damit liefe die Bohrung in die Fläche um sie herum. {diameter} ist das Größte, was geht.',
+  'mesh.bore.error.largest.boss': 'Damit liefe der Zapfen in die Fläche um ihn herum. {diameter} ist das Größte, was geht.',
+  'mesh.bore.error.smallest.hole': 'Damit legte sich die Fläche um die Bohrung über sich selbst. {diameter} ist das Kleinste, was geht.',
+  'mesh.bore.error.smallest.boss': 'Damit legte sich die Fläche um den Zapfen über sich selbst. {diameter} ist das Kleinste, was geht.',
+} satisfies Translation<typeof en>

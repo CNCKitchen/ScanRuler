@@ -63,6 +63,7 @@ function settingsOut(m: MeshState = useMeshTools.getState()) {
     fillHoles: { size: m.holeSize, patch: m.fillMode },
     smooth: { size: m.smoothSize, limit: m.smoothLimit, keepEdges: m.smoothEdges, scope: m.smoothScope },
     densify: { maxEdge: m.densifyEdge },
+    holeSize: { mode: m.boreMode, chosen: m.boreAt, diameter: m.boreDiameter, ...(m.boreSurvey ? { found: m.boreSurvey.length } : {}) },
     offset: { direction: m.offsetDirection, distance: m.offsetDistance, scope: m.offsetScope },
     boolean: { op: m.boolOp, solids: m.boolSolids },
     shell: { thickness: m.shellThickness, side: m.shellSide },

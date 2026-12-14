@@ -41,9 +41,10 @@ import { fmtLen, fmtVol, type DisplayUnits } from '../../../src/core/units'
 import { typedLen } from '../ui/meshFormat'
 import type { Words } from '../../../src/i18n'
 import { msg } from '../words'
+import { pickBore, type Bore, type BoreKind, type BoreMode, type BorePick } from '../core/bores'
 
 /** The tool in hand. */
-export type MeshTool = 'reduce' | 'islands' | 'delete' | 'flip' | 'cut' | 'mirror' | 'stretch' | 'pattern' | 'holes' | 'smooth' | 'densify' | 'offset' | 'boolean' | 'trim' | 'shell' | 'scale' | 'wrap'
+export type MeshTool = 'reduce' | 'islands' | 'delete' | 'flip' | 'cut' | 'mirror' | 'stretch' | 'pattern' | 'holes' | 'smooth' | 'densify' | 'offset' | 'boolean' | 'trim' | 'shell' | 'scale' | 'wrap' | 'bore'
 
 /** What the viewport shows of a reduction: the reduced mesh with its
  *  triangles drawn, the scan painted with how far the reduced mesh strays
@@ -137,6 +138,9 @@ export type ScanEdit =
   /** The triangles cut until no edge was longer than maxEdge, mm; the
    *  vertices it added and the triangles there are now. */
   | { kind: 'densify'; maxEdge: number; added: number; triangles: number }
+  /** A bore made another size: a hole or a boss, its diameter before and
+   *  after, mm. */
+  | { kind: 'bore'; bore: BoreKind; from: number; to: number; mode?: BoreMode }
   | {
       kind: 'boolean'
       op: BooleanOp
@@ -220,7 +224,7 @@ export const MESH_SETTINGS = [
   'stretchAmount', 'stretchScope', 'stretchPiece', 'patternAlong', 'patternAt', 'patternAtAuto', 'patternCount', 'holeSize', 'holeSizeAuto', 'fillMode', 'smoothScope', 'smoothSize', 'smoothSizeAuto', 'smoothLimit', 'smoothLimitAuto',
   'smoothEdges', 'densifyEdge', 'densifyEdgeAuto', 'offsetScope', 'offsetDirection', 'offsetDistance', 'boolOp', 'boolSolids', 'trimSolid', 'trimOffset', 'trimDepth',
   'trimFlip', 'shellThickness', 'shellThicknessAuto', 'shellSide', 'scaleFactor', 'scaleMinWall', 'scaleMinTopBottom', 'scaleGrow',
-  'wrapGap', 'wrapGapAuto', 'wrapGrow', 'wrapEdges',
+  'wrapGap', 'wrapGapAuto', 'wrapGrow', 'wrapEdges', 'boreMode',
 ] as const
 
 /** The smallest and largest scale Smart scale takes: past these it is a
@@ -475,6 +479,19 @@ interface MeshState {
   densifyEdge: number
   densifyEdgeAuto: boolean
 
+  // ---- Hole size -----------------------------------------------------------------------
+  /** The mesh's round holes and bosses — null while being looked for, or
+   *  with no scan. */
+  boreSurvey: Bore[] | null
+  boreSurveyVersion: number
+  /** The bore chosen, by its middle and its size: found again in each
+   *  survey of the mesh, the one it was made into after a resize. */
+  boreAt: BorePick | null
+  /** The diameter typed for it, mm — null until one is. */
+  boreDiameter: number | null
+  /** Its wall moved, or material cut away or added. */
+  boreMode: BoreMode
+
   // ---- Shrink / expand -------------------------------------------------------------
   offsetScope: SmoothScope
   offsetDirection: OffsetDirection
@@ -655,6 +672,11 @@ interface MeshState {
   setSmoothLimit: (v: number) => void
   setSmoothEdges: (on: boolean) => void
   setDensifyEdge: (v: number) => void
+  setBoreSurvey: (bores: Bore[] | null) => void
+  /** Choose a bore — or none — the diameter typed for the last one let go. */
+  chooseBore: (pick: BorePick | null) => void
+  setBoreDiameter: (v: number | null) => void
+  setBoreMode: (mode: BoreMode) => void
   setOffsetScope: (scope: SmoothScope) => void
   setOffsetDirection: (direction: OffsetDirection) => void
   setOffsetDistance: (v: number) => void
@@ -719,6 +741,9 @@ const CLEARED = {
   surveyFailed: null,
   surveyAttempt: 0,
   holeSurvey: null,
+  boreSurvey: null,
+  boreAt: null,
+  boreDiameter: null,
   cutPreview: null,
   boolClosed: null,
   shellSurvey: null,
@@ -767,6 +792,7 @@ export const useMeshTools = create<MeshState>()((set) => ({
   resultVersion: 0,
   surveyVersion: 0,
   holeSurveyVersion: 0,
+  boreSurveyVersion: 0,
   copyVersion: 0,
   copyDeviation: false,
   copyDeviationVersion: 0,
@@ -810,6 +836,7 @@ export const useMeshTools = create<MeshState>()((set) => ({
 
   densifyEdge: 1,
   densifyEdgeAuto: true,
+  boreMode: 'move',
 
   offsetScope: 'all',
   offsetDirection: 'expand',
@@ -961,6 +988,14 @@ export const useMeshTools = create<MeshState>()((set) => ({
   setSmoothEdges: (smoothEdges) => set({ smoothEdges }),
   setDensifyEdge: (v) => set({ densifyEdge: Math.max(1e-3, v), densifyEdgeAuto: false }),
 
+  setBoreSurvey: (boreSurvey) => set((s) => ({ boreSurvey, boreSurveyVersion: s.boreSurveyVersion + 1 })),
+
+  chooseBore: (boreAt) => set({ boreAt, boreDiameter: null }),
+
+  setBoreDiameter: (v) => set({ boreDiameter: v === null || !Number.isFinite(v) ? null : Math.max(1e-3, v) }),
+
+  setBoreMode: (boreMode) => set({ boreMode }),
+
   setOffsetScope: (offsetScope) => set({ offsetScope }),
 
   setOffsetDirection: (offsetDirection) => set({ offsetDirection }),
@@ -1074,6 +1109,7 @@ export const useMeshTools = create<MeshState>()((set) => ({
       wrapVersion: s.wrapVersion + 1,
       surveyVersion: s.surveyVersion + 1,
       holeSurveyVersion: s.holeSurveyVersion + 1,
+      boreSurveyVersion: s.boreSurveyVersion + 1,
       copyVersion: s.copyVersion + 1,
       copyDeviationVersion: s.copyDeviationVersion + 1,
       // An element the plane was taken across belonged to the last scan.
@@ -1166,6 +1202,11 @@ export function scanEditText(e: ScanEdit, units: DisplayUnits = 'mm'): Words {
       return msg(e.region ? 'mesh.copy.edit.smooth.region' : 'mesh.copy.edit.smooth', { size: len(e.size), limit: len(e.limit) })
     case 'densify':
       return msg('mesh.copy.edit.densify', { size: len(e.maxEdge) })
+    case 'bore':
+      return msg(
+        e.mode === 'boolean' ? (e.bore === 'hole' ? 'mesh.copy.edit.bore.hole.boolean' : 'mesh.copy.edit.bore.boss.boolean') : e.bore === 'hole' ? 'mesh.copy.edit.bore.hole' : 'mesh.copy.edit.bore.boss',
+        { from: fmtLen(e.from, units, 2), to: fmtLen(e.to, units, 2) },
+      )
     case 'boolean':
       return msg(`mesh.copy.edit.boolean.${e.op}`, { solid: e.solid })
     case 'offset': {
@@ -1210,6 +1251,8 @@ export function scanEditFigure(e: ScanEdit, units: DisplayUnits = 'mm'): string 
       return `≤ ${fmtLen(e.maxMove, units, 3)}`
     case 'densify':
       return `${count(e.triangles)} △`
+    case 'bore':
+      return `Ø ${e.to >= e.from ? '+' : '−'}${fmtLen(Math.abs(e.to - e.from), units, 2)}`
     case 'boolean':
       return `${e.volume >= 0 ? '+' : '−'}${fmtVol(Math.abs(e.volume), units, 1)}`
     case 'offset':
@@ -1223,4 +1266,10 @@ export function scanEditFigure(e: ScanEdit, units: DisplayUnits = 'mm'): string 
     case 'wrap':
       return `${count(e.triangles)} △`
   }
+}
+
+/** The bore the panel has chosen, by its place in the survey — −1 for none,
+ *  or none of the survey's. */
+export function chosenBore(s: Pick<MeshState, 'boreSurvey' | 'boreAt'>): number {
+  return s.boreSurvey && s.boreAt ? pickBore(s.boreSurvey, s.boreAt) : -1
 }

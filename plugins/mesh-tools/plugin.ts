@@ -29,7 +29,7 @@ const SETTING_ACTIONS = [
   'setHoleSize', 'setFillMode', 'setSmoothScope', 'setSmoothSize', 'setSmoothLimit', 'setSmoothEdges', 'setOffsetScope',
   'setOffsetDirection', 'setOffsetDistance', 'setBoolOp', 'toggleBoolSolid', 'setBoolSolids', 'setTrimSolid', 'toggleTrimSolid',
   'setTrimOffset', 'setTrimDepth', 'setTrimFlip', 'setShellThickness', 'setShellSide', 'setScaleFactor', 'setScaleMinWall', 'setScaleMinTopBottom',
-  'setScaleGrow', 'setWrapGap', 'setWrapGrow', 'setWrapEdges',
+  'setScaleGrow', 'setWrapGap', 'setWrapGrow', 'setWrapEdges', 'setBoreMode',
 ] as const
 
 const plugin: ScanRulerPlugin = {
@@ -78,6 +78,11 @@ const plugin: ScanRulerPlugin = {
         const next = patternStepped(m, e.key === '+' || e.key === '=' ? 1 : -1)
         if (next === null || m.editing || m.patternStatus !== 'ready') return false
         m.setPatternCount(next)
+        return true
+      }
+      // Escape lets the bore Hole size has chosen go, before the tool.
+      if (e.key === 'Escape' && m.tool === 'bore' && m.boreAt !== null && !m.editing) {
+        m.chooseBore(null)
         return true
       }
       // Escape stops a wrap being worked out.

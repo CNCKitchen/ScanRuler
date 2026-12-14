@@ -2,7 +2,7 @@
 // The Mesh Tools workspace's commands — what an agent cleans a scan up,
 // edits it and reduces it through (src/commands), registered from the
 // plugin's install() under `mesh`, the workspace's id: mesh.cut,
-// mesh.mirror, mesh.stretch, mesh.magic_extend, mesh.fill_holes, mesh.wrap and the rest. Each is the panel's own code path: the
+// mesh.mirror, mesh.stretch, mesh.magic_extend, mesh.fill_holes, mesh.resize_bore, mesh.wrap and the rest. Each is the panel's own code path: the
 // tool put in hand, its settings set through the store as the panel's
 // fields set them, and the verb the panel's button runs
 // (meshToolsSession.ts) run inside one step of the undo history
@@ -30,6 +30,7 @@ import { cutPlaneOf } from '../core/cutPlane'
 import { summarizeCopyDeviation } from '../core/edit'
 import type { BooleanOp } from '../core/boolean'
 import type { FillMode } from '../core/fillHoles'
+import type { BoreMode } from '../core/bores'
 import type { ThickenSide } from '../core/offset'
 import type { GrowSide } from '../core/smartScale'
 import type { WrapEdges } from '../core/wrap'
@@ -278,6 +279,7 @@ async function editAnswer(landed: EditLanded): Promise<Json> {
 }
 
 const sizeIn = (what: string) => num(what, { exclusiveMinimum: 0 })
+const round6 = (v: number) => Math.round(v * 1e6) / 1e6
 const noInput = obj({})
 
 // ---- reading the mesh -----------------------------------------------------------------
@@ -722,6 +724,56 @@ const fillHoles: Command<{ size?: number; patch?: FillMode; at?: Vec3 }> = {
     ),
 }
 
+const findBores: Command = {
+  name: 'find_bores',
+  title: 'Find the round holes and bosses',
+  description:
+    'List the round holes and bosses of the mesh the workspace works on: every cylinder wall that goes at least 250° round its axis — a fillet along an edge or a slot’s rounded end does not. Each: kind (hole or boss), at (the middle of its axis, mm — what mesh.resize_bore takes), axis, diameter and length (mm), sweep (degrees round), rms (how far its points scatter off the cylinder, mm) and its wall’s triangles; the largest wall first. Finds faceted CAD holes by the round their corners lie on, a heptagon as well as a 96-gon. Changes nothing. Feeds mesh.resize_bore.',
+  input: noInput,
+  readOnly: true,
+  run: async () => {
+    requireScan()
+    const { bores } = await client().surveyBores()
+    return {
+      bores: bores.map((b) => ({
+        kind: b.kind,
+        at: b.center.map(round6),
+        axis: b.axis.map(round6),
+        diameter: round6(2 * b.radius),
+        length: round6(b.length),
+        sweep: Math.round(b.sweep * 10) / 10,
+        rms: round6(b.sigma),
+        triangles: b.triangles,
+      })),
+    }
+  },
+}
+
+const resizeBore: Command<{ at: Vec3; diameter: number; current?: number; mode?: BoreMode }> = {
+  name: 'resize_bore',
+  title: 'Resize a hole or boss',
+  description:
+    'Make a round hole or boss another diameter: a hole printed too tight opened up, a pin made to fit. at names it — a point on its axis, its middle as mesh.find_bores gives it; current, its diameter now, tells two on one axis apart (a counterbore and its hole). Its wall moves straight out from the axis, or in, so a faceted hole stays the same polygon on the new circle and a scan keeps its scatter; the surface round it (the face it opens in, a chamfer, a counterbore’s floor) follows across a band that stops short of any other wall. No vertex is added or taken and the result is checked: no triangle turned over and none cut through another. A size that does not fit is refused, the error naming the largest or smallest that does. mode: "boolean" instead cuts a cylinder (or tube) of the new diameter out of the part, or adds one, the surface round it not moved — a chamfer cut back to the new wall, a blind hole not deepened, a boss not made taller; a CAD polygon keeps its sides. It needs the mesh closed. mode defaults to the panel’s, move to start. Edits the copy. One undo step. Returns the edit (the diameter before and after) and the mesh after it.',
+  input: obj(
+    {
+      at: vec3('A point on the bore’s axis — its middle from mesh.find_bores, mm.'),
+      diameter: sizeIn('The diameter it is to have, mm.'),
+      current: sizeIn('Its diameter now, mm, to tell two bores on one axis apart.'),
+      mode: enumOf(['move', 'boolean'] as BoreMode[], 'move moves the wall; boolean cuts or adds material.'),
+    },
+    ['at', 'diameter'],
+  ),
+  history: false,
+  run: async ({ at, diameter, current, mode }) =>
+    editAnswer(
+      await step('resize a hole', 'Resizing', async () => {
+        inHand('bore')
+        if (mode !== undefined) m().setBoreMode(mode)
+        return session().resizeBore({ center: at, ...(current !== undefined ? { diameter: current } : {}) }, diameter, { inStep: true })
+      }, true),
+    ),
+}
+
 const smooth: Command<{ size?: number; limit?: number; keepEdges?: boolean; region?: RegionIn }> = {
   name: 'smooth',
   title: 'Smooth the mesh',
@@ -1129,6 +1181,8 @@ export const meshCommands = [
   findPatterns,
   magicExtend,
   fillHoles,
+  findBores,
+  resizeBore,
   smooth,
   densify,
   offset,
