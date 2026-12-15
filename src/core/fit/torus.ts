@@ -134,6 +134,8 @@ export function refineTorusGeometric(positions: Float32Array, idx: ArrayLike<num
     return { cx: base.cx + p[0], cy: base.cy + p[1], cz: base.cz + p[2], ax, ay, az, R: base.R + p[5], r: base.r + p[6] }
   }
   const scale = Math.max(t.R, t.r, 1e-3)
+  const models = new Float64Array(8 * 2 * P)
+  const off = new Float64Array(2 * P)
   for (let iter = 0; iter < maxIter; iter++) {
     const jtj = new Float64Array(P * P)
     const jtf = new Float64Array(P)
@@ -151,14 +153,62 @@ export function refineTorusGeometric(positions: Float32Array, idx: ArrayLike<num
       step[a] = -step[a]
       minus.push(apply(t, step))
     }
+    // The perturbed models side by side, eight numbers each: torusResidual()
+    // of each, by the same sums, for every point.
+    for (let a = 0; a < P; a++) {
+      for (let side = 0; side < 2; side++) {
+        const m = side === 0 ? plus[a] : minus[a]
+        const o = 8 * (2 * a + side)
+        models[o] = m.cx
+        models[o + 1] = m.cy
+        models[o + 2] = m.cz
+        models[o + 3] = m.ax
+        models[o + 4] = m.ay
+        models[o + 5] = m.az
+        models[o + 6] = m.R
+        models[o + 7] = m.r
+      }
+    }
+    // The last two parameters are the radii: their four models have one
+    // centre and one axis, and differ in R or in r alone. Where they do (to
+    // the bit), the point's place about that axis is worked out once for
+    // the four.
+    let alike = plus[5].r === minus[5].r && plus[6].R === minus[6].R
+    for (let k = 0; k < 6 && alike; k++) alike = models[80 + k] === models[88 + k] && models[80 + k] === models[96 + k] && models[80 + k] === models[104 + k]
+    const each = alike ? 10 : 14
+    const tilt = 2 * (h / scale), shift = 2 * h
     for (let i = 0; i < n; i++) {
       const j = idx[i] * 3
       const x = positions[j], y = positions[j + 1], z = positions[j + 2]
       const e = torusResidual(t, x, y, z)
       if (!Number.isFinite(e)) continue
-      for (let a = 0; a < P; a++) {
-        const d = a >= 3 && a <= 4 ? h / scale : h
-        row[a] = (torusResidual(plus[a], x, y, z) - torusResidual(minus[a], x, y, z)) / (2 * d)
+      for (let k = 0; k < each; k++) {
+        const o = 8 * k
+        const dx = x - models[o], dy = y - models[o + 1], dz = z - models[o + 2]
+        const ax = models[o + 3], ay = models[o + 4], az = models[o + 5]
+        const along = dx * ax + dy * ay + dz * az
+        const rx = dx - along * ax, ry = dy - along * ay, rz = dz - along * az
+        const rho = Math.sqrt(rx * rx + ry * ry + rz * rz)
+        off[k] = Math.sqrt((rho - models[o + 6]) ** 2 + along * along) - models[o + 7]
+      }
+      row[0] = (off[0] - off[1]) / shift
+      row[1] = (off[2] - off[3]) / shift
+      row[2] = (off[4] - off[5]) / shift
+      row[3] = (off[6] - off[7]) / tilt
+      row[4] = (off[8] - off[9]) / tilt
+      if (alike) {
+        const dx = x - models[80], dy = y - models[81], dz = z - models[82]
+        const ax = models[83], ay = models[84], az = models[85]
+        const along = dx * ax + dy * ay + dz * az
+        const rx = dx - along * ax, ry = dy - along * ay, rz = dz - along * az
+        const rho = Math.sqrt(rx * rx + ry * ry + rz * rz)
+        const r5 = models[87]
+        row[5] = (Math.sqrt((rho - models[86]) ** 2 + along * along) - r5 - (Math.sqrt((rho - models[94]) ** 2 + along * along) - r5)) / shift
+        const tube = Math.sqrt((rho - models[102]) ** 2 + along * along)
+        row[6] = (tube - models[103] - (tube - models[111])) / shift
+      } else {
+        row[5] = (off[10] - off[11]) / shift
+        row[6] = (off[12] - off[13]) / shift
       }
       for (let a = 0; a < P; a++) {
         jtf[a] += row[a] * e

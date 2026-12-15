@@ -5,6 +5,14 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.15.3 — 2026-12-15
+
+- **Faster fits** (2026-12-15). Fitting a circle, a cylinder, a cone or a
+  torus to points takes less time: the refinement no longer makes a small
+  array for every point on every pass, and a median is found by selection
+  where it was found by sorting. The arithmetic is the same, in the same
+  order, so every fit comes out as it did.
+
 ## 0.15.2 — 2026-12-14
 
 - **Hole size, in Mesh Tools** (2026-12-13). A new tool makes a round hole

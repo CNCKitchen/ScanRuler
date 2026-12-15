@@ -36,12 +36,22 @@ function radial(c: Cylinder, x: number, y: number, z: number): { e: number; wx: 
   return { e: rho - c.r, wx: wx / rho, wy: wy / rho, wz: wz / rho, t }
 }
 
+/** radial()'s distance alone, by the same sums. */
 export function cylinderResidual(c: Cylinder, x: number, y: number, z: number): number {
-  return radial(c, x, y, z).e
+  const qx = x - c.px
+  const qy = y - c.py
+  const qz = z - c.pz
+  const t = qx * c.ax + qy * c.ay + qz * c.az
+  const wx = qx - t * c.ax
+  const wy = qy - t * c.ay
+  const wz = qz - t * c.az
+  const rho = Math.sqrt(wx * wx + wy * wy + wz * wz)
+  if (!(rho > 1e-12)) return NaN
+  return rho - c.r
 }
 
 function rms(positions: Float32Array, idx: ArrayLike<number>, c: Cylinder): number {
-  return rmsOver(positions, idx, (x, y, z) => radial(c, x, y, z).e)
+  return rmsOver(positions, idx, (x, y, z) => cylinderResidual(c, x, y, z))
 }
 
 /** Axis direction from surface normals. Every normal of a cylinder is
@@ -131,26 +141,81 @@ export function refineCylinderGeometric(
     const [u, v] = orthoBasis([c.ax, c.ay, c.az])
     const jtj = new Float64Array(k * k)
     const jtf = new Float64Array(k)
-    const row = new Float64Array(5)
+    const sums = new Float64Array(5)
+    let f0 = 0, f1 = 0, f2 = 0, f3 = 0, f4 = 0
+    let j00 = 0, j01 = 0, j02 = 0, j03 = 0, j04 = 0, j11 = 0, j12 = 0, j13 = 0, j14 = 0, j22 = 0, j23 = 0, j24 = 0, j33 = 0, j34 = 0, j44 = 0
     let m = 0
 
     for (let i = 0; i < n; i++) {
       const j = idx[i] * 3
-      const { e, wx, wy, wz, t } = radial(c, positions[j], positions[j + 1], positions[j + 2])
+      // radial(), in place: this loop is run for every point at every step
+      // of every fit.
+      const qx = positions[j] - c.px
+      const qy = positions[j + 1] - c.py
+      const qz = positions[j + 2] - c.pz
+      const t = qx * c.ax + qy * c.ay + qz * c.az
+      let wx = qx - t * c.ax
+      let wy = qy - t * c.ay
+      let wz = qz - t * c.az
+      const rho = Math.sqrt(wx * wx + wy * wy + wz * wz)
+      if (!(rho > 1e-12)) continue
+      const e = rho - c.r
       if (!Number.isFinite(e)) continue
+      wx /= rho
+      wy /= rho
+      wz /= rho
       const su = wx * u[0] + wy * u[1] + wz * u[2]
       const sv = wx * v[0] + wy * v[1] + wz * v[2]
-      row[0] = -su
-      row[1] = -sv
-      row[2] = -t * su
-      row[3] = -t * sv
-      row[4] = -1
-      for (let a = 0; a < k; a++) {
-        jtf[a] += row[a] * e
-        for (let b = a; b < k; b++) jtj[a * k + b] += row[a] * row[b]
-      }
+      const r0 = -su
+      const r1 = -sv
+      const r2 = -t * su
+      const r3 = -t * sv
+      const r4 = -1
+      // JᵀJ's upper half and Jᵀe, a sum each (the last row and column are
+      // the radius's, left out below where it is held).
+      f0 += r0 * e
+      f1 += r1 * e
+      f2 += r2 * e
+      f3 += r3 * e
+      f4 += r4 * e
+      j00 += r0 * r0
+      j01 += r0 * r1
+      j02 += r0 * r2
+      j03 += r0 * r3
+      j04 += r0 * r4
+      j11 += r1 * r1
+      j12 += r1 * r2
+      j13 += r1 * r3
+      j14 += r1 * r4
+      j22 += r2 * r2
+      j23 += r2 * r3
+      j24 += r2 * r4
+      j33 += r3 * r3
+      j34 += r3 * r4
+      j44 += r4 * r4
       m++
     }
+    sums[0] = f0
+    sums[1] = f1
+    sums[2] = f2
+    sums[3] = f3
+    sums[4] = f4
+    for (let a = 0; a < k; a++) jtf[a] = sums[a]
+    if (0 < k) jtj[0 * k + 0] = j00
+    if (1 < k) jtj[0 * k + 1] = j01
+    if (2 < k) jtj[0 * k + 2] = j02
+    if (3 < k) jtj[0 * k + 3] = j03
+    if (4 < k) jtj[0 * k + 4] = j04
+    if (1 < k) jtj[1 * k + 1] = j11
+    if (2 < k) jtj[1 * k + 2] = j12
+    if (3 < k) jtj[1 * k + 3] = j13
+    if (4 < k) jtj[1 * k + 4] = j14
+    if (2 < k) jtj[2 * k + 2] = j22
+    if (3 < k) jtj[2 * k + 3] = j23
+    if (4 < k) jtj[2 * k + 4] = j24
+    if (3 < k) jtj[3 * k + 3] = j33
+    if (4 < k) jtj[3 * k + 4] = j34
+    if (4 < k) jtj[4 * k + 4] = j44
     if (m < 6) break
     for (let a = 0; a < k; a++) for (let b = 0; b < a; b++) jtj[a * k + b] = jtj[b * k + a]
 
