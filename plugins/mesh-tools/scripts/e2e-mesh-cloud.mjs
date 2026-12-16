@@ -39,7 +39,8 @@ writeFileSync(file, tube.bytes)
 const state = (page) =>
   page.evaluate(async () => {
     const s = (await import('/src/state/store.ts')).useStore.getState()
-    return { cloud: s.scanIsCloud, vertices: s.vertexCount, triangles: s.triangleCount, busy: s.busy, status: s.statusText }
+    const { english } = await import('/src/i18n/index.ts')
+    return { cloud: s.scanIsCloud, vertices: s.vertexCount, triangles: s.triangleCount, busy: s.busy, status: s.statusText == null ? null : english(s.statusText) }
   })
 
 const { browser, page, consoleErrors } = await launchApp({ width: 1600, height: 1000 })

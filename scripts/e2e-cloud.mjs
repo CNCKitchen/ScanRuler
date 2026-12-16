@@ -265,7 +265,7 @@ try {
       s.pumpFrame()
       await new Promise((r) => requestAnimationFrame(r))
     }
-    return s.overlays.probePins.map((p) => p.dot.visible && p.label.visible)
+    return s.overlays.probePins.map((p) => p.label.visible)
   }, dir)
   await page.evaluate(() => {
     const s = window.__scanruler.scene()

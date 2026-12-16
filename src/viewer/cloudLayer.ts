@@ -12,7 +12,7 @@
 
 import * as THREE from 'three'
 import { DEFLECT_GLSL_VERTEX, DEFLECT_GLSL_VERTEX_BODY, type DeflectionUniform } from './deflection'
-import { PAINT_GLSL_FRAGMENT, PAINT_GLSL_PREAMBLE, PAINT_GLSL_VERTEX, PAINT_GLSL_VERTEX_BODY, type PaintUniform } from './paintTint'
+import { MASK_WHOLE_GLSL, PAINT_GLSL_FRAGMENT, PAINT_GLSL_PREAMBLE, PAINT_GLSL_VERTEX, PAINT_GLSL_VERTEX_BODY, type PaintUniform } from './paintTint'
 import { TINT_GLSL_FRAGMENT, TINT_GLSL_PREAMBLE, TINT_GLSL_VERTEX, TINT_GLSL_VERTEX_BODY, type SurfaceOwnUniform, type SurfaceUniform } from './regionTint'
 
 /** A splat's diameter in spacings. Neighbours sit about one spacing apart;
@@ -69,7 +69,7 @@ void main() {
 // trusted to face out, and the mesh is drawn double-sided for the same
 // reason.
 const FRAGMENT = `
-${TINT_GLSL_PREAMBLE}${PAINT_GLSL_PREAMBLE}
+${TINT_GLSL_PREAMBLE}${PAINT_GLSL_PREAMBLE}${MASK_WHOLE_GLSL}
 uniform float uOpacity;
 varying vec3 vNormal;
 varying vec3 vColor;
