@@ -5,7 +5,7 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
-## Unreleased
+## 0.15.5 — 2026-12-16
 
 - **Two bodies that touch stay two** (2026-12-16). Where two bodies of
   one file meet face to face, each meshed its own way (the two halves of a
