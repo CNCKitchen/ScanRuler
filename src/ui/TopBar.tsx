@@ -23,6 +23,7 @@ import { bundleFiles } from '../app/scanFiles'
 import { PROJECT_ACCEPT, PROJECT_EXTENSION, projectStem } from '../core/project/manifest'
 import { holdsProject, isProjectFile } from '../app/useProject'
 import { APP_VERSION } from '../version'
+import { watchWorkspaceAvailability, workspaceUnavailable } from '../app/workspaceAvailability'
 import type { RecoveryStatus } from '../app/useRecovery'
 
 const GITHUB_URL = 'https://github.com/CNCKitchen/scanruler'
@@ -193,6 +194,10 @@ export function TopBar({
 }) {
   const t = useT()
   const fileName = useStore((s) => s.fileName)
+  // Read in render: the bar redraws when the scan turns into a cloud.
+  const unavailable = workspaceUnavailable
+  useEffect(() => watchWorkspaceAvailability(), [])
+  const scanIsCloud = useStore((s) => s.scanIsCloud)
   const triangleCount = useStore((s) => s.triangleCount)
   const vertexCount = useStore((s) => s.vertexCount)
   const busy = useStore((s) => s.busy)
@@ -258,9 +263,9 @@ export function TopBar({
             data-test={`workspace-${w.id}`}
             aria-selected={workspace === w.id}
             className={workspace === w.id ? 'on' : undefined}
-            title={`${t.words(w.label)}\n${t.words(w.title)}`}
+            title={unavailable(w.id) ?? `${t.words(w.label)}\n${t.words(w.title)}`}
             aria-label={t.words(w.label)}
-            disabled={picking}
+            disabled={picking || unavailable(w.id) !== null}
             onClick={() => setWorkspace(w.id)}
           >
             <Icon name={w.icon} size={16} />
@@ -273,7 +278,9 @@ export function TopBar({
         <div className="partchip file-info" title={fileName}>
           <b>{fileName}</b>
           <span>
-            {t('shell.part.counts', { triangles: t('number.count', { n: triangleCount }), vertices: t('number.count', { n: vertexCount }) })}
+            {scanIsCloud
+              ? t('shell.part.points', { points: t('number.count', { n: vertexCount }) })
+              : t('shell.part.counts', { triangles: t('number.count', { n: triangleCount }), vertices: t('number.count', { n: vertexCount }) })}
           </span>
         </div>
       )}

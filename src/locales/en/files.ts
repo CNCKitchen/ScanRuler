@@ -36,6 +36,16 @@ export default {
   'project.schema': 'Unsupported project schema version.',
   'project.malformed': 'Malformed project: {what}.',
   'project.tooLarge': 'The project exceeds the supported archive size limits.',
+  'project.tooLarge.why': 'The project exceeds the supported archive size limits — {why}.',
+  'project.tooLarge.save': 'The project exceeds the supported archive size limits — {why}. Make the scan or the reference smaller, and save again.',
+  'project.limit.files': 'it holds {count} files, and a project holds at most {max}',
+  'project.limit.manifest': 'its {name} is {size}, past the {limit} it may be',
+  'project.limit.entry': '{name} in it is {size}, and one file in a project is at most {limit}',
+  'project.limit.total': 'it holds {size} of files, and a project holds at most {limit}',
+  'project.pluginBusy.open': 'Wait for the work in progress to finish before opening a project — {busy}.',
+  'project.pluginBusy.new': 'Wait for the work in progress to finish before starting a new project — {busy}.',
+  'project.heldCloud.thinned': 'The scan is saved as the {n} points it was thinned to, not the original {name}.',
+  'project.heldCloud.read': 'The scan is saved as the {n} points read from {name}, not the {size} file itself.',
   'project.missing': 'Project is missing {member}.',
   'project.badMember': 'The project cannot hold a file named "{name}".',
 
@@ -44,6 +54,8 @@ export default {
   'recovery.saving': 'Saving local checkpoint…',
   'recovery.saved': 'Local checkpoint saved',
   'recovery.failed': 'Recovery failed: {why}',
+  'recovery.failed.kept': 'Recovery failed: {why} The checkpoint is kept.',
+  'recovery.notOpened': 'The checkpoint was not opened; it is kept.',
   'recovery.discardFailed': 'Could not discard checkpoint: {why}',
   /** A checkpoint of work with no scan, image or name to go by. */
   'recovery.unnamed': 'CAD project',
@@ -128,7 +140,7 @@ export default {
 
   'parse.ply.invalid': 'Not a valid PLY file.',
   'parse.ply.noVertexElement': 'PLY file has no vertex element.',
-  'parse.ply.noFaces': 'This PLY contains no faces — point clouds are not supported yet.',
+  'parse.ply.cloudNoNormals': 'This point cloud has no normals — ScanRuler needs them to measure on points.',
   'parse.ply.format': 'Unsupported PLY format "{format}".',
   'parse.ply.noVertices': 'PLY file has no vertices.',
   'parse.ply.type': 'Unsupported PLY type "{type}".',
@@ -170,6 +182,11 @@ export default {
 
   // ---- What the mesh worker says ---------------------------------------------------------
   'worker.noModel': 'No model loaded.',
+  'worker.noCloud': 'No point cloud loaded.',
+  'files.reference.cloud': 'A point cloud cannot be the reference yet — open a mesh or CAD file.',
+  'files.tooLarge': '{name} is {size} — too large to open: a browser reads a file of at most {limit} ({bytes} bytes) in one piece. Decimate or split it in the software that wrote it, and open that.',
+  'files.unreadable.why': '{name} could not be read: {why}.',
+  'files.unreadable.disk': 'the browser could not read it from disk — it may have been moved, changed or deleted, or be locked by another program',
   'worker.noScan': 'No scan loaded.',
   'worker.importGone': 'The prepared import is no longer available.',
   'worker.needBoth': 'Load both a scan and a reference geometry first.',

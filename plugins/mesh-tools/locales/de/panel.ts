@@ -435,4 +435,12 @@ export default {
   'mesh.status.busy.reducing': 'das Netz wird reduziert',
   'mesh.status.busy.trimming': 'ein Körper wird auf den Scan zugeschnitten',
   'mesh.status.busy.wrapping': 'das Netz wird umhüllt',
+  'mesh.cloud.label': 'Diese Punktwolke vernetzen',
+  'mesh.cloud.progress.grid': 'Punkte werden einsortiert …',
+  'mesh.cloud.progress.distance': 'Abstand zu den Punkten wird gemessen …',
+  'mesh.cloud.progress.march': 'Oberfläche wird abgetastet …',
+  'mesh.cloud.progress.trim': 'Was von den Punkten abliegt, wird beschnitten …',
+  'mesh.history.meshCloud': 'diese Punktwolke vernetzen',
+  'mesh.status.meshingCloud': 'Punktwolke wird vernetzt …',
+  'mesh.status.meshedCloud': 'Die Punktwolke ist jetzt ein Netz — {triangles} Dreiecke, Zellen von {cell}. Strg+Z holt die Punktwolke zurück.',
 } satisfies Translation<typeof en>
