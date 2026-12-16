@@ -96,7 +96,8 @@ export default {
   // The status strip: what was just done, and what to do next.
   'status.reading': 'Reading file…',
   'status.reading.step': 'Reading STEP file — tessellating the CAD surfaces…',
-  'status.import.unsupported': 'Unsupported file type — use STL, PLY, OBJ, 3MF, GLB or STEP.',
+  'status.import.unsupported': 'Unsupported file type — use STL, PLY, OBJ, 3MF, GLB, STEP, XYZ, ASC or PTS.',
+  'status.import.pluginBusy': 'Wait for the work in progress to finish before opening another scan — {busy}.',
   'status.import.textureAlone': '{file} is part of a textured scan — open it together with its OBJ (pick or drop the OBJ, the .mtl and the image at once, or drop their folder).',
   'status.anElement': 'Element',
   'status.selectSources': 'Select the source elements in the panel.',
@@ -182,6 +183,9 @@ export default {
   'status.loaded.step.incomplete.open': 'The conversion is incomplete — the part is open {places}.',
   'status.loaded.step.places': { one: 'at one place', other: 'at {n} places' },
   'status.loaded.large': 'Large mesh ({n} triangles) — fits may take a moment. Pick an element type to start.',
+  'status.loaded.largeCloud': 'Large point cloud ({n} points) — fits may take a moment. Pick an element type to start.',
+  'status.loaded.thinned': 'Thinned evenly from {from} to {n} points as it was read.',
+  'status.loaded.thinnedAbout': 'Thinned evenly from about {from} to {n} points as it was read.',
   'status.loaded.ready': 'Pick an element type in the panel to start measuring.',
   /** Scale part and Alignment are the button and the group in the panel. {across} is a length. */
   'status.loaded.noSize.meshroom': 'Photogrammetry gives a part no true size: Scale part, under Alignment, sets it from a length measured on the real part.',

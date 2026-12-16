@@ -24,11 +24,17 @@ import type { SourceFiles } from './project'
 import { scanLoaded } from './scanEvents'
 import { forgetAllSurfaces } from './surfaces'
 import { usePrefs } from '../state/prefsStore'
+import { pluginBusy } from '../commands/activity'
 import { fmtLen, lengthInputText, unitWord } from '../core/units'
 import { noTrueSize } from '../core/scanScale'
 import { msg, sentences, type Message } from '../i18n'
+import { cloudSizeOfFile } from '../core/parsers/cloudSize'
+import { CLOUD_POINT_BUDGET, thinQuestion } from '../core/parsers/thin'
 
 const LARGE_TRIANGLE_WARNING = 5_000_000
+/** The same work on a cloud: a mesh has about half as many vertices as
+ *  triangles, and a cloud's fits go by its points. */
+const LARGE_POINT_WARNING = LARGE_TRIANGLE_WARNING / 2
 
 /** What became of the sharp-edge split, for the status line. Null when it
  *  went as asked and there is nothing to add. */
@@ -72,6 +78,16 @@ export interface ScanImportDeps {
   imports: ImportQueue
   maps: ScanMaps
   clearPreview: () => void
+}
+
+/** A workspace's own machinery at work on the scan — an alignment running
+ *  in the worker, say (registerBusy): a new scan is refused rather than put
+ *  under it, said on the error line. Asked when the open is asked for and
+ *  again at the head of the import queue. */
+function pluginRefuses(): boolean {
+  const busy = pluginBusy()
+  if (busy) useStore.getState().setError(msg('status.import.pluginBusy', { busy }))
+  return busy !== null
 }
 
 export function scanImport({ clientRef, sceneRef, sources, imports, maps, clearPreview }: ScanImportDeps) {
@@ -124,6 +140,7 @@ export function scanImport({ clientRef, sceneRef, sources, imports, maps, clearP
       const bounds = scene ? null : boundsOf(mesh.positions, mesh.vertexCount)
       const modelSize = scene?.modelSize() ?? bounds!.radius
       store.finishLoad(mesh.vertexCount, mesh.triangleCount, modelSize, scene?.modelCenter() ?? bounds!.center)
+      useStore.setState({ scanIsCloud: mesh.kind === 'cloud' })
       useMark.getState().sizeToModel(modelSize)
       useThickness.getState().suggestMaxThickness(2 * modelSize)
       scanLoaded({ positions: mesh.positions, indices: mesh.indices, modelSize })
@@ -141,14 +158,26 @@ export function scanImport({ clientRef, sceneRef, sources, imports, maps, clearP
    *  given: a file the instrument wrote itself, in millimetres like
    *  everything it holds. A question dismissed leaves the file unopened.
    *  `shouldStart`, asked at the head of the import queue — so it sees work
-   *  made while the file waited — leaves it unopened when it says no. */
-  const openScan = async (file: File, units?: MeshUnits, shouldStart?: () => boolean): Promise<void> => {
+   *  made while the file waited — leaves it unopened when it says no. A
+   *  point cloud of more than CLOUD_POINT_BUDGET points is offered thinned
+   *  evenly to that many, unless `maxPoints` settles it: a count to thin to,
+   *  or 0 for every point. */
+  const openScan = async (file: File, units?: MeshUnits, shouldStart?: () => boolean, maxPoints?: number): Promise<void> => {
+    if (pluginRefuses()) return
     const read = units ?? (await meshUnitsFor(file.name))
     if (!read) return
+    const size = await cloudSizeOfFile(file)
+    let keep = maxPoints !== undefined && maxPoints > 0 ? maxPoints : undefined
+    if (maxPoints === undefined && size && size.points > CLOUD_POINT_BUDGET && typeof globalThis.confirm === 'function') {
+      keep = globalThis.confirm(thinQuestion(file.name, size.points, size.exact)) ? CLOUD_POINT_BUDGET : undefined
+    }
+    const thinned = keep !== undefined && size && size.points > keep
+      ? [msg(size.exact ? 'status.loaded.thinned' : 'status.loaded.thinnedAbout', { from: msg('number.count', { n: size.points }), n: keep })]
+      : []
     await runImport(imports, msg(isStepFile(file.name) ? 'status.reading.step' : 'status.reading'), async () => {
       const client = clientRef.current!
       const crease = creaseSetting(useStore.getState())
-      const prepared = await prepareScan(client, sceneRef.current, file, crease, undefined, read)
+      const prepared = await prepareScan(client, sceneRef.current, file, crease, undefined, read, 1, keep)
       try {
         // A reference made from the session's work goes with the scan.
         await client.commitImport({ scan: prepared.id, ...(useDeviation.getState().nominalFromSession ? { nominal: null } : {}) })
@@ -161,10 +190,13 @@ export function scanImport({ clientRef, sceneRef, sources, imports, maps, clearP
         const budget = mesh.crease.skipped === 'budget' ? creaseNote(mesh.crease, crease) : null
         useStore.getState().setStatus(sentences([
           ...(read !== 'mm' ? [msg('status.loaded.units', { units: read })] : []),
+          ...thinned,
           ...scanFileNote(mesh),
-          mesh.triangleCount > LARGE_TRIANGLE_WARNING
-            ? msg('status.loaded.large', { n: mesh.triangleCount })
-            : msg('status.loaded.ready'),
+          mesh.kind === 'cloud' && mesh.vertexCount > LARGE_POINT_WARNING
+            ? msg('status.loaded.largeCloud', { n: mesh.vertexCount })
+            : mesh.kind !== 'cloud' && mesh.triangleCount > LARGE_TRIANGLE_WARNING
+              ? msg('status.loaded.large', { n: mesh.triangleCount })
+              : msg('status.loaded.ready'),
           ...(budget ? [budget] : []),
           ...(none
             ? [none.why === 'meshroom'
@@ -176,7 +208,7 @@ export function scanImport({ clientRef, sceneRef, sources, imports, maps, clearP
         prepared.view.dispose()
         await client.discardImport([prepared.id])
       }
-    }, shouldStart)
+    }, () => !pluginRefuses() && (shouldStart?.() ?? true))
   }
 
   return { commitScan, openScan }

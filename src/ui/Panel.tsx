@@ -34,12 +34,15 @@ import { Icon, type IconName } from './icons'
 import { InfoDot } from './InfoDot'
 import { ModelSlot } from './ModelSlot'
 import { SectionEditor } from './SectionEditor'
+import { CLOUD_REFUSAL } from '../core/capabilities'
 import { CombControls } from './CombControls'
 import { ExportMeshButton } from './ExportMeshButton'
+import { MeshCloudOffer } from './MeshCloudOffer'
 import type { MeshFormat } from '../core/exportMesh'
 import { useUnits } from '../app/useUnits'
 import type { Words } from '../i18n'
 import { useT } from '../i18n/react'
+import { useCloudRefusal } from './cloudGate'
 
 /** The picture on each element type's key. */
 const KIND_ICON: Record<(typeof ELEMENT_KINDS)[number]['id'], IconName> = {
@@ -134,6 +137,7 @@ export function Panel({
   onFindSymmetry: () => void
 }) {
   const fileName = useStore((s) => s.fileName)
+  const noSection = useCloudRefusal('section')
   const busy = useStore((s) => s.busy)
   // Every reading in the lists is written in the units shown.
   const units = useUnits()
@@ -149,6 +153,8 @@ export function Panel({
     return t('panel.elements.linked', { name: el.name, what: describeConstruction(el.source.method, names, el.source.params, units) })
   }
   const triangleCount = useStore((s) => s.triangleCount)
+  const vertexCount = useStore((s) => s.vertexCount)
+  const scanIsCloud = useStore((s) => s.scanIsCloud)
   const elements = useStore((s) => s.elements)
   const draft = useStore((s) => s.draft)
   const discarded = useStore((s) => s.discarded)
@@ -229,10 +235,11 @@ export function Panel({
         </div>
         <ModelSlotBlock
           fileName={fileName}
-          triangleCount={triangleCount}
+          detail={scanIsCloud ? t('count.points', { n: vertexCount }) : t('count.triangles', { n: triangleCount })}
           busy={busy}
           onOpenScan={onOpenScan}
         />
+        <MeshCloudOffer busy={busy} />
       </div>
 
       <AlignmentSection
@@ -282,8 +289,8 @@ export function Panel({
             ))}
             <button
               data-test="fit-section"
-              disabled={!fileName || busy || dimDraft !== null}
-              title={t('panel.section.title')}
+              disabled={!fileName || busy || dimDraft !== null || noSection !== null}
+              title={noSection ?? t('panel.section.title')}
               onClick={onStartSection}
             >
               <Icon name="section" />
@@ -504,9 +511,9 @@ export function Panel({
             </button>
             <ExportMeshButton
               testId="export-mesh"
-              disabled={busy}
+              disabled={busy || scanIsCloud}
               onExport={onExportMesh}
-              title={t('panel.exportMesh.title')}
+              title={scanIsCloud ? CLOUD_REFUSAL : t('panel.exportMesh.title')}
             />
             <button
               data-test="export-cloud"
@@ -526,12 +533,12 @@ export function Panel({
 // Kept out of the main component so the file-slot block reads as one unit.
 function ModelSlotBlock({
   fileName,
-  triangleCount,
+  detail,
   busy,
   onOpenScan,
 }: {
   fileName: string | null
-  triangleCount: number
+  detail: string
   busy: boolean
   onOpenScan: (file: File) => void
 }) {
@@ -541,7 +548,7 @@ function ModelSlotBlock({
       <ModelSlot
         role="Scan"
         name={fileName}
-        detail={t('count.triangles', { n: triangleCount })}
+        detail={detail}
         dotColor="#8b9099"
         busy={busy}
         onOpen={onOpenScan}

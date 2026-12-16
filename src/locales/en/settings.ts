@@ -125,9 +125,9 @@ export default {
 
   // ---- The units window: what an STL about to be opened is in ---------------
   'units.title': 'Units of {file}',
-  'units.intro': 'An STL file carries no units — a 1 in it is whatever the program that wrote it meant. Say what this one is in and it is read in millimetres, like everything measured here.',
+  'units.intro': 'This {kind} file carries no units — a 1 in it is whatever the program that wrote it meant. Say what this one is in and it is read in millimetres, like everything measured here.',
   'units.label': 'Coordinates in',
-  'units.remember': '<b>Don\'t ask again</b> — read every STL in these units. Settings brings the question back.',
+  'units.remember': '<b>Don\'t ask again</b> — read every {kind} in these units. Settings brings the question back.',
   'units.open': 'Open',
 
   // ---- The support card -----------------------------------------------------

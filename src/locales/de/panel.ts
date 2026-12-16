@@ -10,7 +10,7 @@ export default {
   'model.none.reference': 'Keine Referenz geladen',
   'model.none.image': 'Kein Bild geladen',
   'model.dropHint': 'Einfach irgendwo ins Fenster ziehen.',
-  'model.formats.scan': 'STL, PLY, OBJ, 3MF, GLB oder STEP · mm', // units-ok: die Einheit, in der eine Scandatei gelesen wird
+  'model.formats.scan': 'STL, PLY, OBJ, 3MF, GLB, STEP oder XYZ/ASC/PTS · mm', // units-ok: die Einheit, in der eine Scandatei gelesen wird
 
   'panel.model': 'Modell',
   'panel.model.info.title': 'Der Scan',

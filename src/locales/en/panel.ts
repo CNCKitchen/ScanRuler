@@ -13,7 +13,7 @@ export default {
   'model.none.image': 'No image loaded',
   'model.dropHint': 'Drop it anywhere in the window.',
   /** The files a scan is opened from, and the unit they are read in. */
-  'model.formats.scan': 'STL, PLY, OBJ, 3MF, GLB or STEP · mm', // units-ok: the unit a scan file is read in, not the display's
+  'model.formats.scan': 'STL, PLY, OBJ, 3MF, GLB, STEP or XYZ/ASC/PTS · mm', // units-ok: the unit a scan file is read in, not the display's
 
   'panel.model': 'Model',
   'panel.model.info.title': 'The scan',
