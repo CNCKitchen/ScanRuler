@@ -5,6 +5,16 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## Unreleased
+
+- **Two bodies that touch stay two** (2026-12-16). Where two bodies of
+  one file meet face to face, each meshed its own way (the two halves of a
+  part in one STEP file, opened through meshStep), a triangle of each lies
+  in that face on each edge of it, the two a hair apart round the edge.
+  They were taken for a wedge of material between them, and the two
+  bodies for one open shell. They are now taken as lying at one angle, so
+  each body keeps its own triangles and stays closed.
+
 ## 0.15.4 — 2026-12-16
 
 - **No change to the open-source app** (2026-12-16). This release brings

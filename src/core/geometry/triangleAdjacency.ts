@@ -202,6 +202,13 @@ function countingSort(key: Int32Array, skip: Int32Array, n: number, from: Int32A
  * ahead and the second with its material behind, bound one wedge of
  * material: they are paired.
  */
+/** Two wings round an edge whose angles differ by no more than this,
+ *  radians, are at the same angle: 0.06°, far under any wedge of material
+ *  a part is drawn with. Two halves of a part meshed by meshStep at a
+ *  scan's density lay in their shared face to 5e-5 of each other, their
+ *  triangles there 2e-4 apart round the edges of it. */
+const SAME = 1e-3
+
 function pairRound(positions: ArrayLike<number>, indices: ArrayLike<number>, group: Int32Array, lo: number, hi: number, across: Int32Array) {
   const ox = positions[3 * lo], oy = positions[3 * lo + 1], oz = positions[3 * lo + 2]
   let dx = positions[3 * hi] - ox, dy = positions[3 * hi + 1] - oy, dz = positions[3 * hi + 2] - oz
@@ -247,8 +254,24 @@ function pairRound(positions: ArrayLike<number>, indices: ArrayLike<number>, gro
     })
   }
   // Round the edge; of two wings at the same angle, the one with its
-  // material behind goes first, so a zero-width wedge is never taken.
-  wings.sort((a, b) => a.angle - b.angle || b.behind - a.behind)
+  // material behind goes first, so a zero-width wedge is never taken. The
+  // same angle to within SAME: where two bodies touch, each meshes its
+  // face apart, and two of their triangles on an edge of it lie in one
+  // plane, on one side, their third corners a thousandth apart; their
+  // angles differ by rounding and the bodies' tolerance alone, and taken as they came they bounded
+  // a wedge of no width, leaving both bodies' walls on that edge unpaired
+  // and the two bodies one open shell (a part's two halves, meshed by
+  // meshStep). An angle just short of −π is the same as π.
+  for (const w of wings) if (w.angle < SAME - Math.PI) w.angle += 2 * Math.PI
+  wings.sort((a, b) => a.angle - b.angle)
+  const order: typeof wings = []
+  for (let g = 0; g < wings.length; ) {
+    let h = g + 1
+    while (h < wings.length && wings[h].angle - wings[h - 1].angle <= SAME) h++
+    order.push(...wings.slice(g, h).sort((a, b) => b.behind - a.behind))
+    g = h
+  }
+  wings.splice(0, wings.length, ...order)
   for (let g = 0; g < wings.length; g++) {
     const a = wings[g]
     const b = wings[(g + 1) % wings.length]

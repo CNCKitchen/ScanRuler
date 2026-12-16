@@ -109,6 +109,31 @@ describe('triangleAdjacency', () => {
     expect([...shells.shell.slice(12)].every((k) => k === 1)).toBe(true)
   })
 
+  it('keeps two cubes apart whose shared face each meshes its own way', () => {
+    // The second cube's face against the first split on the other
+    // diagonal: on each edge of it, one triangle of each cube lies in the
+    // face, on one side of the edge, at the same angle round it but for
+    // rounding once the two are turned to an odd angle.
+    const b = cube([1, 0, 0])
+    b.indices.splice(24, 6, 4, 6, 2, 4, 2, 0)
+    const m = welded(cube(), b)
+    const [kx, ky, kz] = [1 / Math.sqrt(14), 2 / Math.sqrt(14), 3 / Math.sqrt(14)]
+    const c = Math.cos(0.7), sn = Math.sin(0.7)
+    for (let i = 0; i < m.positions.length; i += 3) {
+      const [x, y, z] = m.positions.slice(i, i + 3)
+      const d = kx * x + ky * y + kz * z
+      m.positions[i] = x * c + (ky * z - kz * y) * sn + kx * d * (1 - c)
+      m.positions[i + 1] = y * c + (kz * x - kx * z) * sn + ky * d * (1 - c)
+      m.positions[i + 2] = z * c + (kx * y - ky * x) * sn + kz * d * (1 - c)
+    }
+    const { across } = adjacency(m)
+    for (let s = 0; s < across.length; s++) {
+      expect(across[s]).toBeGreaterThanOrEqual(0)
+      expect(Math.floor(across[s] / 36)).toBe(Math.floor(s / 36))
+    }
+    expect(triangleShells(across).count).toBe(2)
+  })
+
   it('leaves a fin on an edge of the cube unpaired', () => {
     const m = cube()
     m.positions.push(0.5, 1, 2)
