@@ -1173,7 +1173,7 @@ const meshCloudCommand: Command<{ cell?: number }> = {
     requireScan()
     if (!useStore.getState().scanIsCloud) throw new CommandError('invalid_state', 'The scan is a mesh already.')
     const report = await step('mesh this cloud', 'Meshing the cloud', () => session().meshThisCloud(cell !== undefined ? { cell } : {}, { inStep: true }), true)
-    return { triangles: report.triangles, vertices: report.vertices, cell: report.cell, trimmed: report.trimmed, pieces: report.pieces, status: useStore.getState().statusText }
+    return { triangles: report.triangles, vertices: report.vertices, cell: report.cell, trimmed: report.trimmed, pieces: report.pieces, status: english(useStore.getState().statusText) }
   },
 }
 

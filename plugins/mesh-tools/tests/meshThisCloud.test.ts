@@ -69,8 +69,10 @@ describe('Mesh this cloud', () => {
     await run('scan.open', { bytes: CLOUD, name: 'tube.ply', discard: true })
     const points = useStore.getState().vertexCount
     expect(useStore.getState().scanIsCloud).toBe(true)
-    const out = await run<{ triangles: number; cell: number }>('mesh.mesh_cloud', {})
+    const out = await run<{ triangles: number; cell: number; status: unknown }>('mesh.mesh_cloud', {})
     expect(out.triangles).toBeGreaterThan(0)
+    // An agent reads the status line in English, not as a message to say.
+    expect(out.status).toMatch(/^The cloud is a mesh now/)
     expect(out.cell).toBeCloseTo(1, 1)
     expect(useStore.getState().scanIsCloud).toBe(false)
     expect(useStore.getState().triangleCount).toBe(out.triangles)
