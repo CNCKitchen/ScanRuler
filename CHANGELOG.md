@@ -5,6 +5,12 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.15.4 — 2026-12-16
+
+- **No change to the open-source app** (2026-12-16). This release brings
+  fixes to a workspace of the hosted app that is still in beta; the app
+  itself, the Reverse engineer and Mesh Tools are as in 0.15.3.
+
 ## 0.15.3 — 2026-12-15
 
 - **Faster fits** (2026-12-15). Fitting a circle, a cylinder, a cone or a
