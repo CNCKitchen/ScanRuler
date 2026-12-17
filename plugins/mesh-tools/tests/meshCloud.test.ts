@@ -126,6 +126,22 @@ describe('meshCloud', () => {
     expect(signedVolume(tiled.positions, tiled.indices)).toBeCloseTo(signedVolume(whole.positions, whole.indices), 3)
   })
 
+  it('faces every triangle of a closed cloud outward, on and off the tile seams', () => {
+    const c = sphereCloud({ radius: 10, step: 0.3 })
+    const m = meshCloud(c.positions, c.normals, 0.3, { cell: 0.6, tileSide: 8 })
+    const p = m.positions
+    let inward = 0
+    for (let t = 0; t < m.indices.length; t += 3) {
+      const a = m.indices[t] * 3, b = m.indices[t + 1] * 3, k = m.indices[t + 2] * 3
+      const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2]
+      const vx = p[k] - p[a], vy = p[k + 1] - p[a + 1], vz = p[k + 2] - p[a + 2]
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
+      // Out is away from the centre: the middle's direction.
+      if (nx * (p[a] + p[b] + p[k]) + ny * (p[a + 1] + p[b + 1] + p[k + 1]) + nz * (p[a + 2] + p[b + 2] + p[k + 2]) <= 0) inward++
+    }
+    expect(inward).toBe(0)
+  })
+
   it('meshes a part past the six million cells one map once held, at the cell asked', () => {
     // 850 mm square at a 1 mm cell: some 720 k cells hold a point, about
     // 6.5 M with their neighbours — refused before tiling, by the default
