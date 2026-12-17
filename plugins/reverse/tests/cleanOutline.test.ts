@@ -3,13 +3,16 @@
 // where it runs straight, one smooth piece where it bends — tangent arcs,
 // or a spline where a few arcs do not hold — and corners only where it
 // turns sharply. A gentle curve of large radius is one curve, never a run
-// of chords; a rounded corner is an arc tangent to both sides.
+// of chords; a rounded corner is an arc tangent to both sides; a ragged
+// stretch of scanned edge is one piece, not dozens; and the solved sketch
+// is one region, with no sliver where a bend meets a straight.
 import { describe, expect, it } from 'vitest'
 import { mulberry32 } from '../../../src/core/fit/ransac'
 import type { Vec2 } from '../../../src/core/flat/types'
-import { cleanChain } from '../core/cleanOutline'
+import { cleanChain, placeClean } from '../core/cleanOutline'
+import { findRegions } from '../core/regions'
 import { emptySketch, entityOf } from '../core/sketch'
-import { placeClean } from '../core/cleanOutline'
+import { solveSketch } from '../core/solver'
 
 const SPACING = 0.2
 const SIGMA = 0.02
@@ -116,6 +119,57 @@ describe('clean outlines', () => {
     const cut = cleanChain(noisy([...a, ...b], 6))
     expect(kinds(cut.pieces)).toEqual(['arc', 'arc'])
     expect(cut.corners).toBe(1)
+  })
+
+  it('reads a ragged stretch of edge as one piece between its straights, with no short lines', () => {
+    // A 200 × 80 plate whose bottom edge is torn over 50 mm: bumps of up to
+    // 0.8 mm every 1 to 3 mm, as a scan's edge reads where it lost the part.
+    const rand = mulberry32(11)
+    const torn: Vec2[] = []
+    let x = 70
+    while (x < 120) {
+      const next = Math.min(120, x + 1 + 2 * rand())
+      const y = (rand() - 0.5) * 1.6
+      torn.push(...line([x, x === 70 ? 0 : torn[torn.length - 1][1]], [next, next === 120 ? 0 : y]))
+      x = next
+    }
+    const pts = noisy([...line([0, 0], [70, 0]), ...torn, ...line([120, 0], [200, 0]), ...line([200, 0], [200, 80]), ...line([200, 80], [0, 80]), ...line([0, 80], [0, 0])], 12)
+    const cut = cleanChain([...pts, pts[0]])
+    const len = (p: { points: Vec2[] }) => Math.hypot(p.points[p.points.length - 1][0] - p.points[0][0], p.points[p.points.length - 1][1] - p.points[0][1])
+    expect(cut.pieces.filter((p) => p.kind === 'line' && len(p) < 5)).toHaveLength(0)
+    expect(cut.corners).toBe(4)
+    // The four sides, the bottom in two around one piece for the tear.
+    expect(cut.pieces.length).toBeLessThanOrEqual(6)
+  })
+
+  it('solves to one region: no sliver or loop where a bend meets a straight, nor at a kink', () => {
+    // A plate with a freeform wave along its top, between straights, and a
+    // 1 mm kink in its bottom edge that turns a few degrees.
+    const wave: Vec2[] = []
+    for (let x = 0; x < 120; x += SPACING) wave.push([150 - x, 60 + 6 * Math.sin((x / 120) * 3 * Math.PI) * Math.sin((x / 120) * Math.PI)])
+    const pts = noisy(
+      [
+        ...line([0, 0], [80, 0]),
+        ...line([80, 0], [81, 0.6]),
+        ...line([81, 0.6], [180, 1.2]),
+        ...line([180, 1.2], [180, 60]),
+        ...line([180, 60], [150, 60]),
+        ...wave,
+        ...line([30, 60], [0, 60]),
+        ...line([0, 60], [0, 0]),
+      ],
+      13,
+    )
+    // minLine past the wave's straightest stretch, so the wave is one spline
+    // meeting the straights either side.
+    const cut = cleanChain([...pts, pts[0]], { minLine: 25 })
+    expect(cut.pieces.some((p) => p.kind === 'spline')).toBe(true)
+    const sketch = emptySketch()
+    placeClean(sketch, cut)
+    expect(solveSketch(sketch).ok).toBe(true)
+    const regions = findRegions(sketch)
+    expect(regions).toHaveLength(1)
+    expect(regions[0].holes).toHaveLength(0)
   })
 
   it('puts the pieces on a sketch joined end to end, tangent where smooth and free at corners', () => {

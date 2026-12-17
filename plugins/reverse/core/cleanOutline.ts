@@ -10,25 +10,34 @@
 // walked in order and the chain is broken where one piece leaves at an
 // angle of cornerDeg or more from the next (or where it dropped a blob in a
 // corner); every run between two corners is one stretch of smooth outline.
+// A run shorter than minLine is a wiggle of a noisy edge, not a stretch:
+// its corners go and it joins its neighbours, so a ragged stretch is read
+// as one bend — unless it is a straight step turned sharply at both ends.
 // In a run, a stretch is a line only where every point lies within the
 // tolerance of one line over at least minLine; what lies between the
 // straights is a bend, and a bend is one smooth piece: the fewest tangent
 // arcs (up to maxArcs) that hold its points within the tolerance, or a
 // spline through it where none do. Rule of the piece, not of the noise:
-// a bend's arc is fitted to the bend's own points, never to a chord.
+// a bend's arc is fitted to the bend's own points, never to a chord. Arcs
+// the solver could flip (near-straight, or meeting off tangent) and bends
+// of a millimetre or two are not taken: the one a spline, the other no
+// bend at all.
 //
-// Placed on a sketch (placeClean), each piece keeps its slice points
-// behind it, as a plain fit's do, and neighbours are joined end to end —
-// tangent across every join inside a run, free at the corners — so the
-// solver has a handful of pieces and a few relations to hold, not hundreds.
+// Placed on a sketch (placeClean), each line and arc keeps its slice points
+// behind it, as a plain fit's do; a spline is settled on its points alone
+// first and placed without them. Neighbours are joined end to end —
+// tangent across smooth joins of lines and arcs, free at the corners, a
+// bridge line across a jog — so the solver has a handful of pieces and a
+// few relations to hold, not hundreds.
 
 import { FitError } from '../../../src/core/fit/errors'
 import { fitArcPoints, fitLinePoints } from '../../../src/core/flat/fit'
 import { solveLinear } from '../../../src/core/fit/linalg'
 import type { FlatArcFit, FlatLineFit, Vec2 } from '../../../src/core/flat/types'
-import { addConstraint, addEntity, entityOf, type Sketch } from './sketch'
+import { addConstraint, addEntity, anchorPoint, emptySketch, entityOf, type Sketch } from './sketch'
+import { solveSketch } from './solver'
 import { arcsOfChain, type ChainSegment, detailLevels, type PlacedSegment, placeSegment, segmentChain } from './segment'
-import { joinEnds } from './corners'
+import { joinEnds, lineIntersection } from './corners'
 import { fitPointsAlong } from './sketchSpline'
 
 export interface CleanOptions {
@@ -95,9 +104,30 @@ const BOW_RMS_RATIO = 0.5
  *  least one for about every this many mm, three at the fewest. */
 const SPLINE_TURN_DEG = 20
 const SPLINE_MM = 30
-const SPLINE_MAX_POINTS = 24
-/** A bend of fewer points is no bend: the straights either side meet. */
+const SPLINE_MAX_POINTS = 12
+/** The slice points kept behind a spline, per fit point: enough for the
+ *  solver to settle it, few enough that a long bend solves in a moment. */
+const SPLINE_POINTS_PER_FIT = 8
+/** Arcs read for a bend must be ones the solver keeps: two or more meet
+ *  within this many degrees of tangent already (held tangent from further
+ *  off, arcs fitted on their own swing off their points), and none is
+ *  flatter than this many chords of radius — a near-straight arc can flip
+ *  the long way round between its ends and cross the outline. A bend whose
+ *  arcs fail either is one spline. */
+const ARC_JOIN_DEG = 5
+const ARC_MAX_RADIUS_CHORDS = 20
+/** A short run between corners is a step of the part, not a wiggle, when
+ *  it is straight, at least this many tolerances long, and both its
+ *  corners turn this far — see settleCorners. */
+const STEP_TOLERANCES = 5
+const STEP_CORNER_DEG = 60
+/** A bend of fewer points, or shorter than this many mm and tolerances, is
+ *  no bend: the straights either side meet. A kink of a millimetre in a
+ *  scanned edge read as a spline curls into a loop once it is held tangent
+ *  to both its sides, and as an arc it is a round of a fraction of a mm. */
 const MIN_BEND_POINTS = 6
+const MIN_BEND_MM = 2
+const MIN_BEND_TOLERANCES = 4
 /** How many points either end a heading is read over on the chain. */
 const HEADING_POINTS = 5
 
@@ -238,15 +268,58 @@ function turning(points: readonly Vec2[]): number {
   return total
 }
 
+/** How many points either side a spline's seed is averaged over. */
+const SEED_SMOOTH_POINTS = 6
+
+/** The points averaged over SEED_SMOOTH_POINTS either side, an open run's
+ *  ends kept where they are. */
+function smoothed(points: readonly Vec2[], closed: boolean): Vec2[] {
+  const n = points.length
+  const k = Math.min(SEED_SMOOTH_POINTS, Math.floor((n - 1) / 2))
+  if (k < 1) return points.slice()
+  return points.map((p, i): Vec2 => {
+    if (!closed && (i === 0 || i === n - 1)) return p
+    let x = 0
+    let y = 0
+    let c = 0
+    for (let j = i - k; j <= i + k; j++) {
+      const q = closed ? points[((j % n) + n) % n] : points[Math.min(n - 1, Math.max(0, j))]
+      x += q[0]
+      y += q[1]
+      c++
+    }
+    return [x / c, y / c]
+  })
+}
+
+/** The spline's fit points settled onto its own slice points, alone: the
+ *  sketch's solve then finds each spline where its points want it, rather
+ *  than walking a dozen of them there together with every other piece
+ *  (a 35-piece outline with 15 splines took 45 s that way, 2 s settled). */
+function settledSpline(pts: Vec2[], points: readonly Vec2[], closed: boolean): Vec2[] {
+  const keep = Math.max(1, Math.ceil(points.length / (SPLINE_POINTS_PER_FIT * pts.length)))
+  const behind = points.filter((_, i) => i % keep === 0 || i === points.length - 1)
+  const sketch = emptySketch()
+  const id = addEntity(sketch, { kind: 'spline', pts, ...(closed ? { closed: true } : {}), points: behind, scatter: 1e-3 })
+  solveSketch(sketch)
+  const e = entityOf(sketch, id)
+  return e?.kind === 'spline' && e.pts.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])) ? e.pts.map((p): Vec2 => [p[0], p[1]]) : pts
+}
+
 /** A bend as the fewest arcs within the tolerance, or one spline. */
 function bendPieces(points: Vec2[], tolerance: number, maxArcs: number, closed: boolean): CleanPiece[] {
   for (let k = 1; k <= maxArcs; k++) {
     if (points.length < 5 * k) break
     try {
       const cut = arcsOfChain(points, k, { tolerance })
-      const holds = cut.segments.every((s) => {
+      const holds = cut.segments.every((s, j) => {
         const fit = s.fit as FlatArcFit
-        return Number.isFinite(fit.radius) && s.points.every((p) => Math.abs(Math.hypot(p[0] - fit.center[0], p[1] - fit.center[1]) - fit.radius) <= tolerance)
+        const a = s.points[0]
+        const b = s.points[s.points.length - 1]
+        const chord = Math.hypot(b[0] - a[0], b[1] - a[1])
+        if (!(Number.isFinite(fit.radius) && fit.radius <= ARC_MAX_RADIUS_CHORDS * chord)) return false
+        if (j > 0 && turnDeg(heading(cut.segments[j - 1], 'end'), heading(s, 'start')) > ARC_JOIN_DEG) return false
+        return s.points.every((p) => Math.abs(Math.hypot(p[0] - fit.center[0], p[1] - fit.center[1]) - fit.radius) <= tolerance)
       })
       if (holds && !(closed && k > 1)) return cut.segments.map((s) => ({ ...s, kind: 'arc' as const }))
     } catch (e) {
@@ -254,13 +327,66 @@ function bendPieces(points: Vec2[], tolerance: number, maxArcs: number, closed: 
     }
   }
   const count = Math.min(SPLINE_MAX_POINTS, Math.max(3, Math.ceil(turning(points) / SPLINE_TURN_DEG) + 2, Math.ceil(runLength(points) / SPLINE_MM)), Math.max(closed ? 3 : 2, Math.floor(points.length / 2)))
-  const pts = fitPointsAlong(points, count, closed)
+  // The fit points start on the bend smoothed over a few of its points: on
+  // the raw slice each sits on the noise, and the solver spends hundreds of
+  // rounds walking them off it.
+  const pts = fitPointsAlong(smoothed(points, closed), count, closed)
   if (!pts) return []
   if (!closed) {
     pts[0] = points[0]
     pts[pts.length - 1] = points[points.length - 1]
   }
-  return [{ kind: 'spline', points, pts, ...(closed ? { closed: true } : {}) }]
+  return [{ kind: 'spline', points, pts: settledSpline(pts, points, closed), ...(closed ? { closed: true } : {}) }]
+}
+
+/**
+ * Drop the corners of every run shorter than minLine that is not a step,
+ * until each run between corners is minLine long or a step. Runs are
+ * walked as the corners leave them; `step` says whether a run's points are
+ * straight enough and long enough to be one. Changes cornerAt in place.
+ */
+function settleCorners(segs: readonly ChainSegment[], cornerAt: boolean[], turnAt: readonly number[], closed: boolean, minLine: number, step: (points: Vec2[]) => boolean): void {
+  const m = segs.length
+  for (let guard = 0; guard < m; guard++) {
+    if (!cornerAt.some(Boolean)) return
+    // The runs as [first, last] segment indices, each ending at a corner
+    // (an open chain's last run at its end).
+    const runs: [number, number][] = []
+    const start = closed ? (cornerAt.findIndex(Boolean) + 1) % m : 0
+    let first = start
+    for (let k = 0; k < m; k++) {
+      const i = (start + k) % m
+      if (cornerAt[i] || k === m - 1) {
+        runs.push([first, i])
+        first = (i + 1) % m
+      }
+    }
+    let changed = false
+    for (const [a, b] of runs) {
+      const idx: number[] = []
+      for (let i = a; ; i = (i + 1) % m) {
+        idx.push(i)
+        if (i === b) break
+      }
+      const points = joinPoints(idx.map((i) => segs[i].points))
+      if (runLength(points) >= minLine) continue
+      const before = (a - 1 + m) % m
+      const hasBefore = closed || a > 0
+      const hasAfter = closed || b < m - 1
+      const sharp = (!hasBefore || turnAt[before] >= STEP_CORNER_DEG) && (!hasAfter || turnAt[b] >= STEP_CORNER_DEG)
+      if (sharp && step(points)) continue
+      if (hasBefore && cornerAt[before]) {
+        cornerAt[before] = false
+        changed = true
+      }
+      if (hasAfter && cornerAt[b]) {
+        cornerAt[b] = false
+        changed = true
+      }
+      if (changed) break
+    }
+    if (!changed) return
+  }
 }
 
 /**
@@ -283,11 +409,17 @@ export function cleanChain(chain: readonly Vec2[], opts: CleanOptions = {}): Cle
   }
 
   // ---- where the corners are: joins turning cornerDeg or more ----------------
-  const cornerAt = segs.map((s, i) => {
-    if (!closed && i === m - 1) return false
-    const next = segs[(i + 1) % m]
-    return Boolean(s.cornerAfter) || turnDeg(heading(s, 'end'), heading(next, 'start')) >= cornerDeg
+  const turnAt = segs.map((s, i) => {
+    if (!closed && i === m - 1) return 0
+    return turnDeg(heading(s, 'end'), heading(segs[(i + 1) % m], 'start'))
   })
+  const cornerAt = segs.map((s, i) => (!closed && i === m - 1 ? false : Boolean(s.cornerAfter) || turnAt[i] >= cornerDeg))
+  // A corner stands only between two stretches of outline: a run shorter
+  // than minLine between corners is a wiggle — a noisy edge, a scrap of
+  // scan — and its corners go, so it joins the outline either side and a
+  // string of wiggles is read as the one bend it is. A short straight run
+  // turned sharply at both ends is a step of the part, and stays.
+  settleCorners(segs, cornerAt, turnAt, closed, minLine, (points) => straightLine(points) !== null && runLength(points) >= STEP_TOLERANCES * tolerance)
 
   // ---- the runs between corners ----------------------------------------------
   const runs: ChainSegment[][] = []
@@ -357,7 +489,7 @@ export function cleanChain(chain: readonly Vec2[], opts: CleanOptions = {}): Cle
         const flushBend = () => {
           if (bend.length === 0) return
           const pts = joinPoints(bend)
-          if (pts.length >= MIN_BEND_POINTS) made.push(...bendPieces(pts, tolerance, maxArcs, false))
+          if (pts.length >= MIN_BEND_POINTS && runLength(pts) >= Math.max(MIN_BEND_MM, MIN_BEND_TOLERANCES * tolerance)) made.push(...bendPieces(pts, tolerance, maxArcs, false))
           bend = []
         }
         for (const k of order) {
@@ -389,6 +521,9 @@ export function cleanChain(chain: readonly Vec2[], opts: CleanOptions = {}): Cle
 
 /** The gap two pieces' ends may be apart and still be joined, mm. */
 const JOIN_GAP_MM = 2
+/** How far, in gaps, two lines' carriers may cross from their ends and the
+ *  lines still be joined there; further, a bridge line joins them. */
+const BRIDGE_REACH_GAPS = 4
 
 /**
  * A clean chain's pieces on the sketch, each with its slice points behind
@@ -398,7 +533,12 @@ const JOIN_GAP_MM = 2
 export function placeClean(sketch: Sketch, cut: CleanChain): PlacedSegment[] {
   const placed = cut.pieces.map((p): PlacedSegment => {
     if (p.kind !== 'spline') return placeSegment(sketch, p, cut.scatter)
-    const id = addEntity(sketch, { kind: 'spline', pts: p.pts, ...(p.closed ? { closed: true } : {}), points: p.points, scatter: Math.max(cut.scatter, 1e-3) })
+    // Settled on its own slice points already (settledSpline): placed without
+    // them, the solve only closes its joins. With them, the solver refits
+    // every spline's feet round after round with all the other pieces —
+    // 1500 iterations and 45 s on a 35-piece outline, against 66 and 1.3 s,
+    // for the same fit.
+    const id = addEntity(sketch, { kind: 'spline', pts: p.pts, ...(p.closed ? { closed: true } : {}) })
     return p.closed ? { id, from: 'p0', to: 'p0' } : { id, from: 'a', to: 'b' }
   })
   const n = placed.length
@@ -411,18 +551,48 @@ export function placeClean(sketch: Sketch, cut: CleanChain): PlacedSegment[] {
     return placed
   }
   const pairs = cut.closed ? n : n - 1
-  for (let i = 0; i < pairs; i++) {
+  const order: PlacedSegment[] = []
+  for (let i = 0; i < n; i++) {
+    order.push(placed[i])
+    if (i >= pairs) continue
     const a = placed[i]
     const b = placed[(i + 1) % n]
     const p = { entity: a.id, at: a.to }
     const q = { entity: b.id, at: b.from }
+    // Two lines either side of a jog too short to be a bend: joined end to
+    // end they could only meet where their carriers cross, which for lines
+    // a few degrees apart lies far back along one of them — the solver
+    // slides the joint there and the outline folds over itself. Where that
+    // crossing is out of reach, a bridge line between the two ends is the jog.
+    const ea = entityOf(sketch, a.id)
+    const eb = entityOf(sketch, b.id)
+    if (ea?.kind === 'line' && eb?.kind === 'line') {
+      const pa = anchorPoint(ea, p.at)
+      const pb = anchorPoint(eb, q.at)
+      const x = lineIntersection(ea, eb)
+      const reach = Math.max(BRIDGE_REACH_GAPS * JOIN_GAP_MM, 2 * Math.hypot(pb[0] - pa[0], pb[1] - pa[1]))
+      const far = (v: Vec2) => Math.hypot(v[0] - pa[0], v[1] - pa[1]) > reach || Math.hypot(v[0] - pb[0], v[1] - pb[1]) > reach
+      if (!x || far(x)) {
+        const bridge = addEntity(sketch, { kind: 'line', a: [pa[0], pa[1]], b: [pb[0], pb[1]] })
+        addConstraint(sketch, { kind: 'coincident', p, q: { entity: bridge, at: 'a' } })
+        addConstraint(sketch, { kind: 'coincident', p: { entity: bridge, at: 'b' }, q })
+        order.push({ id: bridge, from: 'a', to: 'b' })
+        continue
+      }
+    }
     const tangent = joinEnds(sketch, p, q, JOIN_GAP_MM)
     // Smooth joins are tangent: joinEnds makes a line and an arc so where
-    // they already meet so; the rest — a spline, a fillet fitted a hair off
-    // its side — take the relation, and the solver settles them. Two lines
-    // left apart in a run turn a little at a dropped bend: no relation.
-    const bothLines = entityOf(sketch, a.id)?.kind === 'line' && entityOf(sketch, b.id)?.kind === 'line'
-    if (!cut.cornerAfter[i] && !tangent && !bothLines) addConstraint(sketch, { kind: 'tangent', a: a.id, b: b.id })
+    // they already meet so; a fillet fitted a hair off its side takes the
+    // relation and the solver settles it. Two lines left apart in a run turn
+    // a little at a dropped bend: no relation. Nor a spline: it is settled
+    // on its points already and leaves its neighbour within a degree or two;
+    // held tangent with no points behind it, it bows out to meet the
+    // relation.
+    if (cut.cornerAfter[i] || tangent) continue
+    const ka = cut.pieces[i].kind
+    const kb = cut.pieces[(i + 1) % n].kind
+    if ((ka === 'line' && kb === 'line') || ka === 'spline' || kb === 'spline') continue
+    addConstraint(sketch, { kind: 'tangent', a: a.id, b: b.id })
   }
-  return placed
+  return order
 }
