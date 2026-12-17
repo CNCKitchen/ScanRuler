@@ -719,6 +719,7 @@ export function addFeature(s: ReverseSession, input: Json, prepared?: PreparedFi
         ...(fit?.junctions ? { junctions: fit.junctions } : {}),
         ...(fit?.corners ? { corners: fit.corners } : {}),
         ...(fit?.through ? { through: fit.through } : {}),
+        ...(fit?.region ? { region: fit.region } : {}),
         ...(projected ? { projected: projected.projected, ...(projected.skipped > 0 ? { skipped: projected.skipped } : {}) } : {}),
         ...(notProjected ? { notProjected } : {}),
         ...offPieceOut(after),
