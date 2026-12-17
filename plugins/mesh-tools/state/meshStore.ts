@@ -380,6 +380,9 @@ interface MeshState {
   confirming: boolean
   /** An edit in flight. */
   editing: boolean
+  /** What the edit in flight is doing — "Smoothing…" — for the card in the
+   *  middle of the viewport; null when it does not say. */
+  editingText: Words | null
 
   // ---- Cut ------------------------------------------------------------------
   /** What the plane is taken across — a coordinate axis, or an element with
@@ -620,7 +623,7 @@ interface MeshState {
   setSurveyFailed: (why: Words | null) => void
   retrySurvey: () => void
   setConfirming: (on: boolean) => void
-  setEditing: (on: boolean) => void
+  setEditing: (on: boolean, text?: Words) => void
   addEdit: (edit: ScanEdit) => void
   addPending: (edit: ScanEdit) => void
   /** The copy has been taken into use: its edits are the scan's now. */
@@ -764,6 +767,7 @@ const CLEARED = {
   shownBodies: [] as string[],
   confirming: false,
   editing: false,
+  editingText: null as Words | null,
   edits: [] as ScanEdit[],
   pending: [] as ScanEdit[],
   copyTriangles: null,
@@ -905,7 +909,7 @@ export const useMeshTools = create<MeshState>()((set) => ({
 
   setConfirming: (confirming) => set({ confirming }),
 
-  setEditing: (editing) => set({ editing }),
+  setEditing: (editing, text) => set({ editing, editingText: editing ? (text ?? null) : null }),
 
   addEdit: (edit) => set((s) => ({ edits: [...s.edits, edit] })),
 

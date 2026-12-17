@@ -49,6 +49,22 @@ const plugin: ScanRulerPlugin = {
       const busy = useMeshTools((s) => s.status === 'running' || s.editing)
       return { step: reduced ? 'done' : REDUCE_STEP, busy }
     },
+    // A reduction, a wrap, a trim or an edit of the mesh: named on the card
+    // in the middle of the viewport. An edit is read in as a scan, so the
+    // app's card is up for it already; this says what it is doing rather
+    // than "loading".
+    useBusy() {
+      const editing = useMeshTools((s) => s.editing)
+      const editingText = useMeshTools((s) => s.editingText)
+      const reducing = useMeshTools((s) => s.status === 'running')
+      const wrapping = useMeshTools((s) => s.wrapStatus === 'running')
+      const wrapStage = useMeshTools((s) => s.wrapStage)
+      const trimming = useMeshTools((s) => s.trimStatus === 'running')
+      if (editing) return { label: editingText ?? msg('mesh.boolean.working') }
+      if (wrapping) return { label: msg('mesh.wrap.running'), note: wrapStage }
+      if (trimming) return { label: msg('mesh.trim.running') }
+      return reducing ? { label: msg('mesh.status.reducing') } : null
+    },
   },
   keyboard: {
     keydown(e, { confirmButton }) {

@@ -398,7 +398,7 @@ export function FeatureEditor() {
             {d.error && `⚠ ${d.error}`}
             {!d.error && d.fitting && (
               <>
-                <span className="spinner" /> Fitting the scan where you clicked…
+                <span className="spinner" />Fitting the scan where you clicked…
               </>
             )}
             {!d.error && !d.fitting && d.faces.length === 0 && 'Click the faces to move — one, or several to offset them together: a cylinder’s wall and both its ends, every face of a block. Shift+drag a window takes many at once.'}
@@ -709,7 +709,7 @@ export function FeatureEditor() {
           </label>
           {d.symmetry.status === 'working' && (
             <p className="hint" data-test="mirror-symmetry">
-              <span className="spinner" /> Looking for the scan's own symmetry plane…
+              <span className="spinner" />Looking for the scan's own symmetry plane…
             </p>
           )}
           {d.symmetry.status === 'found' && (

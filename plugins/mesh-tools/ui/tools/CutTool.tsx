@@ -141,7 +141,7 @@ function CutOutcomeLine({ outcome, cap }: { outcome: CutOutcome | null; cap: boo
   if (!outcome) {
     return (
       <p className="hint">
-        <span className="spinner" /> {t('mesh.cut.outcome.working')}
+        <span className="spinner" />{t('mesh.cut.outcome.working')}
       </p>
     )
   }

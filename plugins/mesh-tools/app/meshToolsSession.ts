@@ -415,7 +415,7 @@ export function createMeshToolsSession({
     // What the edit did, once it landed: a failure is said by runImport, and
     // the copy stays as it was.
     let landed: EditLanded | null = null
-    useMeshTools.getState().setEditing(true)
+    useMeshTools.getState().setEditing(true, busyText)
     try {
       await runImport(imports, busyText, async () => {
         const result = await produce()
@@ -460,7 +460,7 @@ export function createMeshToolsSession({
     if (refused(run, msg('mesh.session.blocked.scan'))) return false
     const n = useMeshTools.getState().pending.length
     let taken = false
-    useMeshTools.getState().setEditing(true)
+    useMeshTools.getState().setEditing(true, msg('mesh.status.adopting'))
     try {
       await runImport(imports, msg('mesh.status.adopting'), async () => {
         await historyAsync(step(msg('mesh.history.adopt')), async () => {

@@ -112,7 +112,7 @@ export function TrimTool({
           <>
             {found === null && m.trimBreakError === null && (
               <p className="hint" data-test="trim-finding">
-                <span className="spinner" /> {t('mesh.trim.finding')}
+                <span className="spinner" />{t('mesh.trim.finding')}
               </p>
             )}
             {found && (

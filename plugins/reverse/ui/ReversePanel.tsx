@@ -258,7 +258,7 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
           {kernelStatus === 'idle' && 'CAD kernel: waiting.'}
           {kernelStatus === 'loading' && (
             <>
-              <span className="spinner" /> Loading the CAD kernel (Open CASCADE, about 5 MB)…
+              <span className="spinner" />Loading the CAD kernel (Open CASCADE, about 5 MB)…
             </>
           )}
           {kernelStatus === 'ready' && `CAD kernel ready — ${kernelVersion}.`}
@@ -431,7 +431,7 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
             </span>
             {building && (
               <span className="working">
-                <span className="spinner" /> building
+                <span className="spinner" />building
               </span>
             )}
             {!playback && <PlaybackKey />}

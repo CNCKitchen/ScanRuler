@@ -62,6 +62,24 @@ const plugin: ScanRulerPlugin = {
     title: 'Sketch on sections, extrude and revolve, and export a solid STEP body built over the scan',
     icon: 'extract',
     order: 10,
+    // While the CAD kernel loads or builds the part, the card in the middle
+    // of the viewport says so: the bodies on the part are the last build's
+    // until the new one lands, and a change to the list with nothing moving
+    // on the part reads as a change that did nothing. Not over an open
+    // sketch, which has the stage; a playback builds every step and has its
+    // own caption.
+    useBusy() {
+      const label = useReverse((s) =>
+        s.sketchDraft !== null
+          ? null
+          : s.kernelStatus === 'loading' && s.features.length + s.rolledBack.length > 0
+            ? 'Loading the CAD kernel…'
+            : s.building && s.playback === null
+              ? 'Building the part…'
+              : null,
+      )
+      return label === null ? null : { label }
+    },
   },
   keyboard: reverseKeyboard,
   notices: ReverseNotices,

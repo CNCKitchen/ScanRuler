@@ -178,7 +178,7 @@ export function PreviewLine({ preview, testPrefix }: { preview: PreviewInfo; tes
               : 'Pick a profile to see the body.')}
       {preview.status === 'building' && (
         <>
-          <span className="spinner" /> {testPrefix === 'import' ? 'Reading the file…' : 'Building the preview…'}
+          <span className="spinner" />{testPrefix === 'import' ? 'Reading the file…' : 'Building the preview…'}
         </>
       )}
       {testPrefix === 'trim' && <span aria-live="polite" aria-atomic="true">

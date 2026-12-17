@@ -42,7 +42,6 @@ import { liveMapScale } from '../core/liveMap'
 import { snapFitKind, snapReading } from '../core/snapFace'
 import { ReversePanel } from '../ui/ReversePanel'
 import { PlaybackCaption } from '../ui/Playback'
-import { BuildChip } from '../ui/BuildChip'
 import { stopPlayback } from './playback'
 import { SketchViewer } from '../ui/SketchViewer'
 import type { FlatScene } from '../../../src/viewer/FlatScene'
@@ -774,7 +773,6 @@ export function useReversePlugin(host: PluginHost): PluginRuntime {
           />
         )}
         {!sketchStage && <PlaybackCaption />}
-        {!sketchStage && <BuildChip />}
         {!sketchStage && fileName && featureCount === 0 && (
           <div className="hintchip" data-test="reverse-ready-chip">
             Part loaded — choose a plane in the panel to sketch on

@@ -12,7 +12,7 @@ export function SurveyWait({ looking }: { looking: string }) {
   if (failed === null) {
     return (
       <p className="hint">
-        <span className="spinner" /> {looking}
+        <span className="spinner" />{looking}
       </p>
     )
   }

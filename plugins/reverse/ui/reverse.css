@@ -253,14 +253,6 @@
   padding: 2px 4px;
 }
 
-/* The build under way, on the stage: a hint chip with the spinner the
-   feature list's heading shows. */
-.buildchip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .playcaption-card {
   position: absolute;
   top: 14px;

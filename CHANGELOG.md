@@ -5,6 +5,22 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.15.6 — 2026-12-17
+
+- **A long job shows in the viewport, the same way in every workspace**
+  (2026-12-17). The card in the middle of the viewport that said the app
+  was loading, fitting or aligning now also says what a workspace is
+  working on: the Reverse engineer loading its kernel or building the
+  part (it was a chip at the top of the viewport), and Mesh Tools
+  reducing, wrapping or trimming the scan, or making an edit (an edit
+  said "Loading" there, with what it did in small type beneath). A job
+  over in less than a third of a second shows no card, so a quick edit
+  does not flash one. A workspace has its card through
+  `WorkspaceTab.useBusy` (`src/plugins/api.ts`). On a key, the spinner
+  stands clear of its words, and is white on a blue key, where the blue
+  arc was lost against the blue. A key held down while its job runs keeps
+  most of its colour, and the spinner's ring shows on the dark theme.
+
 ## 0.15.5 — 2026-12-16
 
 - **Two bodies that touch stay two** (2026-12-16). Where two bodies of

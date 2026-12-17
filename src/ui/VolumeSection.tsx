@@ -86,7 +86,7 @@ export function VolumeSection({
       <button className="primary block" data-test="volume-measure" disabled={running} onClick={onMeasure}>
         {running ? (
           <>
-            <span className="spinner" />{' '}
+            <span className="spinner" />
             {progress !== null
               ? t('deviation.volume.finding.percent', { percent: Math.round(progress * 100) })
               : t('deviation.volume.finding')}

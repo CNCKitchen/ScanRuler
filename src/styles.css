@@ -2250,6 +2250,9 @@ button.x:disabled {
 
 .busycard b {
   font-weight: 700;
+  /* The app's own labels are written in capitals; a workspace's are set in
+     them here, so every card reads alike. */
+  text-transform: uppercase;
 }
 
 /* How far a job that says has got, under the spinner. */
@@ -2982,10 +2985,36 @@ button.x:disabled {
   width: 12px;
   height: 12px;
   flex: none;
-  border: 2px solid rgba(38, 40, 42, 0.18);
+  border: 2px solid var(--line-strong);
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
+  /* Clear of the words it goes with, and on their middle rather than
+     resting on the baseline. */
+  margin-inline-end: 0.55em;
+  vertical-align: -0.15em;
+}
+
+/* Where the row spaces its own parts, it needs no margin of its own. */
+.busycard > .spinner,
+.dro-window.working b > .spinner,
+.kv b.working > .spinner,
+.sec-head > .spinner,
+.pattern-units > .spinner {
+  margin-inline-end: 0;
+}
+
+/* On the accent of a primary key, the accent arc would vanish: white on a
+   faint white ring instead. */
+button.primary .spinner {
+  border-color: rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+}
+
+/* A key held down while its own job runs is busy, not dead: it keeps most
+   of its colour, so the spinner on it is seen. */
+button:disabled:has(> .spinner) {
+  opacity: 0.85;
 }
 
 /* The viewport's own: big enough to be the thing you see, not a detail. */
