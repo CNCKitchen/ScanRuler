@@ -956,47 +956,50 @@ export interface PlacedSegment {
 /** Add a segmented chain's pieces to the sketch as fitted entities, each
  *  with its slice points behind it. */
 export function placeSegments(sketch: Sketch, cut: SegmentedChain): PlacedSegment[] {
-  return cut.segments.map((seg): PlacedSegment => {
-    const joinNext = seg.cornerAfter ? { joinNext: true } : {}
-    const first = seg.points[0]
-    const last = seg.points[seg.points.length - 1]
-    if (seg.kind === 'line') {
-      const fit = seg.fit as FlatLineFit
-      // The piece runs between the projections of the run's ends.
-      const project = (p: Vec2): Vec2 => {
-        const t = (p[0] - fit.center[0]) * fit.dir[0] + (p[1] - fit.center[1]) * fit.dir[1]
-        return [fit.center[0] + fit.dir[0] * t, fit.center[1] + fit.dir[1] * t]
-      }
-      const id = addEntity(sketch, {
-        kind: 'line',
-        a: project(first),
-        b: project(last),
-        points: seg.points,
-        scatter: cut.scatter,
-      } as Omit<SketchLine, 'id'>)
-      return { id, from: 'a', to: 'b', ...joinNext }
+  return cut.segments.map((seg) => placeSegment(sketch, seg, cut.scatter))
+}
+
+/** One line or arc of a cut on the sketch, its slice points behind it. */
+export function placeSegment(sketch: Sketch, seg: ChainSegment, scatter: number): PlacedSegment {
+  const joinNext = seg.cornerAfter ? { joinNext: true } : {}
+  const first = seg.points[0]
+  const last = seg.points[seg.points.length - 1]
+  if (seg.kind === 'line') {
+    const fit = seg.fit as FlatLineFit
+    // The piece runs between the projections of the run's ends.
+    const project = (p: Vec2): Vec2 => {
+      const t = (p[0] - fit.center[0]) * fit.dir[0] + (p[1] - fit.center[1]) * fit.dir[1]
+      return [fit.center[0] + fit.dir[0] * t, fit.center[1] + fit.dir[1] * t]
     }
-    const fit = seg.fit as FlatArcFit
-    const angleOf = (p: Vec2) => Math.atan2(p[1] - fit.center[1], p[0] - fit.center[0])
-    const thetaA = angleOf(first)
-    const thetaB = angleOf(last)
-    const thetaM = angleOf(seg.points[seg.points.length >> 1])
-    // Which way round the run goes: counter-clockwise from its first point
-    // if the middle point lies on that way to the last.
-    const ccwSweep = unwindAngle(thetaB, thetaA) - thetaA
-    const ccw = unwindAngle(thetaM, thetaA) - thetaA <= ccwSweep
-    const arc = ccw
-      ? { start: thetaA, sweep: ccwSweep > 1e-9 ? ccwSweep : 2 * Math.PI }
-      : { start: thetaB, sweep: 2 * Math.PI - ccwSweep }
     const id = addEntity(sketch, {
-      kind: 'arc',
-      c: fit.center,
-      r: fit.radius,
-      start: arc.start,
-      sweep: arc.sweep,
+      kind: 'line',
+      a: project(first),
+      b: project(last),
       points: seg.points,
-      scatter: cut.scatter,
-    } as Omit<SketchArc, 'id'>)
-    return ccw ? { id, from: 'a', to: 'b', ...joinNext } : { id, from: 'b', to: 'a', ...joinNext }
-  })
+      scatter,
+    } as Omit<SketchLine, 'id'>)
+    return { id, from: 'a', to: 'b', ...joinNext }
+  }
+  const fit = seg.fit as FlatArcFit
+  const angleOf = (p: Vec2) => Math.atan2(p[1] - fit.center[1], p[0] - fit.center[0])
+  const thetaA = angleOf(first)
+  const thetaB = angleOf(last)
+  const thetaM = angleOf(seg.points[seg.points.length >> 1])
+  // Which way round the run goes: counter-clockwise from its first point
+  // if the middle point lies on that way to the last.
+  const ccwSweep = unwindAngle(thetaB, thetaA) - thetaA
+  const ccw = unwindAngle(thetaM, thetaA) - thetaA <= ccwSweep
+  const arc = ccw
+    ? { start: thetaA, sweep: ccwSweep > 1e-9 ? ccwSweep : 2 * Math.PI }
+    : { start: thetaB, sweep: 2 * Math.PI - ccwSweep }
+  const id = addEntity(sketch, {
+    kind: 'arc',
+    c: fit.center,
+    r: fit.radius,
+    start: arc.start,
+    sweep: arc.sweep,
+    points: seg.points,
+    scatter,
+  } as Omit<SketchArc, 'id'>)
+  return ccw ? { id, from: 'a', to: 'b', ...joinNext } : { id, from: 'b', to: 'a', ...joinNext }
 }
