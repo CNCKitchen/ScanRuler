@@ -36,9 +36,9 @@ import { solveLinear } from '../../../src/core/fit/linalg'
 import type { FlatArcFit, FlatLineFit, Vec2 } from '../../../src/core/flat/types'
 import { addConstraint, addEntity, anchorPoint, emptySketch, entityOf, type Sketch } from './sketch'
 import { solveSketch } from './solver'
-import { arcsOfChain, type ChainSegment, detailLevels, type PlacedSegment, placeSegment, segmentChain } from './segment'
+import { arcsOfChain, type ChainSegment, detailLevels, type PlacedSegment, placeSegment, segmentChain, type SegmentOptions } from './segment'
 import { joinEnds, lineIntersection } from './corners'
-import { fitPointsAlong } from './sketchSpline'
+import { fitPointsAlong, splineAt, splineCurve } from './sketchSpline'
 
 export interface CleanOptions {
   /** How far a piece may miss its points, mm: a line holds every point
@@ -83,6 +83,8 @@ export interface CleanChain {
   spacing: number
   /** The tolerance the pieces were held to, mm. */
   tolerance: number
+  /** How the plain cut was taken, for a piece placeClean must cut again. */
+  cut: Pick<SegmentOptions, 'detail' | 'tolerance'>
 }
 
 const CORNER_DEG = 15
@@ -105,6 +107,14 @@ const BOW_RMS_RATIO = 0.5
 const SPLINE_TURN_DEG = 20
 const SPLINE_MM = 30
 const SPLINE_MAX_POINTS = 12
+/** A spline that crosses the outline is fitted again through up to this
+ *  many points before its bend goes back to the plain cut. */
+const SPLINE_UNTANGLE_POINTS = 48
+/** How many rounds of untangling the loop is given. */
+const UNTANGLE_ROUNDS = 3
+/** Samples a crossing check takes per spline span and per arc. */
+const SAMPLES_PER_SPAN = 32
+const SAMPLES_PER_ARC = 32
 /** The slice points kept behind a spline, per fit point: enough for the
  *  solver to settle it, few enough that a long bend solves in a moment. */
 const SPLINE_POINTS_PER_FIT = 8
@@ -301,6 +311,14 @@ function settledSpline(pts: Vec2[], points: readonly Vec2[], closed: boolean): V
   const behind = points.filter((_, i) => i % keep === 0 || i === points.length - 1)
   const sketch = emptySketch()
   const id = addEntity(sketch, { kind: 'spline', pts, ...(closed ? { closed: true } : {}), points: behind, scatter: 1e-3 })
+  if (!closed) {
+    // The ends stay on the bend's ends, which its neighbours share: let go,
+    // they drift onto the data, and the join drags them back with a kink.
+    for (const [at, p] of [['a', pts[0]], ['b', pts[pts.length - 1]]] as const) {
+      const pin = addEntity(sketch, { kind: 'point', p: [p[0], p[1]], fixed: true })
+      addConstraint(sketch, { kind: 'coincident', p: { entity: id, at }, q: { entity: pin, at: 'center' } })
+    }
+  }
   solveSketch(sketch)
   const e = entityOf(sketch, id)
   return e?.kind === 'spline' && e.pts.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])) ? e.pts.map((p): Vec2 => [p[0], p[1]]) : pts
@@ -326,17 +344,25 @@ function bendPieces(points: Vec2[], tolerance: number, maxArcs: number, closed: 
       if (!(e instanceof FitError)) throw e
     }
   }
-  const count = Math.min(SPLINE_MAX_POINTS, Math.max(3, Math.ceil(turning(points) / SPLINE_TURN_DEG) + 2, Math.ceil(runLength(points) / SPLINE_MM)), Math.max(closed ? 3 : 2, Math.floor(points.length / 2)))
+  const count = Math.min(SPLINE_MAX_POINTS, Math.max(3, Math.ceil(turning(points) / SPLINE_TURN_DEG) + 2, Math.ceil(runLength(points) / SPLINE_MM)))
+  const spline = splinePiece(points, closed, count)
+  return spline ? [spline] : []
+}
+
+/** One spline along the points through `count` fit points (no more than
+ *  half the points), settled on them. */
+function splinePiece(points: Vec2[], closed: boolean, count: number): CleanSpline | null {
+  const n = Math.min(count, Math.max(closed ? 3 : 2, Math.floor(points.length / 2)))
   // The fit points start on the bend smoothed over a few of its points: on
   // the raw slice each sits on the noise, and the solver spends hundreds of
   // rounds walking them off it.
-  const pts = fitPointsAlong(smoothed(points, closed), count, closed)
-  if (!pts) return []
+  const pts = fitPointsAlong(smoothed(points, closed), n, closed)
+  if (!pts) return null
   if (!closed) {
     pts[0] = points[0]
     pts[pts.length - 1] = points[points.length - 1]
   }
-  return [{ kind: 'spline', points, pts: settledSpline(pts, points, closed), ...(closed ? { closed: true } : {}) }]
+  return { kind: 'spline', points, pts: settledSpline(pts, points, closed), ...(closed ? { closed: true } : {}) }
 }
 
 /**
@@ -516,7 +542,147 @@ export function cleanChain(chain: readonly Vec2[], opts: CleanOptions = {}): Cle
   if (!closed && cornerAfter.length > 0) cornerAfter[cornerAfter.length - 1] = false
   if (loopRun && pieces.length > 0) cornerAfter[cornerAfter.length - 1] = false
   const corners = cornerAt.filter(Boolean).length
-  return { pieces, cornerAfter, corners, points: base.points, closed, scatter: base.scatter, spacing: base.spacing, tolerance }
+  const cut = { ...(opts.detail !== undefined ? { detail: opts.detail } : {}), ...(opts.cutTolerance !== undefined ? { tolerance: opts.cutTolerance } : {}) }
+  untangle(pieces, cornerAfter, cut)
+  return { pieces, cornerAfter, corners, points: base.points, closed, scatter: base.scatter, spacing: base.spacing, tolerance, cut }
+}
+
+/** A piece as a polyline along the way the chain goes, for the crossing
+ *  check: a line between its ends' feet, an arc through its points' feet
+ *  on the circle, a spline sampled along its curve. */
+function polylineOf(p: CleanPiece): Vec2[] {
+  if (p.kind === 'spline') {
+    const fit = splineCurve({ pts: p.pts, ...(p.closed ? { closed: true } : {}) })
+    const spans = p.closed ? p.pts.length : p.pts.length - 1
+    const out: Vec2[] = []
+    for (let i = 0; i <= spans * SAMPLES_PER_SPAN; i++) out.push(splineAt(fit, i / SAMPLES_PER_SPAN))
+    return out
+  }
+  if (p.kind === 'line') {
+    const f = p.fit as FlatLineFit
+    const foot = (q: Vec2): Vec2 => {
+      const t = (q[0] - f.center[0]) * f.dir[0] + (q[1] - f.center[1]) * f.dir[1]
+      return [f.center[0] + f.dir[0] * t, f.center[1] + f.dir[1] * t]
+    }
+    return [foot(p.points[0]), foot(p.points[p.points.length - 1])]
+  }
+  const f = p.fit as FlatArcFit
+  const step = Math.max(1, Math.floor(p.points.length / SAMPLES_PER_ARC))
+  const out: Vec2[] = []
+  for (let i = 0; i < p.points.length; i += step) {
+    const q = p.points[i]
+    const a = Math.atan2(q[1] - f.center[1], q[0] - f.center[0])
+    out.push([f.center[0] + f.radius * Math.cos(a), f.center[1] + f.radius * Math.sin(a)])
+  }
+  const last = p.points[p.points.length - 1]
+  const a = Math.atan2(last[1] - f.center[1], last[0] - f.center[0])
+  out.push([f.center[0] + f.radius * Math.cos(a), f.center[1] + f.radius * Math.sin(a)])
+  return out
+}
+
+const crossesAt = (a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean => {
+  const side = (p: Vec2, q: Vec2, r: Vec2) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0
+}
+
+/** The pieces whose curves cross another's, or their own, anywhere but
+ *  where neighbours meet: what makes a loop no profile a body can be made
+ *  of. A grid of cells keeps it near linear in the samples. */
+export function crossingPieces(pieces: readonly CleanPiece[]): Set<number> {
+  return crossingPolylines(pieces.map(polylineOf))
+}
+
+/** The polylines, by index, that cross another or themselves anywhere but
+ *  where neighbours meet. */
+function crossingPolylines(polylines: readonly (readonly Vec2[])[]): Set<number> {
+  const segs: { a: Vec2; b: Vec2; piece: number; k: number }[] = []
+  polylines.forEach((line, piece) => {
+    for (let i = 0; i + 1 < line.length; i++) segs.push({ a: line[i], b: line[i + 1], piece, k: segs.length })
+  })
+  const n = segs.length
+  const out = new Set<number>()
+  if (n < 3) return out
+  let lo = [Infinity, Infinity]
+  let hi = [-Infinity, -Infinity]
+  for (const s of segs) for (const q of [s.a, s.b]) {
+    lo = [Math.min(lo[0], q[0]), Math.min(lo[1], q[1])]
+    hi = [Math.max(hi[0], q[0]), Math.max(hi[1], q[1])]
+  }
+  const cell = Math.max((hi[0] - lo[0] + hi[1] - lo[1]) / Math.sqrt(n), 1e-6)
+  const grid = new Map<string, number[]>()
+  segs.forEach((s, k) => {
+    const x0 = Math.floor((Math.min(s.a[0], s.b[0]) - lo[0]) / cell)
+    const x1 = Math.floor((Math.max(s.a[0], s.b[0]) - lo[0]) / cell)
+    const y0 = Math.floor((Math.min(s.a[1], s.b[1]) - lo[1]) / cell)
+    const y1 = Math.floor((Math.max(s.a[1], s.b[1]) - lo[1]) / cell)
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+      const key = `${x},${y}`
+      const list = grid.get(key)
+      if (list) {
+        for (const j of list) {
+          // Neighbours along the loop share an end, which the strict test
+          // does not count as a crossing: they meet there. A curve leaving a
+          // join back across its neighbour does cross, a hair from the join.
+          if (j === k) continue
+          if (crossesAt(segs[j].a, segs[j].b, s.a, s.b)) {
+            out.add(segs[j].piece)
+            out.add(s.piece)
+          }
+        }
+        list.push(k)
+      } else grid.set(key, [k])
+    }
+  })
+  return out
+}
+
+/**
+ * Make the loop simple, piece by piece: a spline that crosses (a thin tab
+ * read as one bend, whose two sides a dozen fit points smooth across) is
+ * fitted again through twice the points, and where that still crosses —
+ * or the piece is an arc — the bend goes back to the plain cut's lines and
+ * arcs, which keep to its points. Changes pieces and cornerAfter in place.
+ */
+function untangle(pieces: CleanPiece[], cornerAfter: boolean[], cut: Pick<SegmentOptions, 'detail' | 'tolerance'>): void {
+  for (let round = 0; round < UNTANGLE_ROUNDS; round++) {
+    const bad = crossingPieces(pieces)
+    if (bad.size === 0) return
+    replacePieces(pieces, cornerAfter, bad, round, cut)
+  }
+}
+
+/** The pieces at `bad` replaced: a spline, on the first round, by one
+ *  through twice the points; otherwise by the plain cut of its points. */
+function replacePieces(pieces: CleanPiece[], cornerAfter: boolean[], bad: ReadonlySet<number>, round: number, cut: Pick<SegmentOptions, 'detail' | 'tolerance'>): void {
+  // From the last, so indices before stay put as pieces are replaced.
+  for (const i of [...bad].sort((a, b) => b - a)) {
+    const p = pieces[i]
+    let made: CleanPiece[] | null = null
+    if (p.kind === 'spline' && round === 0) {
+      const denser = splinePiece(p.points, Boolean(p.closed), Math.min(SPLINE_UNTANGLE_POINTS, 2 * p.pts.length))
+      if (denser) made = [denser]
+    }
+    if (!made) {
+      try {
+        const run = p.kind === 'spline' && p.closed ? [...p.points, p.points[0]] : p.points
+        made = segmentChain(run, cut).segments.map((s) => ({ ...s, kind: s.kind }))
+      } catch (e) {
+        if (!(e instanceof FitError)) throw e
+      }
+    }
+    if (!made || made.length === 0) continue
+    const after = cornerAfter[i]
+    pieces.splice(i, 1, ...made)
+    // The plain cut's own joins are corners unless they meet smoothly.
+    const list = made
+    cornerAfter.splice(i, 1, ...list.map((m, k) => (k === list.length - 1 ? after : (m.kind !== 'spline' && Boolean(m.cornerAfter)) || !smoothJoin(m, list[k + 1]))))
+  }
+}
+
+/** Whether two pieces of a cut meet within the corner angle. */
+function smoothJoin(a: CleanPiece, b: CleanPiece): boolean {
+  if (a.kind === 'spline' || b.kind === 'spline') return true
+  return turnDeg(heading(a, 'end'), heading(b, 'start')) < CORNER_DEG
 }
 
 /** The gap two pieces' ends may be apart and still be joined, mm. */
@@ -524,13 +690,15 @@ const JOIN_GAP_MM = 2
 /** How far, in gaps, two lines' carriers may cross from their ends and the
  *  lines still be joined there; further, a bridge line joins them. */
 const BRIDGE_REACH_GAPS = 4
+/** Two fixed splines whose ends are further apart than this are bridged. */
+const SPLINE_MEET_MM = 1e-6
 
 /**
  * A clean chain's pieces on the sketch, each with its slice points behind
  * it, joined end to end in order: coincident at every join, tangent across
  * every join that is not a corner. A loop of one arc is a circle.
  */
-export function placeClean(sketch: Sketch, cut: CleanChain): PlacedSegment[] {
+function placeOnce(sketch: Sketch, cut: CleanChain): { order: PlacedSegment[]; source: number[] } {
   const placed = cut.pieces.map((p): PlacedSegment => {
     if (p.kind !== 'spline') return placeSegment(sketch, p, cut.scatter)
     // Settled on its own slice points already (settledSpline): placed without
@@ -538,22 +706,32 @@ export function placeClean(sketch: Sketch, cut: CleanChain): PlacedSegment[] {
     // every spline's feet round after round with all the other pieces —
     // 1500 iterations and 45 s on a 35-piece outline, against 66 and 1.3 s,
     // for the same fit.
-    const id = addEntity(sketch, { kind: 'spline', pts: p.pts, ...(p.closed ? { closed: true } : {}) })
+    // Fixed where it settled, its ends on the bend's ends: free, with no
+    // points to hold it, a spline follows wherever the lines and arcs either
+    // side are pulled, and a short line between two of them can fold the
+    // loop over at a join.
+    const id = addEntity(sketch, { kind: 'spline', pts: p.pts, ...(p.closed ? { closed: true } : {}), fixed: true })
     return p.closed ? { id, from: 'p0', to: 'p0' } : { id, from: 'a', to: 'b' }
   })
   const n = placed.length
   if (n === 1 && cut.closed) {
+    // A loop of one arc is a circle, and a closed spline closes itself; one
+    // open piece round the whole loop (a loop with one corner) is joined to
+    // itself below.
     const e = entityOf(sketch, placed[0].id)
     if (e?.kind === 'arc') {
       const idx = sketch.entities.findIndex((x) => x.id === e.id)
       sketch.entities[idx] = { id: e.id, kind: 'circle', c: e.c, r: e.r, points: e.points, scatter: e.scatter }
+      return { order: placed, source: [0] }
     }
-    return placed
+    if (e?.kind === 'spline' && e.closed) return { order: placed, source: [0] }
   }
   const pairs = cut.closed ? n : n - 1
   const order: PlacedSegment[] = []
+  const source: number[] = []
   for (let i = 0; i < n; i++) {
     order.push(placed[i])
+    source.push(i)
     if (i >= pairs) continue
     const a = placed[i]
     const b = placed[(i + 1) % n]
@@ -566,6 +744,20 @@ export function placeClean(sketch: Sketch, cut: CleanChain): PlacedSegment[] {
     // crossing is out of reach, a bridge line between the two ends is the jog.
     const ea = entityOf(sketch, a.id)
     const eb = entityOf(sketch, b.id)
+    // Two splines, both fixed where they settled, meet only where their ends
+    // already do; across the gap a blob left in a corner, a bridge line.
+    if (ea?.kind === 'spline' && eb?.kind === 'spline') {
+      const pa = anchorPoint(ea, p.at)
+      const pb = anchorPoint(eb, q.at)
+      if (Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) > SPLINE_MEET_MM) {
+        const bridge = addEntity(sketch, { kind: 'line', a: [pa[0], pa[1]], b: [pb[0], pb[1]] })
+        addConstraint(sketch, { kind: 'coincident', p, q: { entity: bridge, at: 'a' } })
+        addConstraint(sketch, { kind: 'coincident', p: { entity: bridge, at: 'b' }, q })
+        order.push({ id: bridge, from: 'a', to: 'b' })
+        source.push(-1)
+        continue
+      }
+    }
     if (ea?.kind === 'line' && eb?.kind === 'line') {
       const pa = anchorPoint(ea, p.at)
       const pb = anchorPoint(eb, q.at)
@@ -577,6 +769,7 @@ export function placeClean(sketch: Sketch, cut: CleanChain): PlacedSegment[] {
         addConstraint(sketch, { kind: 'coincident', p, q: { entity: bridge, at: 'a' } })
         addConstraint(sketch, { kind: 'coincident', p: { entity: bridge, at: 'b' }, q })
         order.push({ id: bridge, from: 'a', to: 'b' })
+        source.push(-1)
         continue
       }
     }
@@ -594,5 +787,62 @@ export function placeClean(sketch: Sketch, cut: CleanChain): PlacedSegment[] {
     if ((ka === 'line' && kb === 'line') || ka === 'spline' || kb === 'spline') continue
     addConstraint(sketch, { kind: 'tangent', a: a.id, b: b.id })
   }
-  return order
+  return { order, source }
+}
+
+/**
+ * A clean chain's pieces on the sketch — see placeOnce — checked first on a
+ * sketch of their own, joined and solved as they will be: where one crosses
+ * another there (a spline turning back across its neighbour a hair from a
+ * corner, a line the solve slides over an arc), the pieces involved are cut
+ * again (untangle's rule) and checked again. The chain's pieces change with
+ * it. Returns the placed pieces in order, bridge lines included.
+ */
+export function placeClean(sketch: Sketch, cut: CleanChain): PlacedSegment[] {
+  for (let round = 0; round < UNTANGLE_ROUNDS; round++) {
+    const trial = emptySketch()
+    const { order, source } = placeOnce(trial, cut)
+    const bad = placedCrossings(trial, order, source)
+    solveSketch(trial)
+    for (const i of placedCrossings(trial, order, source)) bad.add(i)
+    if (bad.size === 0) break
+    const count = cut.pieces.length
+    replacePieces(cut.pieces, cut.cornerAfter, bad, round, cut.cut)
+    // Cut again to the same pieces: nothing left to try.
+    if (cut.pieces.length === count && round > 0) break
+  }
+  return placeOnce(sketch, cut).order
+}
+
+/** The pieces of a placed chain whose entities cross another's, by their
+ *  index in `order` (or, given `source`, the chain piece each came from, a
+ *  bridge line counted against the pieces either side of it). Each entity
+ *  is sampled along the way the chain goes. A loop with none is simple:
+ *  findRegions makes regions of whatever a crossing closes off, slivers a
+ *  tenth of a square millimetre at a join, and the region beside one is
+ *  pinched there, no profile a closed body can be made of. */
+export function placedCrossings(sketch: Sketch, order: readonly PlacedSegment[], source: readonly number[] = order.map((_, k) => k)): Set<number> {
+  const polylines: Vec2[][] = []
+  const owner: number[][] = []
+  order.forEach((o, k) => {
+    const e = entityOf(sketch, o.id)
+    let pts: Vec2[] = []
+    if (e?.kind === 'line') pts = [e.a, e.b]
+    else if (e?.kind === 'arc') {
+      for (let i = 0; i <= SAMPLES_PER_ARC; i++) {
+        const t = e.start + (e.sweep * i) / SAMPLES_PER_ARC
+        pts.push([e.c[0] + e.r * Math.cos(t), e.c[1] + e.r * Math.sin(t)])
+      }
+    } else if (e?.kind === 'spline') {
+      const fit = splineCurve(e)
+      const spans = e.closed ? e.pts.length : e.pts.length - 1
+      for (let i = 0; i <= spans * SAMPLES_PER_SPAN; i++) pts.push(splineAt(fit, i / SAMPLES_PER_SPAN))
+    } else return
+    polylines.push(o.from === 'b' ? pts.slice().reverse() : pts)
+    const n = order.length
+    owner.push(source[k] >= 0 ? [source[k]] : [source[(k - 1 + n) % n], source[(k + 1) % n]].filter((x) => x >= 0))
+  })
+  const out = new Set<number>()
+  for (const k of crossingPolylines(polylines)) for (const i of owner[k]) out.add(i)
+  return out
 }

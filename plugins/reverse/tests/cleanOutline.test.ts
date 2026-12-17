@@ -5,11 +5,13 @@
 // turns sharply. A gentle curve of large radius is one curve, never a run
 // of chords; a rounded corner is an arc tangent to both sides; a ragged
 // stretch of scanned edge is one piece, not dozens; and the solved sketch
-// is one region, with no sliver where a bend meets a straight.
+// is one region, with no sliver where a bend meets a straight, and one
+// simple loop: no piece crosses another, even round the tip of a thin tab
+// whose edges are torn.
 import { describe, expect, it } from 'vitest'
 import { mulberry32 } from '../../../src/core/fit/ransac'
 import type { Vec2 } from '../../../src/core/flat/types'
-import { cleanChain, placeClean } from '../core/cleanOutline'
+import { cleanChain, placeClean, placedCrossings } from '../core/cleanOutline'
 import { findRegions } from '../core/regions'
 import { emptySketch, entityOf } from '../core/sketch'
 import { solveSketch } from '../core/solver'
@@ -185,5 +187,45 @@ describe('clean outlines', () => {
     // Each fillet tangent to both its sides; the two sharp corners not.
     expect(tangent).toHaveLength(4)
     for (const p of placed) expect(entityOf(sketch, p.id)).toBeTruthy()
+  })
+
+  it('keeps a plate with a torn thin tab one simple loop at any tolerance: no piece crosses another once solved', () => {
+    // A 100 × 60 plate with a tab 45 mm long and 3 mm wide off its left
+    // side, the tab's two long edges torn by up to ±1 mm every 0.8 to 1.6 mm.
+    // Fitted as it was, a spline round the tab's tip crossed the straight
+    // beside it — one region still, but no closed body extrudes from it.
+    const rand = mulberry32(22)
+    const pts: Vec2[] = []
+    const line = (a: Vec2, b: Vec2) => {
+      const k = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.3))
+      for (let i = 0; i < k; i++) pts.push([a[0] + ((b[0] - a[0]) * i) / k, a[1] + ((b[1] - a[1]) * i) / k])
+    }
+    const torn = (x0: number, x1: number, y0: number) => {
+      const dir = Math.sign(x1 - x0)
+      let x = x0
+      let y = y0
+      while ((x1 - x) * dir > 0) {
+        const next = (x1 - x) * dir < 2 ? x1 : x + dir * (0.8 + 0.8 * rand())
+        const ny = next === x1 ? y0 : y0 + (rand() - 0.5) * 2
+        line([x, y], [next, ny])
+        x = next
+        y = ny
+      }
+    }
+    line([-50, -30], [50, -30])
+    line([50, -30], [50, 30])
+    line([50, 30], [-50, 30])
+    line([-50, 30], [-50, 11.5])
+    torn(-50, -95, 11.5)
+    line([-95, 11.5], [-95, 8.5])
+    torn(-95, -50, 8.5)
+    line([-50, 8.5], [-50, -30])
+    for (const tolerance of [undefined, 0.5, 1.5, 3]) {
+      const sketch = emptySketch()
+      const order = placeClean(sketch, cleanChain([...pts, pts[0]], tolerance === undefined ? {} : { tolerance }))
+      expect(solveSketch(sketch).ok, `tolerance ${tolerance}`).toBe(true)
+      expect([...placedCrossings(sketch, order)], `tolerance ${tolerance}`).toEqual([])
+      expect(findRegions(sketch), `tolerance ${tolerance}`).toHaveLength(1)
+    }
   })
 })

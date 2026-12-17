@@ -3,9 +3,13 @@
 // rectangle under one long arc of R400, scanned, cut across and read by
 // reverse.section.fit { clean } as three lines, two fillets, the big arc
 // and two corners — and the same outline fitted into a sketch with
-// fit: { clean }, joined into one closed region that extrudes. In the
+// fit: { clean }, joined into one closed region that extrudes. And a plate
+// with a thin tab whose edges are torn, as a scan's shadow reads a thin
+// mounting tab: whatever the tolerance, the outline must stay one simple
+// loop and extrude closed. In the
 // in-process worker, the kernel in this thread, as reCommandsScan runs it.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mulberry32 } from '../../../src/core/fit/ransac'
 import { refused, run, startHeadless, stlBytes, type Headless } from '../../../tests/commandKit'
 import { createReverseSession, installReverseSession, type ReverseSession } from '../app/reSession'
 import { ReClient } from '../core/reClient'
@@ -47,9 +51,9 @@ function profile(step = 0.5): Vec2[] {
   return pts.map(([x, y]) => [x - W / 2, y - H / 2])
 }
 
-/** The outline stood up 20 mm about z = 0, closed by its two caps. */
-function prism(): Float32Array {
-  const p = profile()
+/** An outline stood up 20 mm about z = 0, closed by its two caps (fanned
+ *  from the origin: only the sides cross the plane a section cuts at). */
+function prism(p: Vec2[] = profile()): Float32Array {
   const n = p.length
   const tris: number[] = []
   const z0 = -10
@@ -63,6 +67,41 @@ function prism(): Float32Array {
     tris.push(0, 0, z0, b[0], b[1], z0, a[0], a[1], z0)
   }
   return new Float32Array(tris)
+}
+
+
+/** A 100 × 60 plate with a tab 45 mm long and 3 mm wide off its left side,
+ *  the tab's two long edges torn by up to ±1 mm every 0.8 to 1.6 mm, as a
+ *  scan's shadow reads a thin mounting tab. Counter-clockwise. */
+function tabProfile(step = 0.3): Vec2[] {
+  const rand = mulberry32(22)
+  const pts: Vec2[] = []
+  const line = (a: Vec2, b: Vec2) => {
+    const k = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / step))
+    for (let i = 0; i < k; i++) pts.push([a[0] + ((b[0] - a[0]) * i) / k, a[1] + ((b[1] - a[1]) * i) / k])
+  }
+  /** A torn edge along y = y0 from x0 to x1. */
+  const torn = (x0: number, x1: number, y0: number) => {
+    const dir = Math.sign(x1 - x0)
+    let x = x0
+    let y = y0
+    while ((x1 - x) * dir > 0) {
+      const next = (x1 - x) * dir < 2 ? x1 : x + dir * (0.8 + 0.8 * rand())
+      const ny = next === x1 ? y0 : y0 + (rand() - 0.5) * 2
+      line([x, y], [next, ny])
+      x = next
+      y = ny
+    }
+  }
+  line([-50, -30], [50, -30])
+  line([50, -30], [50, 30])
+  line([50, 30], [-50, 30])
+  line([-50, 30], [-50, 11.5])
+  torn(-50, -95, 11.5)
+  line([-95, 11.5], [-95, 8.5])
+  torn(-95, -50, 8.5)
+  line([-50, 8.5], [-50, -30])
+  return pts
 }
 
 let headless: Headless
@@ -120,5 +159,24 @@ describe('fit.clean', () => {
     expect(ex.bodies.changed![0].closed).toBe(true)
     expect(ex.bodies.changed![0].volume).toBeGreaterThan(5 * W * H * 0.9)
     expect((await refused('reverse.feature.add', { feature: { kind: 'sketch', name: 'Both', plane: { kind: 'section', id: sec }, sketch: { fit: { clean: {}, spline: 8 } } } })).code).toBe('invalid_input')
+  })
+
+  it('a plate with a torn thin tab stays one simple loop and extrudes closed at any tolerance', async () => {
+    await run('scan.open', { bytes: stlBytes(prism(tabProfile())), name: 'tab.stl', discard: true })
+    const sec = (await run<{ section: { id: number } }>('section.cut', { across: 'XY', offset: 0, name: 'Tab' })).section.id
+    for (const [k, tolerance] of [[1, undefined], [2, 0.5], [3, 1.5], [4, 3]] as const) {
+      const name = `Tab ${k}`
+      const sk = await run<{ regions?: { area: number }[] }>('reverse.feature.add', {
+        feature: { kind: 'sketch', name, plane: { kind: 'section', id: sec }, sketch: { fit: { chains: 'largest', clean: tolerance === undefined ? {} : { tolerance } } } },
+      })
+      expect(sk.regions, name).toHaveLength(1)
+      const ex = await run<{ feature: { status: string }; bodies: { changed?: { closed: boolean; volume: number }[] } }>('reverse.feature.add', {
+        feature: { kind: 'extrude', sketchId: name, regions: 'largest', extent: { kind: 'distance', from: 0, to: 5 }, op: 'new' },
+      })
+      expect(ex.feature.status, name).toBe('ok')
+      expect(ex.bodies.changed![0].closed, name).toBe(true)
+      // The plate and the tab: 100 × 60 + 45 × 3, within a few percent.
+      expect(ex.bodies.changed![0].volume / 5, name).toBeGreaterThan(0.95 * (100 * 60 + 45 * 3))
+    }
   })
 })
