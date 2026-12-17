@@ -22,6 +22,7 @@ import { mapHeld, useDeviation, type DeviationSource } from '../state/deviationS
 import { useMark } from '../state/markStore'
 import { useStore } from '../state/store'
 import { usePreDeformPreview } from '../state/preDeformPreviewStore'
+import { CLOUD_REFUSAL } from '../core/capabilities'
 import { targetFitOf } from '../app/useElementField'
 import { usePulse } from '../app/useHints'
 import { CopyButton } from './CopyButton'
@@ -129,6 +130,7 @@ export function DeviationPanel({
   const scanName = useStore((s) => s.fileName)
   const scanTriangles = useStore((s) => s.triangleCount)
   const scanBusy = useStore((s) => s.busy)
+  const scanIsCloud = useStore((s) => s.scanIsCloud)
   // Only the slice this panel actually reads: the store is also written on
   // every map repaint and probe, and re-rendering the whole panel for fields
   // it never shows would be paid on every one of them.
@@ -403,7 +405,8 @@ export function DeviationPanel({
           <button
             className="block"
             data-test="align-points"
-            disabled={!ready || busy}
+            disabled={!ready || busy || scanIsCloud}
+            title={scanIsCloud ? CLOUD_REFUSAL : undefined}
             onClick={onPickPoints}
           >
             {t('deviation.fit.points')}
@@ -926,10 +929,12 @@ export function DeviationPanel({
           <ExportMeshButton
             block
             testId="export-mesh"
-            disabled={scanBusy}
+            disabled={scanBusy || scanIsCloud}
             onExport={onExportMesh}
             title={
-              t(onElement ? 'deviation.exportMesh.title.element' : 'deviation.exportMesh.title.reference')
+              scanIsCloud
+                ? CLOUD_REFUSAL
+                : t(onElement ? 'deviation.exportMesh.title.element' : 'deviation.exportMesh.title.reference')
             }
           />
         </div>

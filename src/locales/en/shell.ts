@@ -29,10 +29,11 @@ export default {
 
   // The part's chip: its counts under its name.
   'shell.part.counts': '{triangles} triangles · {vertices} vertices',
+  'shell.part.points': '{points} points',
 
   // A file dropped on Load Project that is none the app reads.
   'shell.load.textureAlone': '{file} is part of a textured scan — open it together with its OBJ (select the OBJ, the .mtl and the image at once).',
-  'shell.load.unsupported': 'Unsupported file type — use a .{extension} project, STL, PLY, OBJ, 3MF, GLB, STEP, PNG, JPEG or PDF.',
+  'shell.load.unsupported': 'Unsupported file type — use a .{extension} project, STL, PLY, OBJ, 3MF, GLB, STEP, XYZ, ASC, PTS, PNG, JPEG or PDF.',
 
   // The agent chip, while the agent connection is on.
   'shell.agent.chip': { $by: 'status', connected: 'Agent: connected', refused: 'Agent: turned away', other: 'Agent: listening' },

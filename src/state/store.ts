@@ -99,6 +99,9 @@ interface AppState {
   projectName: string | null
   setProjectName: (name: string | null) => void
   fileName: string | null
+  /** The scan is a point cloud: it has no triangles, and the tools that read
+   *  them are off (core/capabilities.ts). */
+  scanIsCloud: boolean
   vertexCount: number
   triangleCount: number
   /** Half the scan's bounding-box diagonal — the scale constructed elements
@@ -337,7 +340,7 @@ interface AppState {
   setSectionDraftKind: (kind: SectionKind) => void
   /** A shadow's play and tolerance (mm) and whether it is extruded; a value
    *  that is not a number is ignored. */
-  setSectionDraftShadow: (patch: { play?: number; tolerance?: number; smoothDeg?: number; extrude?: boolean }) => void
+  setSectionDraftShadow: (patch: { play?: number; tolerance?: number; smoothDeg?: number; extrude?: boolean; gap?: number }) => void
   /** The worker's cut for the frame keyed `cutKey`. A cut for a frame the
    *  draft has since moved on from is kept as the preview until the next one
    *  lands, but does not make the draft ready. */
@@ -511,6 +514,7 @@ const storedCreaseAngle = (): number => {
  *  mesh's size. Element and dimension ids run on across scans. */
 function freshScanState() {
   return {
+    scanIsCloud: false,
     elements: [],
     draft: null,
     // A marking indexes the vertices of the scan it was made on.
@@ -1332,6 +1336,7 @@ export const useStore = create<AppState>()((set, get) => ({
       if (patch.tolerance !== undefined && Number.isFinite(patch.tolerance) && patch.tolerance > 0) next.tolerance = patch.tolerance
       if (patch.smoothDeg !== undefined && Number.isFinite(patch.smoothDeg) && patch.smoothDeg >= 0) next.smoothDeg = Math.min(patch.smoothDeg, 180)
       if (patch.extrude !== undefined) next.extrude = patch.extrude
+      if (patch.gap !== undefined && Number.isFinite(patch.gap) && patch.gap > 0) next.gap = patch.gap
       return { sectionDraft: settleSectionDraft(next) }
     }),
 
@@ -1361,7 +1366,7 @@ export const useStore = create<AppState>()((set, get) => ({
         const sections = s.sections.map((sec) => {
           if (sec.id !== editId) return sec
           // The kind and its settings are the draft's, a cut's absent.
-          const { kind: _kind, play: _play, tolerance: _tolerance, smoothDeg: _smooth, extrude: _extrude, ...rest } = sec
+          const { kind: _kind, play: _play, tolerance: _tolerance, smoothDeg: _smooth, extrude: _extrude, gap: _gap, ...rest } = sec
           return {
             ...rest,
             ...specFields(d),

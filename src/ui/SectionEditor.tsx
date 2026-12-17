@@ -18,6 +18,7 @@ import {
   WORLD_AXES,
   type SectionRef,
 } from '../core/section/frame'
+import { useCloudRefusal } from './cloudGate'
 import { isShadow, shadowParams, type SectionKind } from '../state/sectionModel'
 import { sectionDraftColorOf, sectionDraftReady, useStore } from '../state/store'
 import { InfoDot } from './InfoDot'
@@ -62,6 +63,8 @@ export function SectionEditor({
   const t = useT()
   const elements = useStore((s) => s.elements)
   const sections = useStore((s) => s.sections)
+  const noCut = useCloudRefusal('section')
+  const noShadow = useCloudRefusal('shadow')
   const color = useStore(sectionDraftColorOf)
   const setRef = useStore((s) => s.setSectionDraftRef)
   const setOffset = useStore((s) => s.setSectionDraftOffset)
@@ -131,7 +134,8 @@ export function SectionEditor({
               aria-checked={kind === k}
               className={kind === k ? 'on' : undefined}
               data-test={`section-kind-${k}`}
-              title={t(`section.kind.${k}.title`)}
+              disabled={(k === 'cut' ? noCut : noShadow) !== null}
+              title={(k === 'cut' ? noCut : noShadow) ?? t(`section.kind.${k}.title`)}
               onClick={() => setKind(k)}
             >
               {t(`section.kind.${k}`)}
