@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The units window: what an STL about to be opened is in. Put up by the
+// The units window: what an STL or point-cloud file about to be opened is in. Put up by the
 // import (state/unitsPromptStore) before it reads the file, with the last
 // answer offered first; Open reads the file in the units picked, Cancel and
 // Escape leave it unopened. Open has the focus when it comes up (modalFocus). "Don't ask again" makes the answer stand for
-// every STL from here on — Settings → Files brings the question back.
+// every such file from here on — Settings → Files brings the question back.
 
 import { useEffect, useState } from 'react'
+import { extensionOf } from '../core/formats'
 import { MESH_UNITS, type MeshUnits } from '../core/meshUnits'
 import { usePrefs } from '../state/prefsStore'
 import { useUnitsPrompt } from '../state/unitsPromptStore'
@@ -50,6 +51,7 @@ export function UnitsModal() {
   }, [request, units, remember, answer])
 
   if (!request) return null
+  const kind = extensionOf(request.fileName).toUpperCase()
   return (
     <div className="modalback" onClick={cancel}>
       <div
@@ -68,7 +70,7 @@ export function UnitsModal() {
             ×
           </button>
         </div>
-        <p className="dim">{t('units.intro')}</p>
+        <p className="dim">{t('units.intro', { kind })}</p>
         <div className="setting">
           <span id="units-label">{t('units.label')}</span>
           <div className="keys" role="radiogroup" aria-labelledby="units-label">
@@ -93,7 +95,7 @@ export function UnitsModal() {
             checked={remember}
             onChange={(e) => setRemember(e.target.checked)}
           />
-          <span>{t.rich('units.remember')}</span>
+          <span>{t.rich('units.remember', { kind })}</span>
         </label>
         <div className="modalfoot">
           <button onClick={cancel}>{t('common.cancel')}</button>

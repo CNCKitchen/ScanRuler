@@ -456,4 +456,12 @@ export default {
   'mesh.status.busy.reducing': 'the mesh is being reduced',
   'mesh.status.busy.trimming': 'a body is being trimmed to the scan',
   'mesh.status.busy.wrapping': 'the mesh is being wrapped',
+  'mesh.cloud.label': 'Mesh this cloud',
+  'mesh.cloud.progress.grid': 'Finding where the points are…',
+  'mesh.cloud.progress.distance': 'Measuring the distance to the points…',
+  'mesh.cloud.progress.march': 'Marching the surface…',
+  'mesh.cloud.progress.trim': 'Trimming what lies away from the points…',
+  'mesh.history.meshCloud': 'mesh this cloud',
+  'mesh.status.meshingCloud': 'Meshing the cloud…',
+  'mesh.status.meshedCloud': 'The cloud is a mesh now — {triangles} triangles, {cell} cells. Ctrl+Z returns the cloud.',
 } as const

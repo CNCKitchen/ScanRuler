@@ -30,10 +30,11 @@ export default {
 
   // Der Chip des Bauteils: seine Zahlen unter seinem Namen.
   'shell.part.counts': '{triangles} Dreiecke · {vertices} Eckpunkte',
+  'shell.part.points': '{points} Punkte',
 
   // Eine Datei auf „Laden“, die die App nicht liest.
   'shell.load.textureAlone': '{file} gehört zu einem texturierten Scan — öffne die Datei zusammen mit ihrer OBJ (wähle die OBJ, die .mtl und das Bild auf einmal aus).',
-  'shell.load.unsupported': 'Dateityp nicht unterstützt — nimm ein .{extension}-Projekt, STL, PLY, OBJ, 3MF, GLB, STEP, PNG, JPEG oder PDF.',
+  'shell.load.unsupported': 'Dateityp nicht unterstützt — nimm ein .{extension}-Projekt, STL, PLY, OBJ, 3MF, GLB, STEP, XYZ, ASC, PTS, PNG, JPEG oder PDF.',
 
   // Der Agenten-Chip, solange die Agentenverbindung eingeschaltet ist.
   'shell.agent.chip': { $by: 'status', connected: 'Agent: verbunden', refused: 'Agent: abgewiesen', other: 'Agent: lauscht' },

@@ -15,8 +15,9 @@
 // tests. Owns the kernel handles: a build's shapes are released once no
 // kept build holds them.
 
-import type { NominalSurface } from '../../../src/core/deviation/surface'
-import { emptyHit } from '../../../src/core/deviation/surface'
+import type { ClosestSurface } from '../../../src/core/deviation/surface'
+import { emptyHit, NominalSurface } from '../../../src/core/deviation/surface'
+import { CLOUD_REFUSAL } from '../../../src/core/capabilities'
 import type { Vec3 } from '../../../src/core/types'
 import { addScaled, cross, dot, len, normalize, scale, sub } from '../../../src/core/vec'
 import { frameKey, sketchFrameOn } from '../../../src/core/section/frame'
@@ -162,6 +163,15 @@ const areaWords = (x: number): string => (x >= 1e6 ? x.toExponential(1).replace(
  *  and its volume — or null for nothing. */
 type Shared = { volume: number; mesh: KernelMesh } | null
 
+
+/** Scan support for an unoriented surface at a point: a mesh looks along the
+ *  normal for the wall (NominalSurface.hasAlignedSurface); a cloud takes the
+ *  nearest point facing either way along it. */
+function alignedSupport(scan: ClosestSurface, x: number, y: number, z: number, n: Vec3, minDot: number, hit: ReturnType<typeof emptyHit>, tolerance: number): boolean {
+  if (scan instanceof NominalSurface) return scan.hasAlignedSurface(x, y, z, n[0], n[1], n[2], minDot, hit, tolerance)
+  return scan.closestFacing(x, y, z, n[0], n[1], n[2], minDot, hit, tolerance) || scan.closestFacing(x, y, z, -n[0], -n[1], -n[2], minDot, hit, tolerance)
+}
+
 export class Builder {
   private bodies = new Map<number, Body>()
   /** Bodies gone into another in this build — joined by a feature that
@@ -178,7 +188,7 @@ export class Builder {
   /** The scan as a surface to test split fragments against — set by the
    *  worker once the scan is over; null in a build with no scan, where
    *  a split keeps its largest fragment instead. */
-  private scan: NominalSurface | null = null
+  private scan: ClosestSurface | null = null
   /** The scan's vertices, the frame the bodies are built in — what a
    *  surface is fitted through, by the region's indices. */
   private scanPositions: Float32Array | null = null
@@ -315,7 +325,7 @@ export class Builder {
    *  first time a network is built on this scan. */
   private paths: ScanPaths | null = null
 
-  setScan(surface: NominalSurface | null, positions: Float32Array | null = null): void {
+  setScan(surface: ClosestSurface | null, positions: Float32Array | null = null): void {
     this.scan = surface
     this.scanPositions = positions
     this.paths = null
@@ -404,7 +414,7 @@ export class Builder {
         const x = w * p[a] + u * p[b] + v * p[c], y = w * p[a + 1] + u * p[b + 1] + v * p[c + 1], z = w * p[a + 2] + u * p[b + 2] + v * p[c + 2]
         if (leaveOut?.([x, y, z])) continue
         taken++
-        if (normal ? scan.hasAlignedSurface(x, y, z, ...normal, TRIM_MIN_NORMAL_DOT, hit, tolerance) : scan.closest(x, y, z, hit, tolerance)) hits++
+        if (normal ? alignedSupport(scan, x, y, z, normal, TRIM_MIN_NORMAL_DOT, hit, tolerance) : scan.closest(x, y, z, hit, tolerance)) hits++
       }
     }
     return taken > 0 ? hits / taken : 0
@@ -675,6 +685,8 @@ export class Builder {
    *  where no cell could be filled, why, with what the cells came to. */
   private networkReading(step: Extract<BuildStep, { kind: 'network' }>): NetworkReading | { message: string; report: NetworkReport } {
     if (!this.scan || !this.scanPositions) throw new Error('The scan is not here to draw a patch network on.')
+    // A network's cells are the scan's triangles: a cloud has none.
+    if (!(this.scan instanceof NominalSurface)) throw new Error(CLOUD_REFUSAL)
     if (!this.paths) this.paths = new ScanPaths(this.scanPositions, this.scan.index)
     // The bodies it rests on, as they stand before it: an edge by its
     // fingerprint as its points; a face's normals by the kernel.

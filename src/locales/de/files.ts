@@ -35,6 +35,16 @@ export default {
   'project.schema': 'Nicht unterstützte Schema-Version des Projekts.',
   'project.malformed': 'Beschädigtes Projekt: {what}.',
   'project.tooLarge': 'Das Projekt überschreitet die unterstützten Größengrenzen des Archivs.',
+  'project.tooLarge.why': 'Das Projekt überschreitet die unterstützten Größengrenzen des Archivs — {why}.',
+  'project.tooLarge.save': 'Das Projekt überschreitet die unterstützten Größengrenzen des Archivs — {why}. Verkleinere den Scan oder die Referenz und speichere erneut.',
+  'project.limit.files': 'es enthält {count} Dateien, ein Projekt höchstens {max}',
+  'project.limit.manifest': 'seine {name} ist {size} groß, über den erlaubten {limit}',
+  'project.limit.entry': '{name} darin ist {size} groß, eine Datei in einem Projekt höchstens {limit}',
+  'project.limit.total': 'es enthält {size} an Dateien, ein Projekt höchstens {limit}',
+  'project.pluginBusy.open': 'Warte, bis die laufende Arbeit fertig ist, bevor du ein Projekt öffnest — {busy}.',
+  'project.pluginBusy.new': 'Warte, bis die laufende Arbeit fertig ist, bevor du ein neues Projekt beginnst — {busy}.',
+  'project.heldCloud.thinned': 'Der Scan wird als die {n} Punkte gespeichert, auf die er ausgedünnt wurde, nicht als die ursprüngliche {name}.',
+  'project.heldCloud.read': 'Der Scan wird als die {n} aus {name} gelesenen Punkte gespeichert, nicht als die {size} große Datei selbst.',
   'project.missing': 'Im Projekt fehlt {member}.',
   'project.badMember': 'Das Projekt kann keine Datei mit dem Namen „{name}“ aufnehmen.',
 
@@ -43,6 +53,8 @@ export default {
   'recovery.saving': 'Lokaler Sicherungspunkt wird gespeichert…',
   'recovery.saved': 'Lokaler Sicherungspunkt gespeichert',
   'recovery.failed': 'Wiederherstellung fehlgeschlagen: {why}',
+  'recovery.failed.kept': 'Wiederherstellung fehlgeschlagen: {why} Der Sicherungspunkt bleibt erhalten.',
+  'recovery.notOpened': 'Der Sicherungspunkt wurde nicht geöffnet; er bleibt erhalten.',
   'recovery.discardFailed': 'Sicherungspunkt konnte nicht verworfen werden: {why}',
   'recovery.unnamed': 'CAD-Projekt',
 
@@ -123,7 +135,7 @@ export default {
 
   'parse.ply.invalid': 'Keine gültige PLY-Datei.',
   'parse.ply.noVertexElement': 'Die PLY-Datei hat kein Vertex-Element.',
-  'parse.ply.noFaces': 'Diese PLY enthält keine Flächen — Punktwolken werden noch nicht unterstützt.',
+  'parse.ply.cloudNoNormals': 'Diese Punktwolke hat keine Normalen — ScanRuler braucht sie, um auf Punkten zu messen.',
   'parse.ply.format': 'Nicht unterstütztes PLY-Format „{format}“.',
   'parse.ply.noVertices': 'Die PLY-Datei hat keine Punkte.',
   'parse.ply.type': 'Nicht unterstützter PLY-Typ „{type}“.',
@@ -165,6 +177,11 @@ export default {
 
   // ---- Was der Netz-Worker sagt ------------------------------------------------
   'worker.noModel': 'Kein Modell geladen.',
+  'worker.noCloud': 'Keine Punktwolke geladen.',
+  'files.reference.cloud': 'Eine Punktwolke kann noch nicht die Referenz sein — öffne ein Netz oder eine CAD-Datei.',
+  'files.tooLarge': '{name} ist {size} groß — zu groß zum Öffnen: Ein Browser liest eine Datei von höchstens {limit} ({bytes} Bytes) am Stück. Dezimiere oder teile sie in der Software, die sie geschrieben hat, und öffne das.',
+  'files.unreadable.why': '{name} konnte nicht gelesen werden: {why}.',
+  'files.unreadable.disk': 'der Browser konnte sie nicht von der Festplatte lesen — sie wurde vielleicht verschoben, geändert oder gelöscht oder ist von einem anderen Programm gesperrt',
   'worker.noScan': 'Kein Scan geladen.',
   'worker.importGone': 'Der vorbereitete Import ist nicht mehr verfügbar.',
   'worker.needBoth': 'Lade zuerst einen Scan und eine Referenz.',

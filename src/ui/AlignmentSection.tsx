@@ -25,6 +25,7 @@ import { useLength } from '../app/useUnits'
 import type { Words } from '../i18n'
 import { useT } from '../i18n/react'
 import { ScaleBox } from './ScaleBox'
+import { useCloudRefusal } from './cloudGate'
 
 /** What the levelled direction becomes, said the way a person holds a part:
  *  which side of it the picked face is. The face's outward direction maps onto
@@ -153,6 +154,8 @@ export function AlignmentSection({
 }) {
   const t = useT()
   const fileName = useStore((s) => s.fileName)
+  const noAuto = useCloudRefusal('auto-align')
+  const noSymmetry = useCloudRefusal('symmetry')
   const busy = useStore((s) => s.busy)
   const elements = useStore((s) => s.elements)
   const modelSize = useStore((s) => s.modelSize)
@@ -262,7 +265,8 @@ export function AlignmentSection({
           <button
             className="block"
             data-test="auto-align"
-            disabled={!fileName || busy}
+            disabled={!fileName || busy || noAuto !== null}
+            title={noAuto ?? undefined}
             onClick={onAutoAlign}
           >
             {t('align.auto')}
@@ -423,8 +427,8 @@ export function AlignmentSection({
           <button
             className="block"
             data-test="align-symmetry"
-            disabled={busy || alignDraft.pickSlot !== null}
-            title={t('align.symmetry.title')}
+            disabled={busy || alignDraft.pickSlot !== null || noSymmetry !== null}
+            title={noSymmetry ?? t('align.symmetry.title')}
             onClick={onAlignSymmetry}
           >
             {t('align.symmetry')}

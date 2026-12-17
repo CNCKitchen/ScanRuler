@@ -124,9 +124,9 @@ export default {
 
   // ---- Das Einheitenfenster: worin eine STL vorliegt, die geöffnet wird -----
   'units.title': 'Einheiten von {file}',
-  'units.intro': 'Eine STL-Datei kennt keine Einheiten — eine 1 darin ist, was das Programm, das sie geschrieben hat, damit meinte. Sag, worin diese vorliegt, und sie wird in Millimetern gelesen, wie alles, was hier gemessen wird.',
+  'units.intro': 'Eine {kind}-Datei kennt keine Einheiten — eine 1 darin ist, was das Programm, das sie geschrieben hat, damit meinte. Sag, worin diese vorliegt, und sie wird in Millimetern gelesen, wie alles, was hier gemessen wird.',
   'units.label': 'Koordinaten in',
-  'units.remember': '<b>Nicht mehr fragen</b> — jede STL in diesen Einheiten lesen. Die Einstellungen bringen die Frage zurück.',
+  'units.remember': '<b>Nicht mehr fragen</b> — jede {kind}-Datei in diesen Einheiten lesen. Die Einstellungen bringen die Frage zurück.',
   'units.open': 'Öffnen',
 
   // ---- Die Unterstützer-Karte -----------------------------------------------
