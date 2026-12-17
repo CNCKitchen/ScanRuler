@@ -8,6 +8,19 @@
 // under a clear cover.
 import { describe, expect, it } from 'vitest'
 import { growRegion } from '../core/seedRegion'
+import { DEFAULT_SURFACE_FIT, fitSurfaceReported } from '../core/surfaceFit'
+
+/** A deterministic normal noise source, so a failing case fails the same way. */
+function noise(seed: number): () => number {
+  let s = seed >>> 0
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0
+    const u = s / 4294967296
+    s = (s * 1664525 + 1013904223) >>> 0
+    const v = s / 4294967296
+    return Math.sqrt(-2 * Math.log(u + 1e-12)) * Math.cos(2 * Math.PI * v)
+  }
+}
 
 type Cloud = { positions: Float32Array; normals: Float32Array; tag: string[] }
 
@@ -84,8 +97,15 @@ describe('a region grown from a seed', () => {
 
   it('takes the top round the dome, not the dome or the walls, seeded on the top', () => {
     const c = domeOnBox(1)
-    const got = tags(c, growRegion(c.positions, c.normals, [50, 50, 0], {}).vertices)
-    expect(Object.keys(got)).toEqual(['top'])
+    const found = Array.from(growRegion(c.positions, c.normals, [50, 50, 0], {}).vertices)
+    const got = tags(c, found)
+    expect(got.wall).toBeUndefined()
+    // Points within a normal's reach of an edge are taken but not walked
+    // on from, so a thin band along the walls and the crease is left.
+    expect(got.top).toBeGreaterThan(0.85 * count(c, 'top'))
+    // The dome's points it takes lie on the crease itself, where the dome
+    // meets the top, none further up.
+    for (const i of found) if (c.tag[i] === 'dome') expect(40 - Math.hypot(c.positions[i * 3], c.positions[i * 3 + 1])).toBeLessThan(0.5)
   })
 
   it('never crosses to a skin a millimetre or two under it', () => {
@@ -116,6 +136,61 @@ describe('a region grown from a seed', () => {
     const side = (found: ArrayLike<number>) => new Set(Array.from(found).filter((i) => cut.tag[i] === 'dome').map((i) => Math.sign(cut.positions[i * 3 + 1])))
     expect(side(growRegion(cut.positions, cut.normals, [0, 20, 11.85], {}).vertices)).toEqual(new Set([1]))
     expect(side(growRegion(cut.positions, cut.normals, [0, 20, 11.85], { maxGap: 6 }).vertices)).toEqual(new Set([1, -1]))
+  })
+
+  it('takes the outer skin of a noisy merged-scan shell, not its inside or the part under it', () => {
+    // A dome shell scanned in several passes: points 0.4 mm apart, each
+    // pass a little off the others (0.03 mm), every point's own normal
+    // scattered by about 8°; its inside 1.5 mm under it, facing in; and a
+    // part under it — a plate 8 mm below the dome's top, facing up, the
+    // way the outer skin does there.
+    const rnd = noise(7)
+    const p: number[] = []
+    const nn: number[] = []
+    const tag: string[] = []
+    const R = 30, a = 20, zc = -Math.sqrt(R * R - a * a), step = 0.4
+    const jitter = (v: number[]) => {
+      const m = [v[0] + 0.14 * rnd(), v[1] + 0.14 * rnd(), v[2] + 0.14 * rnd()]
+      const l = Math.hypot(m[0], m[1], m[2])
+      return [m[0] / l, m[1] / l, m[2] / l]
+    }
+    const add = (x: number, y: number, z: number, n: number[], t: string) => {
+      p.push(x + 0.03 * rnd(), y + 0.03 * rnd(), z + 0.03 * rnd())
+      nn.push(...jitter(n))
+      tag.push(t)
+    }
+    for (let x = -30; x <= 30; x += step) {
+      for (let y = -30; y <= 30; y += step) {
+        const r = Math.hypot(x, y)
+        if (r < a) {
+          const z = zc + Math.sqrt(R * R - r * r)
+          add(x, y, z, [x / R, y / R, (z - zc) / R], 'outer')
+          const Ri = R - 1.5
+          if (r < Ri) {
+            const zi = zc + Math.sqrt(Ri * Ri - r * r)
+            if (zi > 0) add(x, y, zi, [-x / Ri, -y / Ri, -(zi - zc) / Ri], 'inner')
+          }
+          if (r < 10) add(x, y, 10 + zc + R - 8 - 10, [0, 0, 1], 'under')
+        } else add(x, y, 0, [0, 0, 1], 'flange')
+      }
+    }
+    const c: Cloud = { positions: Float32Array.from(p), normals: Float32Array.from(nn), tag }
+    const found = growRegion(c.positions, c.normals, [0, 0, zc + R], {}).vertices
+    const got = tags(c, found)
+    expect(got.inner).toBeUndefined()
+    expect(got.under).toBeUndefined()
+    // The outer skin away from the crease is taken.
+    let outer = 0, taken = 0
+    const inRegion = new Set(Array.from(found))
+    for (let i = 0; i < tag.length; i++) {
+      if (tag[i] !== 'outer' || Math.hypot(p[i * 3], p[i * 3 + 1]) > a - 1.5) continue
+      outer++
+      if (inRegion.has(i)) taken++
+    }
+    expect(taken / outer).toBeGreaterThan(0.9)
+    // A surface through it is the skin's: within the scan's own scatter.
+    const xyz = Float64Array.from(Array.from(found).flatMap((i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]))
+    expect(fitSurfaceReported(xyz, { ...DEFAULT_SURFACE_FIT, net: { u: 10, v: 10 } }).fit.rms).toBeLessThan(0.1)
   })
 
   it('refuses a seed nowhere near the scan, saying how far it is', () => {

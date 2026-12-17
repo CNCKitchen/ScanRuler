@@ -525,6 +525,11 @@ export function fitSurfaceReported(
   // The whole region, the points a robust fit left out among them: its
   // outline is the region's as it was marked.
   fit.footprint = footprintOf(fit, xyz)
+  // A surface that misses its points by more than a few millimetres and a share
+  // of its size is no surface of them: the region holds several (a lens and
+  // the housing it runs on into), and an answer of ok would hide it.
+  const miss = missOf(fit, xyz)
+  if (miss) throw new StraysRefusal(`${miss}${straysWords(strays)}`, strays)
   const margin = used < asked || held > 0 ? { asked, used: Math.round(used * 100) / 100, mm: Math.round(marginMm(fit, used) * 100) / 100, held } : undefined
   return { fit, worst, dropped, ...(strays.length > 0 ? { strays } : {}), ...(margin ? { margin } : {}) }
 }
@@ -576,6 +581,29 @@ function holdLoose(fit: SurfaceFitResult, xyz: Float32Array | Float64Array, pct:
     }
   }
   return held
+}
+
+/** A fit whose RMS at its points passes this many mm, and this share of
+ *  the region's extent, is refused (missOf). A lens 500 mm across fits at
+ *  0.5 mm; one grown on into its housing came back at 45. A steep edge a
+ *  height field barely follows misses by a millimetre or two and stands. */
+const MISS_MM = 3
+const MISS_SHARE = 0.02
+
+/** Why a fit is too far off its points to stand for them, or null. */
+function missOf(fit: SurfaceFitResult, xyz: Float32Array | Float64Array): string | null {
+  const fp = fit.footprint ?? footprintOf(fit, xyz)
+  let uLo = Infinity, uHi = -Infinity, vLo = Infinity, vHi = -Infinity
+  for (let i = 0; i < fp.length; i += 2) [uLo, uHi, vLo, vHi] = [Math.min(uLo, fp[i]), Math.max(uHi, fp[i]), Math.min(vLo, fp[i + 1]), Math.max(vHi, fp[i + 1])]
+  const extent = Math.max(uHi - uLo, vHi - vLo)
+  const limit = Math.max(MISS_MM, MISS_SHARE * extent)
+  if (!(fit.rms > limit)) return null
+  const spread = normalSpread(xyz, fit.normal)
+  return (
+    // units-ok: build message, also the agent's answer
+    `The surface misses its points by ${r1(fit.rms)} mm RMS (${r1(fit.max)} mm at worst) over a region ${r1(extent)} mm across — more than ${r1(limit)} mm, so the region holds more than one surface. ` +
+    `95 % of its normals are within ${Math.round(spread.p95)}° of the height direction. Keep the region to one surface: a seed with a smaller maxDeg, region.normal to hold the way it faces, or a box closer round it.`
+  )
 }
 
 /** Under this margin, %, the next try is none at all. */

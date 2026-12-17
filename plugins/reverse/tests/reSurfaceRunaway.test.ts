@@ -180,6 +180,21 @@ describe('a fit that runs away', () => {
   })
 })
 
+describe('a fit far off its points', () => {
+  it('is refused, saying by how much and why, where the region holds two surfaces', () => {
+    // Two sheets 40 mm apart, every other row on the far one: no surface
+    // runs through both, and the fit misses them by about 20 mm.
+    const pts: number[] = []
+    for (let x = -60; x <= 60; x += 2) for (let y = -60; y <= 60; y += 2) pts.push(x, y, Math.round(y / 2) % 2 === 0 ? 0 : 40)
+    expect(() => fitSurfaceReported(Float64Array.from(pts), net(10))).toThrow(/^The surface misses its points by [\d.]+ mm RMS .* the region holds more than one surface/)
+  })
+
+  it('is not refused for a surface within a millimetre of its points', () => {
+    const xyz = disc((x, y) => (x * x + 0.6 * y * y) / 400, 60, 15, 1.5, 0.3, 3)
+    expect(fitSurfaceReported(xyz, net(14)).fit.rms).toBeLessThan(1)
+  })
+})
+
 describe('the kernel’s surface and its mesh', () => {
   /** A freeform surface feature through all the points, built. */
   async function fitted(xyz: Float64Array, fit: Partial<typeof DEFAULT_SURFACE_FIT> & { robust?: boolean }) {

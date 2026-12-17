@@ -74,7 +74,7 @@ export async function regionOf(asked: RegionQuery): Promise<number[]> {
     const { seed, box, exclude = [], limit = SURFACE_REGION_LIMIT, maxDeg, maxGap } = asked
     // units-ok: an agent's refusal, its fields in mm
     if (!Array.isArray(seed) || seed.length !== 3 || !seed.every(Number.isFinite)) throw new CommandError('invalid_input', 'region.seed: give a point [x, y, z] on the surface, mm.')
-    if (asked.normal) throw new CommandError('invalid_input', 'region: a seed grows over the surface it lies on — give seed or normal, not both.')
+    if (asked.normal && !(Math.hypot(...asked.normal.dir) > 0)) throw new CommandError('invalid_input', 'region.normal.dir: give a direction, not a zero vector.')
     for (const b of [...(box ? [box] : []), ...exclude]) for (let k = 0; k < 3; k++) if (!(b.min[k] <= b.max[k])) throw new CommandError('invalid_input', 'region: a box’s min lies past its max.')
     const client = commandHost().session.clientRef.current
     if (!client) throw new CommandError('unavailable', 'The mesh worker is not running.')
@@ -83,7 +83,11 @@ export async function regionOf(asked: RegionQuery): Promise<number[]> {
     const found = await client.query({ min: all.min, max: all.max, limit: Math.max(1, s.vertexCount) })
     let grown
     try {
-      grown = growRegion(found.positions, found.normals, seed, { ...(maxDeg !== undefined ? { maxDeg } : {}), ...(maxGap !== undefined ? { maxGap } : {}) })
+      grown = growRegion(found.positions, found.normals, seed, {
+        ...(maxDeg !== undefined ? { maxDeg } : {}),
+        ...(maxGap !== undefined ? { maxGap } : {}),
+        ...(asked.normal ? { facing: asked.normal } : {}),
+      })
     } catch (e) {
       throw new CommandError('invalid_input', e instanceof Error ? e.message : String(e))
     }
@@ -92,7 +96,7 @@ export async function regionOf(asked: RegionQuery): Promise<number[]> {
     const step = Math.max(1, Math.ceil(kept.length / limit))
     vertices = step > 1 ? kept.filter((_, i) => i % step === 0) : kept
     // units-ok: a refusal's words, read in mm
-    what = `grown from the seed (${grown.seedOffMm.toFixed(2)} mm off the scan) across gaps up to ${grown.maxGap.toFixed(2)} mm, turning under ${grown.maxDeg}° a step${box ? ', in the box' : ''}${exclude.length > 0 ? ', less the boxes left out' : ''}`
+    what = `grown from the seed (${grown.seedOffMm.toFixed(2)} mm off the scan) across gaps up to ${grown.maxGap.toFixed(2)} mm, turning under ${grown.maxDeg}° from its path and facing within ${grown.facing.withinDeg}° of [${grown.facing.dir.map((x) => x.toFixed(2)).join(', ')}]${grown.under > 0 ? `, ${grown.under} points under another surface left out` : ''}${box ? ', in the box' : ''}${exclude.length > 0 ? ', less the boxes left out' : ''}`
   } else {
     const { box, normal, exclude = [], limit = SURFACE_REGION_LIMIT } = asked
     if (!box) throw new CommandError('invalid_input', 'region: give the vertices, { marked: true }, { box } or { seed }.')
