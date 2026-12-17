@@ -288,6 +288,11 @@ export interface SurfaceReport {
    *  off the scan under it past its region, the most, and where
    *  (surfaceRegion.ts pastRegion) — absent with no scan under it. */
   pastRegion?: { off: number; at: Vec3 }
+  /** A freeform fit that ran away past its points, built held to them
+   *  instead of refused (surfaceFit.ts fitSurfaceReported): the margin
+   *  asked and used, %, its reach past the points, mm, and how many of
+   *  the net's heights were kept to the points' height band. */
+  margin?: { asked: number; used: number; mm: number; held: number }
 }
 
 /** How much of a split's cut face lies off the scan past a fitted tool's

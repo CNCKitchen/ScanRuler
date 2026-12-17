@@ -743,10 +743,10 @@ export class Builder {
       xyz[i * 3 + 2] = scan[v * 3 + 2]
     }
     if (step.shape === 'plane' || step.shape === 'cylinder') return this.primitiveSurface(step, xyz)
-    const { fit, worst, dropped, strays } = fitSurfaceReported(xyz, step.fit, step.facing)
+    const { fit, worst, dropped, strays, margin } = fitSurfaceReported(xyz, step.fit, step.facing)
     const face = this.faceThrough(fit)
     const past = this.pastRegionOf(fit)
-    return { face, report: { rms: fit.rms, max: fit.max, net: fit.net, points: region.length, worst, ...(step.fit.robust ? { dropped } : {}), ...(strays ? { strays } : {}), ...(past ? { pastRegion: past } : {}) }, fit }
+    return { face, report: { rms: fit.rms, max: fit.max, net: fit.net, points: region.length, worst, ...(step.fit.robust ? { dropped } : {}), ...(strays ? { strays } : {}), ...(past ? { pastRegion: past } : {}), ...(margin ? { margin } : {}) }, fit }
   }
 
   /** The scan's nearest point to a point within `reach`, or null — for

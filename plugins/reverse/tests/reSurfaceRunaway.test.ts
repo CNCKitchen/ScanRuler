@@ -133,14 +133,43 @@ describe('the pull toward the plane', () => {
 })
 
 describe('a fit that runs away', () => {
-  it('is refused, naming the spot and where the points run out', () => {
+  it('is named, spot and where the points run out — and then held to its points rather than refused', () => {
     const xyz = disc(rim(56, 1), 60, 15, 1, 0.5, 5)
     const fit = fitSurface(xyz, net(14), 0.5)
     expect(overshoot(fit, xyz)).toBeGreaterThan(0.425 * 120)
     expect(runAway(fit, xyz, DEFAULT_SURFACE_FIT.expandPct)).toMatch(
       /^The surface runs away from its points: it stands [\d.]+ mm (above the highest|below the lowest) of them at \(-?[\d.]+, -?[\d.]+, -?[\d.]+\), [\d.]+ mm past where the region's points run out at \(/,
     )
-    expect(() => fitSurfaceReported(xyz, net(14))).toThrow(/runs away from its points/)
+    // The net's heights over no point are kept to the points' height band:
+    // the surface no longer curls away, and at its points it is as fitted.
+    const held = fitSurfaceReported(xyz, net(14))
+    expect(held.margin?.held).toBeGreaterThan(0)
+    expect(runAway(held.fit, xyz, held.margin!.used)).toBeNull()
+    expect(held.fit.rms).toBeLessThan(Math.max(1.5 * fit.rms, fit.rms + 0.05) + 1e-9)
+  })
+
+  it('that runs away past its points builds held to them, saying how much it took', () => {
+    // A square patch whose edge curls up steeply: inside the points the
+    // surface holds, but carried on 35 % past them the curl stands
+    // hundreds of mm off. Held to the points' own box it is the patch.
+    const curl = (x: number, y: number) => levels(x, y) + Math.max(0, x - 45) ** 2 * 0.1
+    const xyz = patch(curl, 120, 120, 1.5)
+    const up = { ...net(14), normal: [0, 0, 1] as [number, number, number] }
+    const wide = fitSurface(xyz, up, 0.02)
+    expect(runAway(wide, xyz, DEFAULT_SURFACE_FIT.expandPct)).not.toBeNull()
+    const { fit, margin } = fitSurfaceReported(xyz, up)
+    expect(margin).toBeDefined()
+    expect(margin!.asked).toBe(DEFAULT_SURFACE_FIT.expandPct)
+    expect(margin!.used < DEFAULT_SURFACE_FIT.expandPct || margin!.held > 0).toBe(true)
+    expect(runAway(fit, xyz, margin!.used)).toBeNull()
+    // At its points the surface stays about as fitted.
+    expect(fit.rms).toBeLessThan(Math.max(1.5 * wide.rms, wide.rms + 0.05) + 1e-9)
+    // Its reach is said in mm past the points, on each side.
+    expect(margin!.mm).toBeGreaterThanOrEqual(0)
+    expect(margin!.mm).toBeLessThan(0.5 * Math.max(fit.uRange[1] - fit.uRange[0], fit.vRange[1] - fit.vRange[0]))
+    // A fit that holds at the margin asked is told nothing.
+    const bowl = disc((x, y) => (x * x + 0.6 * y * y) / 400, 60, 15, 1.5, 0.3, 3)
+    expect(fitSurfaceReported(bowl, net(14)).margin).toBeUndefined()
   })
 
   it('is not refused for a curve carried on past its points', () => {
@@ -203,11 +232,11 @@ describe('the kernel’s surface and its mesh', () => {
     expect(body.triangles).toBeLessThan(50_000)
   })
 
-  it('refuses a fit that runs away before the kernel makes it', async () => {
+  it('builds a fit that ran away held to its points, saying so, before the kernel makes it', async () => {
     const { result, body } = await fitted(disc(rim(56, 1), 60, 15, 1, 0.5, 5), { net: { u: 14, v: 14 } })
-    expect(result.status).toBe('failed')
-    expect(result.message).toMatch(/runs away from its points/)
-    expect(body).toBeUndefined()
+    expect(result.status).toBe('ok')
+    expect(result.surface?.margin?.held).toBeGreaterThan(0)
+    expect(body).toBeDefined()
   })
 
   it('refuses a surface that would mesh to too many triangles, before it is meshed', async () => {
