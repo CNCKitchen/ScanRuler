@@ -84,6 +84,31 @@ export function probeHolds(probe) {
   }
 }
 
+/** Where a page fetches a file offered to it (serve.js). */
+export const FILE_PATH = '/scanruler-mcp/file/'
+/** How long an offer stands for the page to fetch. */
+const OFFER_MS = 10 * 60 * 1000
+const offers = new Map()
+
+/** A file offered to the page at a URL of its own, fetched once: the page
+ *  reads it as a download, a piece at a time, instead of one WebSocket
+ *  message the browser holds whole — a 502 MB project sent so cost the
+ *  browser's own process 1.4 GB more than the same file opened from disk.
+ *  Returns the URL's path. */
+export function offerFile(ref, now = Date.now()) {
+  for (const [id, offer] of offers) if (offer.until <= now) offers.delete(id)
+  const id = randomBytes(16).toString('hex')
+  offers.set(id, { ref, until: now + OFFER_MS })
+  return `${FILE_PATH}${id}`
+}
+
+/** The file offered under `id`, once; null for one unknown, taken or run out. */
+export function takeOffer(id, now = Date.now()) {
+  const offer = offers.get(id)
+  offers.delete(id)
+  return offer && offer.until > now ? offer.ref : null
+}
+
 /** Where the holding copy writes the files it hands over. */
 const HANDOVER = join(tmpdir(), 'scanruler-mcp-handover')
 /** A handed-over file nobody took this long after is let go. */

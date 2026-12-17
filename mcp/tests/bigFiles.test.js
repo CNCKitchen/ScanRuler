@@ -204,3 +204,65 @@ test('a file of many fragments goes whole, and a call asked meanwhile waits its 
     http.close()
   }
 })
+
+/** A page that says it fetches files, as the app's bridge does: a file
+ *  offered by URL is fetched from the server's port, and fetched again to
+ *  show the offer stood once. */
+async function fetchingPage(port, seen) {
+  return fakePage(port, {
+    token: TOKEN,
+    commands: COMMANDS,
+    hello: { fetchesFiles: true },
+    answer: async (name, input, _progress, message) => {
+      if (!message.binaryUrl) return { fetched: false, bytes: input.bytes?.byteLength ?? null }
+      const url = `http://127.0.0.1:${port}${message.binaryUrl.url}`
+      const first = await fetch(url)
+      const bytes = new Uint8Array(await first.arrayBuffer())
+      const again = await fetch(url)
+      seen.push({ at: message.binaryUrl.at, size: message.binaryUrl.size, status: first.status, again: again.status, same: Buffer.compare(Buffer.from(bytes), Buffer.from(pattern(SIZE))) === 0, framed: input.bytes })
+      return { fetched: true }
+    },
+  })
+}
+
+test('a page that fetches files is offered the file at a URL it can fetch once', async () => {
+  const holder = new PageLink({ token: TOKEN })
+  const http = httpServer({})
+  holder.attach(http)
+  await new Promise((resolve) => http.listen(0, '127.0.0.1', resolve))
+  const seen = []
+  const { page } = await fetchingPage(http.address().port, seen)
+  try {
+    assert.deepEqual(await holder.run('project.load', { bytes: new FileRef(file, SIZE) }, 'bytes'), { fetched: true })
+    assert.deepEqual(seen, [{ at: 'input.bytes', size: SIZE, status: 200, again: 404, same: true, framed: { size: SIZE } }])
+    // Small files still come as a frame.
+    assert.deepEqual(await holder.run('project.load', { bytes: pattern(10) }, 'bytes'), { fetched: false, bytes: 10 })
+  } finally {
+    page.close()
+    holder.close()
+    http.close()
+  }
+})
+
+test('through a relay on the same disk the holder offers the file the relay named', async () => {
+  const holder = new PageLink({ token: TOKEN })
+  const http = httpServer({})
+  holder.attach(http)
+  await new Promise((resolve) => http.listen(0, '127.0.0.1', resolve))
+  const port = http.address().port
+  const seen = []
+  const { page } = await fetchingPage(port, seen)
+  const relay = new PeerLink({ port, token: TOKEN })
+  assert.deepEqual(await relay.connect(), { ok: true })
+  try {
+    assert.equal(relay.page.fetchesFiles, true)
+    assert.deepEqual(await relay.run('project.load', { bytes: new FileRef(file, SIZE) }, 'bytes'), { fetched: true })
+    assert.equal(seen.length, 1)
+    assert.equal(seen[0].same, true)
+  } finally {
+    relay.close()
+    page.close()
+    holder.close()
+    http.close()
+  }
+})

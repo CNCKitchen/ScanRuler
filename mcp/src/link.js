@@ -12,9 +12,9 @@
 // the page and the answers back, and tells them when the page comes and goes.
 
 import { EventEmitter } from 'node:events'
-import { open, rm } from 'node:fs/promises'
+import { open, rm, stat } from 'node:fs/promises'
 import { WebSocketServer } from 'ws'
-import { byPathBytes, FileRef, handOver, probeHolds, sweepHandOver } from './files.js'
+import { byPathBytes, FileRef, handOver, offerFile, probeHolds, sweepHandOver } from './files.js'
 import { decoder, encode, getPath, replaced, setPath } from './framing.js'
 
 /** The hosted app. Loopback pages — a dev server, `--serve` — are allowed
@@ -141,6 +141,14 @@ export class Asker extends EventEmitter {
         // its bytes, read off the disk a piece at a time as they go.
         if (this.namesFiles) {
           ws.send(JSON.stringify({ ...replaced(full, binaryPath.split('.'), { size: file.size }), binaryFile: { at: binaryPath, path: file.path, size: file.size } }))
+          return
+        }
+        // A page that fetches files takes it as a download from this
+        // server's port, which the browser streams; others in fragments.
+        if (this.page?.fetchesFiles === true) {
+          const size = (await stat(file.path).catch(() => null))?.size
+          if (size !== file.size) throw { code: 'invalid_input', message: `${file.path} changed while it was being sent: it was ${file.size} bytes and is ${size ?? 'gone'} now. Send it again.` }
+          ws.send(JSON.stringify({ ...replaced(full, binaryPath.split('.'), { size: file.size }), binaryUrl: { at: binaryPath, url: offerFile(file), size: file.size } }))
           return
         }
         await streamFile(ws, full, binaryPath, file)
