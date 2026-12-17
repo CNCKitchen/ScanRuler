@@ -55,6 +55,38 @@ function steppedBlock(): Float32Array {
   ])
 }
 
+/** A 60 × 40 plate 10 thick whose top face is bitten by scanning-marker
+ *  holes, as a real scan's faces are: three round bites into its edges and
+ *  one hole inside, the face's points moved up or down by 0.02 mm. */
+function bittenPlate(): Float32Array {
+  const holes: [number, number, number][] = [[20, 0, 3], [60, 25, 3], [10, 40, 2.5], [35, 20, 3]]
+  // The edge's points stay on the walls' tops, so the face and its walls
+  // share them, as a scan's do.
+  const jitter = (x: number, y: number) => {
+    if (x <= 0 || x >= 60 || y <= 0 || y >= 40) return 0
+    const h = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453
+    return 0.04 * (h - Math.floor(h) - 0.5)
+  }
+  const top: number[] = []
+  const step = 0.5
+  for (let i = 0; i < 60 / step; i++)
+    for (let k = 0; k < 40 / step; k++) {
+      const cx = (i + 0.5) * step, cy = (k + 0.5) * step
+      if (holes.some(([hx, hy, r]) => Math.hypot(cx - hx, cy - hy) < r)) continue
+      const p = (x: number, y: number) => [x, y, 10 + jitter(x, y)]
+      const x0 = i * step, x1 = x0 + step, y0 = k * step, y1 = y0 + step
+      top.push(...p(x0, y0), ...p(x1, y0), ...p(x1, y1), ...p(x0, y0), ...p(x1, y1), ...p(x0, y1))
+    }
+  return Float32Array.from([
+    ...top,
+    ...rect([0, 0, 0], [0, 40, 0], [60, 0, 0], step), // floor
+    ...rect([0, 0, 0], [0, 0, 10], [0, 40, 0], step), // −x
+    ...rect([60, 0, 0], [0, 40, 0], [0, 0, 10], step), // +x
+    ...rect([0, 0, 0], [60, 0, 0], [0, 0, 10], step), // −y
+    ...rect([0, 40, 0], [0, 0, 10], [60, 0, 0], step), // +y
+  ])
+}
+
 interface Region { id: number; normal: Vec3; point: Vec3; area: number }
 
 let headless: Headless
@@ -124,5 +156,25 @@ describe('a flat region of the scan as a sketch plane, an outline and a height',
     // A scan opened again: the regions found on the old one are gone.
     await run('scan.open', { bytes: stlBytes(steppedBlock()), name: 'stepped-again.stl', discard: true })
     expect((await refused('reverse.feature.add', { feature: { kind: 'sketch', plane: { kind: 'region', id: low }, sketch: { entities: [] } } })).message).toMatch(/run scan.segment first/)
+  })
+
+  it('closes the bites marker holes make in a face, and reads it as a few pieces with a region to extrude', async () => {
+    await run('scan.open', { bytes: stlBytes(bittenPlate()), name: 'bitten.stl', discard: true })
+    const seg = await run<{ regions: Region[] }>('scan.segment', { limit: 20 })
+    const top = seg.regions.find((r) => r.normal[2] > 0.99 && Math.abs(r.point[2] - 10) < 0.1)!
+    expect(top).toBeDefined()
+    const a = await run<{ feature: { id: number }; region?: { loops: number; holes: number }; fitted?: { closed?: boolean; pieces?: { id: number; kind: string }[] }[] }>('reverse.feature.add', {
+      feature: { kind: 'sketch', name: 'Bitten top', plane: { kind: 'region', id: top.id }, sketch: { fit: { region: top.id } } },
+    })
+    expect(a.region).toMatchObject({ loops: 1, holes: 0 })
+    expect(a.fitted).toHaveLength(1)
+    expect(a.fitted![0].closed).toBe(true)
+    expect(a.fitted![0].pieces!.length).toBeLessThanOrEqual(8)
+    // A region the extrude takes, the whole plate's: 60 × 40 by 5.
+    const e = await run<{ bodies: { changed: { volume: number }[] } }>('reverse.feature.add', {
+      feature: { kind: 'extrude', name: 'Top slab', sketchId: 'Bitten top', regions: 'all', extent: { kind: 'distance', from: -5, to: 0 }, op: 'new' },
+    })
+    expect(e.bodies.changed[0].volume).toBeGreaterThan(0.97 * 60 * 40 * 5)
+    expect(e.bodies.changed[0].volume).toBeLessThan(1.03 * 60 * 40 * 5)
   })
 })

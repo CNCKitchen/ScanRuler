@@ -21,8 +21,8 @@ import { maskChains } from '../core/seeThrough'
 import { THROUGH_CELLS } from './reThrough'
 
 /** fit.region as handed in: a region's id, or the id with whether its
- *  holes are fitted too. */
-export type RegionFitIn = number | { id: number; holes?: boolean }
+ *  holes are fitted too and how wide a gap is closed. */
+export type RegionFitIn = number | { id: number; holes?: boolean; close?: number }
 
 /** What a region fit read, as the answer gives it: the region, how many of
  *  its points were laid on the sheet, the cell they were traced on, how
@@ -37,8 +37,15 @@ export interface RegionOut {
   loops: number
   holes: number
   holesLeftOut?: number
+  close: number
   note?: string
 }
+
+/** mm: a bite into the region's edge or a hole in it narrower than twice
+ *  this is closed before the outline is traced, unless told — a scanning
+ *  marker's hole is about 6 mm across, and a face's edge runs straight
+ *  past it. */
+export const REGION_CLOSE_MM = 4
 
 /** The cells a point's spacing is traced on: half of it, so that a narrow
  *  neck of the region is not bridged; the gaps between points closed over
@@ -51,11 +58,13 @@ const CELL_SPACINGS = 0.5
 const CLOSE_SPACINGS = 1.6
 const GROW_SPACINGS = 1
 
-const regionIdOf = (raw: RegionFitIn, where: string): { id: number; holes: boolean } => {
+const regionIdOf = (raw: RegionFitIn, where: string): { id: number; holes: boolean; close: number } => {
   const id = typeof raw === 'number' ? raw : raw?.id
-  if (!Number.isInteger(id) || (id as number) < 1) invalid(`${where}: a region of the last scan.segment by its id, 1 the largest — or { id, holes }.`)
+  if (!Number.isInteger(id) || (id as number) < 1) invalid(`${where}: a region of the last scan.segment by its id, 1 the largest — or { id, holes, close }.`)
   const holes = typeof raw === 'object' && raw.holes === true
-  return { id: id as number, holes }
+  const close = typeof raw === 'object' && raw.close !== undefined ? raw.close : REGION_CLOSE_MM
+  if (!Number.isFinite(close) || close < 0) invalid(`${where}.close: mm, 0 or more — a bite or hole narrower than twice it is closed.`) // units-ok: a command's error — the commands take and answer mm
+  return { id: id as number, holes, close }
 }
 
 /** A region's plane: through its centroid, square to its outward normal. */
@@ -96,7 +105,7 @@ function morph(mask: Uint8Array, cols: number, rows: number, k: number, grow: bo
  */
 export async function regionChains(raw: RegionFitIn, frame: SectionFrame, opts: { tolerance?: number; within?: WithinBox; where?: string } = {}): Promise<{ chains: Vec2[][]; holes: boolean[]; region: RegionOut }> {
   const where = opts.where ?? 'fit.region'
-  const { id, holes: withHoles } = regionIdOf(raw, where)
+  const { id, holes: withHoles, close } = regionIdOf(raw, where)
   const { region, vertices } = segmentedRegion(id)
   const worker = commandHost().session.clientRef.current
   if (!worker) throw new CommandError('unavailable', 'The mesh worker is not running.')
@@ -129,7 +138,7 @@ export async function regionChains(raw: RegionFitIn, frame: SectionFrame, opts: 
   let widened = false
   // The grid, padded round with the closing's reach and a border.
   const grid = (c: number) => {
-    const k = Math.max(1, Math.ceil((CLOSE_SPACINGS * spacing) / c))
+    const k = Math.max(1, Math.ceil((CLOSE_SPACINGS * spacing) / c), Math.round(close / c))
     const pad = k + Math.round((GROW_SPACINGS * spacing) / c) + 2
     return { k, pad, cols: Math.ceil((hi[0] - lo[0]) / c) + 1 + 2 * pad, rows: Math.ceil((hi[1] - lo[1]) / c) + 1 + 2 * pad }
   }
@@ -172,6 +181,7 @@ export async function regionChains(raw: RegionFitIn, frame: SectionFrame, opts: 
       id,
       points: pts.length,
       cell: round4(cell),
+      close,
       off: [round4(offLo), round4(offHi)],
       loops: chains.length,
       holes: holes.filter(Boolean).length,
