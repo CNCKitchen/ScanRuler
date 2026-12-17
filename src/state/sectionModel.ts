@@ -29,6 +29,10 @@ export interface SectionSpec {
   /** A shadow's corners turning by less than this are rounded, degrees; 0
    *  keeps every corner sharp. SHADOW_SMOOTH_DEG when absent. */
   smoothDeg?: number
+  /** A point cloud's shadow: gaps between its points up to this wide are
+   *  closed, mm. CLOUD_GAP_SPACINGS of the cloud's spacings when absent;
+   *  a mesh's shadow has no use for it. */
+  gap?: number
   /** A shadow stood up as a block through the part's thickness, drawn in 3D
    *  and written to STEP as a solid. On when absent. */
   extrude?: boolean
@@ -43,11 +47,12 @@ export const SHADOW_PLAY = 1
 /** A shadow's play, tolerance, smoothing angle and whether it is extruded,
  *  the defaults filled in: a millimetre of play, read to a tenth, corners
  *  under 30° rounded, stood up as a block. */
-export function shadowParams(s: SectionSpec): { play: number; tolerance: number; smoothDeg: number; extrude: boolean } {
+export function shadowParams(s: SectionSpec): { play: number; tolerance: number; smoothDeg: number; extrude: boolean; gap: number | undefined } {
   const play = s.play !== undefined && Number.isFinite(s.play) ? s.play : SHADOW_PLAY
   const tolerance = s.tolerance !== undefined && s.tolerance > 0 ? s.tolerance : SHADOW_TOLERANCE
   const smoothDeg = s.smoothDeg !== undefined && s.smoothDeg >= 0 ? Math.min(s.smoothDeg, 180) : SHADOW_SMOOTH_DEG
-  return { play, tolerance, smoothDeg, extrude: s.extrude ?? true }
+  const gap = s.gap !== undefined && s.gap > 0 ? s.gap : undefined
+  return { play, tolerance, smoothDeg, extrude: s.extrude ?? true, gap }
 }
 
 /** Whether a section stands as a block: a shadow, extruded. */
@@ -58,8 +63,8 @@ export const isExtruded = (s: SectionSpec): boolean => isShadow(s) && shadowPara
  *  frame's alone, as it always was. */
 export function sectionKeyOf(frame: SectionFrame, spec: SectionSpec): string {
   if (!isShadow(spec)) return frameKey(frame)
-  const { play, tolerance, smoothDeg } = shadowParams(spec)
-  return `${frameKey(frame)}|shadow|${play}|${tolerance}|${smoothDeg}`
+  const { play, tolerance, smoothDeg, gap } = shadowParams(spec)
+  return `${frameKey(frame)}|shadow|${play}|${tolerance}|${smoothDeg}${gap !== undefined ? `|${gap}` : ''}`
 }
 
 /** The spec's own fields, a cut's left out — what a section carries, so a
@@ -71,6 +76,7 @@ export function specFields(s: SectionSpec): SectionSpec {
     ...(s.play !== undefined ? { play: s.play } : {}),
     ...(s.tolerance !== undefined ? { tolerance: s.tolerance } : {}),
     ...(s.smoothDeg !== undefined ? { smoothDeg: s.smoothDeg } : {}),
+    ...(s.gap !== undefined ? { gap: s.gap } : {}),
     ...(s.extrude !== undefined ? { extrude: s.extrude } : {}),
   }
 }

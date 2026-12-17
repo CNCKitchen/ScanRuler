@@ -112,6 +112,10 @@ export interface ShadowLoop {
 /** What a shadow is, beside the polylines: its contour as pieces, and the
  *  figures the readout and the exports give. */
 export interface ShadowShape {
+  /** A point cloud's shadow: the gap closed between its points, as asked
+   *  (null: the default, CLOUD_GAP_SPACINGS of its spacings) and as used,
+   *  mm. Absent on a mesh's. */
+  gap?: { asked: number | null; used: number }
   loops: ShadowLoop[]
   /** The area the contour encloses, holes taken off, mm². */
   area: number
@@ -145,6 +149,10 @@ export interface ShadowOptions {
   smoothDeg?: number
   /** The most raster cells; the cell is widened past it. */
   maxCells?: number
+  /** A point cloud's shadow only: gaps between its points up to this wide
+   *  are closed, mm — where the scan missed the surface, not an opening in
+   *  the part. CLOUD_GAP_SPACINGS of its spacings by default. */
+  gap?: number
 }
 
 /** A loop of the exact silhouette, in [u, v] mm. */
@@ -274,6 +282,35 @@ export function shadowOutline(
     points: l.points.map((p) => refineCrossing(p, grid, mask, union.inside)),
   }))
 
+  return finishShadow(exact, { cell, widened, tol, play, smoothDeg, wMin, wMax, frame })
+}
+
+
+/** What the cell, the tolerance and the play were, for the steps that read
+ *  the exact loops into the contour the section keeps. */
+interface ShadowRead {
+  cell: number
+  widened: boolean
+  tol: number
+  play: number
+  smoothDeg: number
+  /** Where the part lies along the normal, mm from the frame's origin. */
+  wMin: number
+  wMax: number
+  frame: SectionFrame
+  gap?: { asked: number | null; used: number }
+}
+
+/** Steps 5 to 7 — the exact loops offset, read as lines and arcs, checked
+ *  against the band, teeth pulled, corners rounded, and lifted into a cut.
+ *  Shared by the mesh's shadow and the cloud's (shadowCloud). */
+function finishShadow(exact: ExactLoop[], read: ShadowRead): ShadowOutline {
+  const { cell, widened, tol, play, smoothDeg, wMin, wMax, frame } = read
+  const gapOf = read.gap ? { gap: read.gap } : {}
+  if (exact.length === 0) {
+    const shape: ShadowShape = { ...gapOf, loops: [], area: 0, play, tolerance: tol, smoothDeg, margin: { min: play, max: play }, cell, widened, extent: { min: wMin, max: wMax }, frame }
+    return { exact: [], shape, cut: emptyCut(shape) }
+  }
   // ---- 5. the contour: offset, read, checked ------------------------------
   const ref = new SegmentField(exact, cell)
   // The band the contour must lie in, outside the exact silhouette.
@@ -349,6 +386,7 @@ export function shadowOutline(
 
   // ---- 7. the cut: the pieces sampled, with outward normals, lifted -------
   const shape: ShadowShape = {
+    ...gapOf,
     loops,
     area: loops.reduce((s, l) => s + (l.hole ? -1 : 1) * Math.abs(loopArea(l.pieces)), 0),
     play,
@@ -361,6 +399,152 @@ export function shadowOutline(
     frame,
   }
   return { exact, shape, cut: { ...liftLoops(loops, frame, cell), shadow: shape } }
+}
+
+/** A gap this many spacings wide or narrower between a cloud's points is
+ *  closed in its shadow unless told otherwise (ShadowOptions.gap): the
+ *  points stand for a surface, and a scan leaves stripes and spots a few
+ *  spacings wide unseen. Wider is a gap in the part (a slot, a bore seen
+ *  through) and stays open. */
+export const CLOUD_GAP_SPACINGS = 8
+
+/** The cloud's shadow on the frame's plane — the shadow of the surface its
+ *  points sample, read as shadowMesh reads a mesh's. A point has no area, so
+ *  the mask is the cells the points fall in, closed: grown by
+ *  half the gap (ShadowOptions.gap) and shrunk back by as much (a Euclidean
+ *  distance either way), which joins points a few spacings apart into one
+ *  face and leaves the outline where the outermost points are. The traced
+ *  loops are the reference the reading is checked against (no bisection:
+ *  there is no triangle edge to find, only the points, which the cell is
+ *  finer than). The cell is half the tolerance, but no finer than a quarter
+ *  of the spacing. */
+export function shadowCloud(
+  positions: Float32Array,
+  spacing: number,
+  frame: SectionFrame,
+  opts: ShadowOptions = {},
+): SectionCut & { shadow: ShadowShape } {
+  return shadowCloudOutline(positions, spacing, frame, opts).cut
+}
+
+/** shadowCloud with the loops it was read from. */
+export function shadowCloudOutline(
+  positions: Float32Array,
+  spacing: number,
+  frame: SectionFrame,
+  opts: ShadowOptions = {},
+): ShadowOutline {
+  const tol = opts.tolerance !== undefined && opts.tolerance > 0 ? opts.tolerance : SHADOW_TOLERANCE
+  const play = opts.play !== undefined && Number.isFinite(opts.play) ? opts.play : 0
+  const smoothDeg = opts.smoothDeg !== undefined && opts.smoothDeg >= 0 ? Math.min(opts.smoothDeg, 180) : SHADOW_SMOOTH_DEG
+  const sp = spacing > 0 && Number.isFinite(spacing) ? spacing : tol
+  const [ox, oy, oz] = frame.origin
+  const [ux, uy, uz] = frame.basisU
+  const [vx, vy, vz] = frame.basisV
+  const [nx, ny, nz] = frame.normal
+  const nv = positions.length / 3
+  const pu = new Float64Array(nv)
+  const pv = new Float64Array(nv)
+  let wMin = Infinity, wMax = -Infinity, uMin = Infinity, uMax = -Infinity, vMin = Infinity, vMax = -Infinity
+  for (let i = 0; i < nv; i++) {
+    const x = positions[i * 3] - ox
+    const y = positions[i * 3 + 1] - oy
+    const z = positions[i * 3 + 2] - oz
+    const u = x * ux + y * uy + z * uz
+    const v = x * vx + y * vy + z * vz
+    const w = x * nx + y * ny + z * nz
+    pu[i] = u
+    pv[i] = v
+    if (u < uMin) uMin = u
+    if (u > uMax) uMax = u
+    if (v < vMin) vMin = v
+    if (v > vMax) vMax = v
+    if (w < wMin) wMin = w
+    if (w > wMax) wMax = w
+  }
+  const gap = opts.gap !== undefined && opts.gap > 0 ? opts.gap : CLOUD_GAP_SPACINGS * sp
+  const reach = gap / 2
+  let cell = Math.max(tol / 2, sp / 4)
+  let widened = false
+  const maxCells = opts.maxCells ?? MAX_CELLS
+  const pad = reach + 3 * cell
+  const spanU = uMax - uMin + 2 * pad
+  const spanV = vMax - vMin + 2 * pad
+  if (nv > 0 && (spanU / cell) * (spanV / cell) > maxCells) {
+    cell = Math.sqrt((spanU * spanV) / maxCells) * 1.01
+    widened = true
+  }
+  const read: ShadowRead = { cell, widened, tol, play, smoothDeg, wMin: Number.isFinite(wMin) ? wMin : 0, wMax: Number.isFinite(wMax) ? wMax : 0, frame, gap: { asked: opts.gap !== undefined && opts.gap > 0 ? opts.gap : null, used: gap } }
+  if (nv === 0) return finishShadow([], read)
+  const grid = { cell, u0: uMin - pad, v0: vMin - pad, cols: Math.ceil(spanU / cell) + 1, rows: Math.ceil(spanV / cell) + 1 }
+  const n = grid.cols * grid.rows
+  // The cells the points fall in…
+  const seed = new Uint8Array(n)
+  for (let i = 0; i < nv; i++) {
+    const c = Math.floor((pu[i] - grid.u0) / cell)
+    const r = Math.floor((pv[i] - grid.v0) / cell)
+    if (c >= 0 && r >= 0 && c < grid.cols && r < grid.rows) seed[r * grid.cols + c] = 1
+  }
+  // …grown by the reach, then shrunk back by it: a closing.
+  const r2 = (reach / cell) ** 2
+  const toSeed = squaredDistance(seed, grid.cols, grid.rows)
+  const grown = new Uint8Array(n)
+  for (let k = 0; k < n; k++) grown[k] = toSeed[k] <= r2 ? 0 : 1 // 1 = outside the grown mask
+  const toOutside = squaredDistance(grown, grid.cols, grid.rows)
+  // Shrunk back half a cell further: a point sets its whole cell, so the
+  // grown mask stands that much proud of the points on average.
+  const shrink2 = (reach / cell + 0.5) ** 2
+  const mask = new Uint8Array(n)
+  for (let k = 0; k < n; k++) mask[k] = toOutside[k] > shrink2 ? 1 : 0
+  const traced = maskLoops(mask, grid, (3 * cell) ** 2)
+  const exact: ExactLoop[] = traced.map((l) => ({ hole: l.hole, points: l.points }))
+  return finishShadow(exact, read)
+}
+
+/** The squared distance, in cells, from every cell to the nearest set one
+ *  (Felzenszwalb and Huttenlocher's separable transform). */
+function squaredDistance(set: Uint8Array, cols: number, rows: number): Float32Array {
+  const INF = 1e20
+  const out = new Float32Array(cols * rows)
+  for (let k = 0; k < out.length; k++) out[k] = set[k] ? 0 : INF
+  const m = Math.max(cols, rows)
+  const f = new Float64Array(m)
+  const d = new Float64Array(m)
+  const vtx = new Int32Array(m)
+  const z = new Float64Array(m + 1)
+  const pass = (len: number) => {
+    let k = 0
+    vtx[0] = 0
+    z[0] = -INF
+    z[1] = INF
+    for (let q = 1; q < len; q++) {
+      let s = ((f[q] + q * q) - (f[vtx[k]] + vtx[k] * vtx[k])) / (2 * q - 2 * vtx[k])
+      while (s <= z[k]) {
+        k--
+        s = ((f[q] + q * q) - (f[vtx[k]] + vtx[k] * vtx[k])) / (2 * q - 2 * vtx[k])
+      }
+      k++
+      vtx[k] = q
+      z[k] = s
+      z[k + 1] = INF
+    }
+    k = 0
+    for (let q = 0; q < len; q++) {
+      while (z[k + 1] < q) k++
+      d[q] = (q - vtx[k]) * (q - vtx[k]) + f[vtx[k]]
+    }
+  }
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) f[c] = out[r * cols + c]
+    pass(cols)
+    for (let c = 0; c < cols; c++) out[r * cols + c] = d[c]
+  }
+  for (let c = 0; c < cols; c++) {
+    for (let r = 0; r < rows; r++) f[r] = out[r * cols + c]
+    pass(rows)
+    for (let r = 0; r < rows; r++) out[r * cols + c] = d[r]
+  }
+  return out
 }
 
 /** The shadow slid along its own normal: the same loops drawn on the plane

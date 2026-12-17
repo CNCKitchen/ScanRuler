@@ -203,6 +203,8 @@ function shadowFigures(sec: Section) {
           outside: { min: r3(sh.margin.min), max: r3(sh.margin.max) },
           extent: { min: r3(sh.extent.min), max: r3(sh.extent.max) },
           ...(sh.widened ? { cell: r3(sh.cell) } : {}),
+          // A cloud's shadow: the gap closed between its points, mm.
+          ...(sh.gap ? { gap: r3(sh.gap.used) } : {}),
         }
       : {}),
   }

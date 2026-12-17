@@ -39,13 +39,13 @@ function radialRefOf(across: RadialIn): SectionPlaneRef {
   return { axis: el.id, angleDeg }
 }
 
-const cut: Command<{ across: ElementRef | RadialIn; offset?: number; name?: string; kind?: 'cut' | 'shadow'; play?: number; tolerance?: number; smoothDeg?: number; extrude?: boolean }> = {
+const cut: Command<{ across: ElementRef | RadialIn; offset?: number; name?: string; kind?: 'cut' | 'shadow'; play?: number; tolerance?: number; smoothDeg?: number; extrude?: boolean; gap?: number }> = {
   name: 'cut',
-  // A cut reads the scan's section — on a cloud too; a shadow needs triangles.
+  // A cut reads the scan's section, a shadow its outline — on a cloud too.
   scanOps: (i) => (i.kind === 'shadow' ? ['shadow'] : ['section']),
   title: 'Cut a section',
   description:
-    'Cut the scan with a plane and keep the cut as a section, put on the 2D sheet. across: an element with a direction (plane, cylinder, cone, line, circle) by id or name; "XY", "YZ" or "XZ" through the part’s centre; or { axis, angleDeg }, a plane through an axis turned angleDeg about it — a half section of a turned part. offset slides the plane along its normal, mm (a coordinate plane: the coordinate itself). kind "shadow" keeps the scan’s shadow instead: the whole part projected onto the plane, its outer boundary as loops read as lines and arcs (tolerance, play, smoothDeg), stood up as a block for export.step (extrude). Trap: a shadow takes no offset. Returns the section: its plane and chain count — a shadow also its loops, area and band. One undo step.',
+    'Cut the scan with a plane and keep the cut as a section, put on the 2D sheet. across: an element with a direction (plane, cylinder, cone, line, circle) by id or name; "XY", "YZ" or "XZ" through the part’s centre; or { axis, angleDeg }, a plane through an axis turned angleDeg about it — a half section of a turned part. offset slides the plane along its normal, mm (a coordinate plane: the coordinate itself). kind "shadow" keeps the scan’s shadow instead: the whole part projected onto the plane, its outer boundary as loops read as lines and arcs (tolerance, play, smoothDeg), stood up as a block for export.step (extrude) — on a point cloud too, its points closed into the surface they sample (gap). Trap: a shadow takes no offset. Returns the section: its plane and chain count — a shadow also its loops, area and band. One undo step.',
   input: obj(
     {
       across: oneOf(
@@ -70,15 +70,16 @@ const cut: Command<{ across: ElementRef | RadialIn; offset?: number; name?: stri
       tolerance: num('Shadow: lines and arcs read to this, mm; 0.1 by default.', { exclusiveMinimum: 0 }),
       smoothDeg: num('Shadow: corners turning less than this are rounded, degrees; 30 by default, 0 keeps all sharp.', { minimum: 0, maximum: 180 }),
       extrude: bool('Shadow: stood up as a block through the part, for export.step; true by default.'),
+      gap: num('Shadow of a point cloud: gaps between its points up to this wide are closed, mm — where the scan missed the surface, not an opening in the part; 8 of the cloud’s point spacings by default. Wider gaps stay holes in the outline.', { exclusiveMinimum: 0 }),
     },
     ['across'],
   ),
   label: () => 'cut section',
-  run: async ({ across, offset, name, kind, play, tolerance, smoothDeg, extrude }) => {
+  run: async ({ across, offset, name, kind, play, tolerance, smoothDeg, extrude, gap }) => {
     requireScan()
     requireMeasureFree()
-    if (kind !== 'shadow' && (play !== undefined || tolerance !== undefined || smoothDeg !== undefined || extrude !== undefined)) {
-      throw new CommandError('invalid_input', 'play, tolerance, smoothDeg and extrude are a shadow’s — give kind "shadow" with them.')
+    if (kind !== 'shadow' && (play !== undefined || tolerance !== undefined || smoothDeg !== undefined || extrude !== undefined || gap !== undefined)) {
+      throw new CommandError('invalid_input', 'play, tolerance, smoothDeg, extrude and gap are a shadow’s — give kind "shadow" with them.')
     }
     if (kind === 'shadow' && offset !== undefined) {
       throw new CommandError('invalid_input', 'A shadow takes no offset: it is the same outline anywhere along the normal and is drawn in the middle of the part.')
@@ -103,7 +104,7 @@ const cut: Command<{ across: ElementRef | RadialIn; offset?: number; name?: stri
       if (offset !== undefined) useStore.getState().setSectionDraftOffset(offset)
       if (kind === 'shadow') {
         useStore.getState().setSectionDraftKind('shadow')
-        useStore.getState().setSectionDraftShadow({ play, tolerance, smoothDeg, extrude })
+        useStore.getState().setSectionDraftShadow({ play, tolerance, smoothDeg, extrude, gap })
       }
       await sections.pumpDraft()
       const d = useStore.getState().sectionDraft

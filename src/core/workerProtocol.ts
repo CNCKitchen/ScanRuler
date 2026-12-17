@@ -160,7 +160,7 @@ export type WorkerRequest =
   | { type: 'section'; requestId: number; origin: Vec3; normal: Vec3; minLength: number }
   /** The scan's shadow on a plane — see core/section/shadow. Answered as a
    *  section is, with the contour's pieces beside the polylines. */
-  | { type: 'shadow'; requestId: number; frame: SectionFrame; tolerance: number; play: number; smoothDeg: number }
+  | { type: 'shadow'; requestId: number; frame: SectionFrame; tolerance: number; play: number; smoothDeg: number; gap?: number }
   /** The centroid of the volume the scan encloses, on the scan as it now
    *  stands — see geometry/centroid. With `vertices`, a surface marked by
    *  hand, the centroid of that surface instead. */

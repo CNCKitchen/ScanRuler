@@ -496,7 +496,7 @@ export class MeshWorkerClient {
    *  `tolerance`, corners turning by less than `smoothDeg` rounded — as
    *  closed polylines in scan coordinates, with the pieces and figures as
    *  `shadow`. */
-  async shadow(frame: SectionFrame, tolerance: number, play: number, smoothDeg: number): Promise<SectionCut> {
+  async shadow(frame: SectionFrame, tolerance: number, play: number, smoothDeg: number, gap?: number): Promise<SectionCut> {
     const requestId = this.nextId++
     const res = await this.request<Extract<WorkerResponse, { type: 'section-ok' }>>({
       type: 'shadow',
@@ -505,6 +505,7 @@ export class MeshWorkerClient {
       tolerance,
       play,
       smoothDeg,
+      ...(gap !== undefined ? { gap } : {}),
     })
     return { points: res.points, offsets: res.offsets, ...(res.normals ? { normals: res.normals } : {}), ...(res.shadow ? { shadow: res.shadow } : {}) }
   }

@@ -141,7 +141,7 @@ describe('commands on a point cloud', () => {
     expect(refusedNames.sort()).toEqual(
       [
         'align.symmetry', 'deviation.export', 'deviation.hotspots', 'deviation.settings', 'deviation.volume',
-        'element.construct', 'scan.heightmap', 'scan.outline', 'scan.qa',
+        'element.construct', 'scan.qa',
         'thickness.measure',
       ].sort(),
     )
@@ -164,12 +164,12 @@ describe('commands on a point cloud', () => {
     const client = headless.session.clientRef.current!
     const section = vi.spyOn(client, 'section')
     const before = undoLabels()
-    const e = await refused('section.cut', { across: 'XY', kind: 'shadow' })
+    const e = await refused('scan.qa', INPUTS['scan.qa'].input ?? {})
     expect(e.message).toBe(CLOUD_REFUSAL)
     expect(section).not.toHaveBeenCalled()
     expect(undoLabels()).toEqual(before)
     expect(useStore.getState().sections).toEqual([])
-    const r = await refused('scan.heightmap', {})
+    const r = await refused('thickness.measure', INPUTS['thickness.measure'].input ?? {})
     expect(r.message).toBe(CLOUD_REFUSAL)
     section.mockRestore()
   })

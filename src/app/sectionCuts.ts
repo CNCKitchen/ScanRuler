@@ -45,11 +45,11 @@ export function sectionCuts(clientRef: RefObject<MeshWorkerClient | null>) {
    *  offset has changed. */
   const take = async (frame: SectionFrame, spec: SectionSpec, held?: SectionCut): Promise<SectionCut> => {
     if (!isShadow(spec)) return clientRef.current!.section(frame.origin, frame.normal, EDGE_MIN_FEATURE_MM)
-    const { play, tolerance, smoothDeg } = shadowParams(spec)
+    const { play, tolerance, smoothDeg, gap } = shadowParams(spec)
     const sh = held?.shadow
-    const same = sh && sh.play === play && sh.tolerance === tolerance && sh.smoothDeg === smoothDeg
+    const same = sh && sh.play === play && sh.tolerance === tolerance && sh.smoothDeg === smoothDeg && (sh.gap?.asked ?? undefined) === gap
     const moved = same ? shiftShadow(held, frame) : null
-    return moved ?? clientRef.current!.shadow(frame, tolerance, play, smoothDeg)
+    return moved ?? clientRef.current!.shadow(frame, tolerance, play, smoothDeg, gap)
   }
 
   // ---- the draft -------------------------------------------------------------

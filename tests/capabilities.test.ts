@@ -22,11 +22,9 @@ const NEEDS: Record<string, Req> = {
   'deviate-reference': { type: 'deviate-reference', transform: ID, facingDeg: null, spacing: 1 },
   'deviate-volume': { type: 'deviate-volume', transform: ID, tolerance: 0.1 },
   thickness: { type: 'thickness', method: 'ray', coneRays: 1, coneAngleDeg: 0, normalDeviationDeg: null, maxThickness: 50 },
-  shadow: { type: 'shadow', frame, tolerance: 0.1, play: 0, smoothDeg: 0 },
   centroid: { type: 'centroid' },
   symmetry: { type: 'symmetry', seed: null },
   curvature: { type: 'curvature' },
-  heights: { type: 'heights', grid: { origin: [-6, -6, 10], dir: [0, 0, -1], u: [1, 0, 0], v: [0, 1, 0], cell: 3, cols: 4, rows: 4, far: 30 } as never },
   'scan-qa': { type: 'scan-qa', sample: 100, rims: 3 },
   'scan-rim': { type: 'scan-rim', index: 0 },
   'closed-shells': { type: 'closed-shells', which: 'scan' },
@@ -59,9 +57,12 @@ describe('capabilities', () => {
     const c = planeCloud({ size: 3, step: 1 })
     const cloud = buildPointGraph({ kind: 'cloud', positions: c.positions, normals: c.normals })
     const mesh = buildMeshGraph({ kind: 'indexed', positions: Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]), indices: Uint32Array.from([0, 1, 2]) })
-    expect(refusesOnCloud('shadow', cloud)).toBe(CLOUD_REFUSAL)
-    expect(refusesOnCloud('shadow', mesh)).toBeNull()
-    expect(refusesOnCloud('shadow', null)).toBeNull()
+    expect(refusesOnCloud('thickness', cloud)).toBe(CLOUD_REFUSAL)
+    expect(refusesOnCloud('thickness', mesh)).toBeNull()
+    expect(refusesOnCloud('thickness', null)).toBeNull()
+    // Read off the points themselves (shadowCloud, cloudFirstHits).
+    expect(refusesOnCloud('shadow', cloud)).toBeNull()
+    expect(refusesOnCloud('heights', cloud)).toBeNull()
     expect(refusesOnCloud('section', cloud)).toBeNull()
     expect(refusesOnCloud('bounds', cloud)).toBeNull()
     expect(CLOUD_REFUSAL).toBe('Needs a mesh — this scan is a point cloud. Use Mesh this cloud (on the scan’s card, or mesh.mesh_cloud), or mesh it in your scanner software and open the mesh.')
@@ -125,6 +126,9 @@ describe('worker gate', () => {
       if (OK_ON_BOX.includes(op)) expect(r.type, `${op}: ${r.type === 'error' ? r.message : r.type}`).toBe(op === 'shadow' ? 'section-ok' : `${op}-ok`)
     }
     expect(send({ type: 'section', origin: [0, 0, 0], normal: [0, 0, 1], minLength: 0 }, 99).type).toBe('section-ok')
+    // Taken on clouds since, and still read off the triangles on a mesh.
+    expect(send({ type: 'shadow', frame, tolerance: 0.1, play: 0, smoothDeg: 0 }, 93).type).toBe('section-ok')
+    expect(send({ type: 'heights', grid: { origin: [-6, -6, 10], dir: [0, 0, -1], u: [1, 0, 0], v: [0, 1, 0], cell: 3, cols: 4, rows: 4, far: 30 } as never }, 92).type).toBe('heights-ok')
     expect(send({ type: 'nearest', vertex: 0 }, 98).type).toBe('nearest-ok')
     expect(send({ type: 'plane-region', vertices: new Uint32Array([0, 1, 2]) }, 96).type).toBe('plane-region-ok')
     expect(send({ type: 'centroid' }, 97).type).toBe('centroid-ok')

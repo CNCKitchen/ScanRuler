@@ -52,7 +52,7 @@ import { buildSolidIndex, computeThickness, suggestThicknessScale } from './thic
 import { computeThicknessParallel, helpersFor } from './thickness/parallel'
 import { sliceMesh } from './section/slice'
 import { sliceCloud } from './section/sliceCloud'
-import { shadowMesh } from './section/shadow'
+import { shadowCloud, shadowMesh } from './section/shadow'
 import { meshCentroid } from './geometry/centroid'
 import { trianglesWithin } from './geometry/region'
 import { floodByNormal } from './fit/regionGrow'
@@ -69,8 +69,8 @@ import type { WorkerContext } from './workerPluginApi'
 import * as THREE from 'three'
 import { MeshBVH, type MeshBVHOptions } from 'three-mesh-bvh'
 import { reply } from './workerRpc'
-import { insideRays } from './geometry/insideRays'
-import { firstHits, firstHitsAt, localNoise, scanRim, scanRims, tessellationOf } from './geometry/scanQa'
+import { cloudFirstHits, insideRays } from './geometry/insideRays'
+import { firstHits, firstHitsAt, localNoise, NO_CORNER, scanRim, scanRims, tessellationOf } from './geometry/scanQa'
 import { sheetReading, type SheetReading } from './geometry/sheet'
 import { rimLoops, type RimLoop } from './geometry/openEdges'
 import { DEFAULT_VOLUME_BETA, volumeDeviation } from './deviation/volume'
@@ -945,7 +945,23 @@ function handle(msg: Exclude<WorkerRequest, { type: 'align-abort' }>): void {
       return
     }
     try {
-      if (msg.type === 'heights') {
+      if (msg.type === 'heights' && isCloud(graph)) {
+        // Rays against the points that face them: the surface a height map
+        // looks at, with no triangles to meet.
+        const { values, points } = cloudFirstHits(graph, msg.grid)
+        if (msg.corners) {
+          const corners = new Uint32Array(3 * points.length).fill(NO_CORNER)
+          const weights = new Float32Array(3 * points.length)
+          for (let i = 0; i < points.length; i++) {
+            if (points[i] < 0) continue
+            corners[3 * i] = points[i]
+            weights[3 * i] = 1
+          }
+          post({ type: 'heights-ok', requestId: msg.requestId, values, corners, weights }, [values.buffer, corners.buffer, weights.buffer])
+        } else {
+          post({ type: 'heights-ok', requestId: msg.requestId, values }, [values.buffer])
+        }
+      } else if (msg.type === 'heights') {
         if (!scanSolid) scanSolid = buildSolidIndex(graph.positions, graph.indices)
         if (msg.corners) {
           const { values, corners, weights } = firstHitsAt(scanSolid, graph.positions, msg.grid)
@@ -1133,7 +1149,9 @@ function handle(msg: Exclude<WorkerRequest, { type: 'align-abort' }>): void {
     }
     try {
       // On the aligned vertices, as a cut is.
-      const cut = shadowMesh(graph.positions, graph.indices, msg.frame, { tolerance: msg.tolerance, play: msg.play, smoothDeg: msg.smoothDeg })
+      const opts = { tolerance: msg.tolerance, play: msg.play, smoothDeg: msg.smoothDeg, ...(msg.gap !== undefined ? { gap: msg.gap } : {}) }
+      // A cloud's shadow is the shadow of the surface its points sample.
+      const cut = isCloud(graph) ? shadowCloud(graph.positions, graph.spacing ?? 0, msg.frame, opts) : shadowMesh(graph.positions, graph.indices, msg.frame, opts)
       post(
         { type: 'section-ok', requestId: msg.requestId, points: cut.points, offsets: cut.offsets, normals: cut.normals, shadow: cut.shadow },
         cut.normals ? [cut.points.buffer, cut.offsets.buffer, cut.normals.buffer] : [cut.points.buffer, cut.offsets.buffer],
