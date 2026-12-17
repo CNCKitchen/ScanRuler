@@ -129,6 +129,46 @@ export function shadowSketch(sh: ShadowShape, frame: SectionFrame, firstId = 1):
   return sketch
 }
 
+/** Which of a shadow's loops a sketch on it starts with. */
+export interface ShadowKeep {
+  /** false: the outer loops alone, no hole — the outline to model from. */
+  holes?: boolean
+  /** Only holes at least this wide, mm (their widest extent on the sheet):
+   *  the openings that are the part's, not every speck the shadow saw
+   *  through. */
+  minHole?: number
+}
+
+/** The widest extent of a loop on its sheet, mm. */
+function loopWidth(pieces: readonly ShadowPiece[]): number {
+  let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity
+  const take = (p: Vec2, r = 0) => {
+    minU = Math.min(minU, p[0] - r)
+    maxU = Math.max(maxU, p[0] + r)
+    minV = Math.min(minV, p[1] - r)
+    maxV = Math.max(maxV, p[1] + r)
+  }
+  for (const p of pieces) {
+    if (p.kind === 'circle') take(p.center, p.radius)
+    else {
+      take(p.from)
+      take(p.to)
+      if (p.kind === 'arc') take(midOf(p))
+    }
+  }
+  return Math.max(maxU - minU, maxV - minV)
+}
+
+/** The shadow with only the loops `keep` asks for: its outer loops always,
+ *  its holes unless holes is false, and of those only the ones minHole wide
+ *  or more. A shadow of a scan with marker dots reads a hole wherever the
+ *  scanner saw through, and each is pieces a sketch has to carry. */
+export function shadowLoopsKept(sh: ShadowShape, keep: ShadowKeep = {}): ShadowShape {
+  if (keep.holes !== false && keep.minHole === undefined) return sh
+  const loops = sh.loops.filter((l) => !l.hole || (keep.holes !== false && loopWidth(l.pieces) >= (keep.minHole ?? 0)))
+  return { ...sh, loops }
+}
+
 /** How many pieces a shadow's outline makes in a sketch. */
 export function shadowPieceCount(sh: ShadowShape): number {
   return sh.loops.reduce((n, l) => n + l.pieces.length, 0)
