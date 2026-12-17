@@ -19,6 +19,10 @@
 //
 // The marching is marching.ts's, on a sparse grid: one vertex per crossed
 // grid edge, shared by every triangle on it, so the mesh comes out welded.
+// It runs a tile of the grid at a time — a block of cells with maps of its
+// own, let go when it is done — so the grid's size is held by the triangles
+// it makes, not by what one map can hold. A vertex on a tile's face is kept
+// in a map of the faces' own, so the tiles either side take the same one.
 
 import { PointGrid } from '../../../src/core/geometry/pointGrid'
 import type { Words } from '../../../src/i18n'
@@ -32,9 +36,11 @@ export interface MeshCloudSettings {
    *  as the grid needs to fit maxCells. A cell given is used as given, or
    *  refused with one that fits. */
   cell?: number
-  /** The most grid cells it may make, held in maps in the worker: past it
-   *  the mesh is refused before anything is made. Default MAX_CELLS. */
+  /** The most grid cells it may make in all: past it the mesh is refused
+   *  before anything is made. Default MAX_CELLS. */
   maxCells?: number
+  /** The side of a tile, in cells; TILE_SIDE by default. Tests set it. */
+  tileSide?: number
 }
 
 export interface MeshCloudReport {
@@ -60,9 +66,15 @@ const REACH_CELLS = 4
 const TRIM_CELLS = 1.5
 /** Pieces of fewer triangles are dropped. */
 const MIN_PIECE = 50
-/** Grid cells at most by default — the maps they are held in stay well
- *  under what a JavaScript Map holds (some 16.7 million entries). */
-const MAX_CELLS = 6_000_000
+/** Grid cells at most by default, over the whole grid. A tile's maps hold
+ *  its own cells alone, so this bounds the mesh made — some two triangles a
+ *  cell the surface crosses — not a map: the worker's memory, not a Map's
+ *  16.7 million entries. */
+const MAX_CELLS = 30_000_000
+/** A tile's side, in cells: at most 97³ grid points and their edges in its
+ *  maps, however the surface folds inside it — well under a Map's 16.7
+ *  million entries. */
+const TILE_SIDE = 96
 /** The cells made round each cell holding a point, about, on a surface:
  *  its 3 × 3 × 3 neighbourhood, a third of which lies along it. */
 const CELLS_PER_HELD = 9
@@ -153,47 +165,47 @@ export function meshCloud(
   const py = (g: number) => oy + (Math.floor(g / nx) % ny) * h
   const pz = (g: number) => oz + Math.floor(g / plane) * h
 
-  // The cells holding a point, and their neighbours.
-  const active = new Set<number>()
-  for (let i = 0; i < count; i++) {
-    const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2]
-    if (!Number.isFinite(x + y + z)) continue
-    const ci = Math.floor((x - ox) / h), cj = Math.floor((y - oy) / h), ck = Math.floor((z - oz) / h)
-    for (let dk = -1; dk <= 1; dk++)
-      for (let dj = -1; dj <= 1; dj++)
-        for (let di = -1; di <= 1; di++) {
-          const i2 = ci + di, j2 = cj + dj, k2 = ck + dk
-          if (i2 < 0 || j2 < 0 || k2 < 0 || i2 >= nx - 1 || j2 >= ny - 1 || k2 >= nz - 1) continue
-          active.add(i2 + nx * j2 + plane * k2)
-        }
-  }
-
   progress?.(msg('mesh.cloud.progress.distance'))
   const grid = new PointGrid(positions, Math.max(h, spacing) * 2)
   const near = new Int32Array(NEAREST)
   const reach = REACH_CELLS * h
   const twoSigma2 = 2 * (SIGMA_CELLS * h) ** 2
-  const field = new Map<number, number>()
-  const valueAt = (g: number): number => {
-    let f = field.get(g)
-    if (f !== undefined) return f
+  const fieldAt = (g: number): number => {
     const x = px(g), y = py(g), z = pz(g)
     const k = grid.kNearestTo(x, y, z, NEAREST, reach, near)
-    if (k === 0) f = h
-    else {
-      let sw = 0
-      let sf = 0
-      for (let a = 0; a < k; a++) {
-        const j = near[a] * 3
-        const dx = x - positions[j], dy = y - positions[j + 1], dz = z - positions[j + 2]
-        const w = Math.exp(-(dx * dx + dy * dy + dz * dz) / twoSigma2) + 1e-12
-        sw += w
-        sf += w * (normals[j] * dx + normals[j + 1] * dy + normals[j + 2] * dz)
-      }
-      f = sf / sw
+    if (k === 0) return h
+    let sw = 0
+    let sf = 0
+    for (let a = 0; a < k; a++) {
+      const j = near[a] * 3
+      const dx = x - positions[j], dy = y - positions[j + 1], dz = z - positions[j + 2]
+      const w = Math.exp(-(dx * dx + dy * dy + dz * dz) / twoSigma2) + 1e-12
+      sw += w
+      sf += w * (normals[j] * dx + normals[j + 1] * dy + normals[j + 2] * dz)
     }
-    field.set(g, f)
-    return f
+    return sf / sw
+  }
+
+  // The tiles: cubes by their lowest corner, T cells a side. Each point goes
+  // to every tile its own cell and the cells round it fall in.
+  const T = Math.max(1, Math.floor(settings.tileSide ?? TILE_SIDE))
+  const tnx = Math.ceil(nx / T), tny = Math.ceil(ny / T)
+  const pointsIn = new Map<number, number[]>()
+  const touched: number[] = []
+  for (let p = 0; p < count; p++) {
+    const x = positions[p * 3], y = positions[p * 3 + 1], z = positions[p * 3 + 2]
+    if (!Number.isFinite(x + y + z)) continue
+    const ci = Math.floor((x - ox) / h), cj = Math.floor((y - oy) / h), ck = Math.floor((z - oz) / h)
+    touched.length = 0
+    const tile = (c: number) => Math.floor(Math.max(0, c) / T)
+    for (let tk = tile(ck - 1); tk <= tile(ck + 1); tk++)
+      for (let tj = tile(cj - 1); tj <= tile(cj + 1); tj++)
+        for (let ti = tile(ci - 1); ti <= tile(ci + 1); ti++) touched.push(ti + tnx * (tj + tny * tk))
+    for (const t of touched) {
+      let list = pointsIn.get(t)
+      if (!list) pointsIn.set(t, (list = []))
+      list.push(p)
+    }
   }
 
   progress?.(msg('mesh.cloud.progress.march'))
@@ -202,62 +214,98 @@ export function meshCloud(
   const indices = new Grow(new Uint32Array(1 << 16))
   // A grid edge, as its lower corner and which of the cube's edges it is.
   const edgeCode = new Map<number, number>()
-  const onEdge = new Map<number, number>()
-  const vertexOn = (a: number, b: number): number => {
-    const lo = Math.min(a, b)
-    const diff = Math.abs(b - a)
-    let code = edgeCode.get(diff)
-    if (code === undefined) {
-      code = edgeCode.size
-      edgeCode.set(diff, code)
-    }
-    const key = lo * 16 + code
-    let id = onEdge.get(key)
-    if (id !== undefined) return id
-    const fa = valueAt(a)
-    const fb = valueAt(b)
-    const s = fa / (fa - fb)
-    id = verts.length / 3
-    verts.push(px(a) + s * (px(b) - px(a)))
-    verts.push(py(a) + s * (py(b) - py(a)))
-    verts.push(pz(a) + s * (pz(b) - pz(a)))
-    middles.push((px(a) + px(b)) / 2)
-    middles.push((py(a) + py(b)) / 2)
-    middles.push((pz(a) + pz(b)) / 2)
-    onEdge.set(key, id)
-    return id
-  }
+  // Vertices on an edge in a tile's face, which the tile beside it shares.
+  const onSeam = new Map<number, number>()
   const emit = emitter(() => middles.data, indices)
   const corner = [0, 1, nx, nx + 1, plane, plane + 1, plane + nx, plane + nx + 1]
   const g = new Float64Array(8)
   const f = new Float64Array(8)
   const pos: number[] = []
   const neg: number[] = []
-  for (const origin of active) {
-    let above = 0
-    for (let c = 0; c < 8; c++) {
-      g[c] = origin + corner[c]
-      f[c] = valueAt(g[c])
-      if (f[c] > 0) above++
+  const tiles = [...pointsIn.keys()].sort((a, b) => a - b)
+  for (const tile of tiles) {
+    const ti = tile % tnx, tj = Math.floor(tile / tnx) % tny, tk = Math.floor(tile / (tnx * tny))
+    const i0 = ti * T, j0 = tj * T, k0 = tk * T
+    // The cells in this tile holding a point, and their neighbours.
+    const active = new Set<number>()
+    for (const p of pointsIn.get(tile)!) {
+      const ci = Math.floor((positions[p * 3] - ox) / h), cj = Math.floor((positions[p * 3 + 1] - oy) / h), ck = Math.floor((positions[p * 3 + 2] - oz) / h)
+      for (let dk = -1; dk <= 1; dk++)
+        for (let dj = -1; dj <= 1; dj++)
+          for (let di = -1; di <= 1; di++) {
+            const i2 = ci + di, j2 = cj + dj, k2 = ck + dk
+            if (i2 < i0 || j2 < j0 || k2 < k0 || i2 >= i0 + T || j2 >= j0 + T || k2 >= k0 + T) continue
+            if (i2 < 0 || j2 < 0 || k2 < 0 || i2 >= nx - 1 || j2 >= ny - 1 || k2 >= nz - 1) continue
+            active.add(i2 + nx * j2 + plane * k2)
+          }
     }
-    if (above === 0 || above === 8) continue
-    for (const tet of TETS) {
-      pos.length = 0
-      neg.length = 0
-      for (const c of tet) (f[c] > 0 ? pos : neg).push(g[c])
-      if (pos.length === 0 || neg.length === 0) continue
-      let dx = 0, dy = 0, dz = 0
-      for (const p of pos) {
-        dx += px(p) / pos.length
-        dy += py(p) / pos.length
-        dz += pz(p) / pos.length
+    pointsIn.delete(tile)
+    const field = new Map<number, number>()
+    const valueAt = (gp: number): number => {
+      let v = field.get(gp)
+      if (v === undefined) field.set(gp, (v = fieldAt(gp)))
+      return v
+    }
+    const onEdge = new Map<number, number>()
+    // Whether a grid point lies in a face this tile shares, along each axis.
+    const seamI = (gp: number) => (gp % nx) % T === 0
+    const seamJ = (gp: number) => (Math.floor(gp / nx) % ny) % T === 0
+    const seamK = (gp: number) => Math.floor(gp / plane) % T === 0
+    const vertexOn = (a: number, b: number): number => {
+      const lo = Math.min(a, b)
+      const hi = Math.max(a, b)
+      const diff = hi - lo
+      let code = edgeCode.get(diff)
+      if (code === undefined) {
+        code = edgeCode.size
+        edgeCode.set(diff, code)
       }
-      for (const q of neg) {
-        dx -= px(q) / neg.length
-        dy -= py(q) / neg.length
-        dz -= pz(q) / neg.length
+      const key = lo * 16 + code
+      // An edge in a tile's face: both ends on it, along one axis.
+      const di = hi % nx - lo % nx, dj = Math.floor(hi / nx) % ny - Math.floor(lo / nx) % ny
+      const shared = (di === 0 && seamI(lo)) || (dj === 0 && seamJ(lo)) || (diff % plane === diff && seamK(lo) && seamK(hi))
+      const map = shared ? onSeam : onEdge
+      let id = map.get(key)
+      if (id !== undefined) return id
+      const fa = valueAt(a)
+      const fb = valueAt(b)
+      const s = fa / (fa - fb)
+      id = verts.length / 3
+      verts.push(px(a) + s * (px(b) - px(a)))
+      verts.push(py(a) + s * (py(b) - py(a)))
+      verts.push(pz(a) + s * (pz(b) - pz(a)))
+      middles.push((px(a) + px(b)) / 2)
+      middles.push((py(a) + py(b)) / 2)
+      middles.push((pz(a) + pz(b)) / 2)
+      map.set(key, id)
+      return id
+    }
+    for (const origin of active) {
+      let above = 0
+      for (let c = 0; c < 8; c++) {
+        g[c] = origin + corner[c]
+        f[c] = valueAt(g[c])
+        if (f[c] > 0) above++
       }
-      tetSurface(pos, neg, vertexOn, emit, dx, dy, dz)
+      if (above === 0 || above === 8) continue
+      for (const tet of TETS) {
+        pos.length = 0
+        neg.length = 0
+        for (const c of tet) (f[c] > 0 ? pos : neg).push(g[c])
+        if (pos.length === 0 || neg.length === 0) continue
+        let dx = 0, dy = 0, dz = 0
+        for (const p of pos) {
+          dx += px(p) / pos.length
+          dy += py(p) / pos.length
+          dz += pz(p) / pos.length
+        }
+        for (const q of neg) {
+          dx -= px(q) / neg.length
+          dy -= py(q) / neg.length
+          dz -= pz(q) / neg.length
+        }
+        tetSurface(pos, neg, vertexOn, emit, dx, dy, dz)
+      }
     }
   }
   const allVerts = verts.done()

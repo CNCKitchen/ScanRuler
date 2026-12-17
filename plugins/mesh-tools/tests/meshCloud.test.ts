@@ -109,4 +109,31 @@ describe('meshCloud', () => {
     // The box of the points, a little under the sphere's, sets the floor.
     expect(m.report.cell).toBeGreaterThan(0.99 * (Math.hypot(20, 20, 20) / 2000))
   })
+
+  it('marches in tiles that meet without a seam: the same welded skin as one block', () => {
+    const c = sphereCloud({ radius: 10, step: 0.3 })
+    const whole = meshCloud(c.positions, c.normals, 0.3, { cell: 0.6, tileSide: 4096 })
+    // Tiles of 8 cells: the sphere's 40-odd cells a side cut by many seams.
+    const tiled = meshCloud(c.positions, c.normals, 0.3, { cell: 0.6, tileSide: 8 })
+    expect(tiled.report.triangles).toBe(whole.report.triangles)
+    expect(tiled.report.vertices).toBe(whole.report.vertices)
+    expect(tiled.report.pieces).toBe(1)
+    for (const uses of edgeUses(tiled.indices).values()) expect(uses).toBe(2)
+    const key = (p: Float32Array, i: number) => `${p[i].toFixed(4)},${p[i + 1].toFixed(4)},${p[i + 2].toFixed(4)}`
+    const a = new Set<string>()
+    for (let i = 0; i < whole.positions.length; i += 3) a.add(key(whole.positions, i))
+    for (let i = 0; i < tiled.positions.length; i += 3) expect(a.has(key(tiled.positions, i))).toBe(true)
+    expect(signedVolume(tiled.positions, tiled.indices)).toBeCloseTo(signedVolume(whole.positions, whole.indices), 3)
+  })
+
+  it('meshes a part past the six million cells one map once held, at the cell asked', () => {
+    // 850 mm square at a 1 mm cell: some 720 k cells hold a point, about
+    // 6.5 M with their neighbours — refused before tiling, by the default
+    // budget.
+    const c = planeCloud({ size: 850, step: 1 })
+    const m = meshCloud(c.positions, c.normals, 1, { cell: 1 })
+    expect(m.report.cell).toBe(1)
+    expect(m.report.pieces).toBe(1)
+    expect(m.report.triangles).toBeGreaterThan(1_000_000)
+  }, 120_000)
 })
