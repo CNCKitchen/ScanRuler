@@ -6,6 +6,8 @@ import { registerBusy, registerCommands, registerMapReport, registerSectionLayer
 import { onScan } from '../../src/app/scanEvents'
 import { pick, registerHistory } from '../../src/state/historyStore'
 import { registerProjectSection } from '../../src/app/projectSections'
+import { registerStepIntake } from '../../src/app/stepIntake'
+import { reEditorOpen } from './state/reDrafts'
 import { reverseSection } from './app/projectSection'
 import { useReversePlugin } from './app/useReversePlugin'
 import { reverseKeyboard } from './app/keyboard'
@@ -209,6 +211,18 @@ const plugin: ScanRulerPlugin = {
     // till it has run.
     registerBusy('reverse', () => playbackBusy() ?? reverseSession()?.busy() ?? (useReverse.getState().kernelStatus === 'loading' ? 'the CAD kernel is loading' : null), [useReverse], async (done) => {
       await reverseSession()?.stop('discard', done)
+    })
+    // A STEP file another workspace made comes in as Import STEP brings one
+    // in: the Import's box open on it, to look at and save. Not over a
+    // sketch or a feature being drawn, which opening it would throw away.
+    registerStepIntake({
+      workspace: 'reverse',
+      take: (name, text) => {
+        const s = useReverse.getState()
+        if (reEditorOpen(s)) return 'A sketch or a feature is open in the Reverse engineer: finish it or cancel it first.'
+        s.startFeature('import', { file: s.addStepFile(name, text), name: name.replace(/\.(step|stp)$/i, '') })
+        return null
+      },
     })
     registerHistory({
       sections: [

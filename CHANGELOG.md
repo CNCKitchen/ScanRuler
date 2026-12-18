@@ -5,6 +5,21 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.15.8 — 2026-12-18
+
+- **Another workspace can hand the Reverse engineer a STEP file**
+  (2026-12-18). A workspace that makes a solid can send it straight to
+  the Reverse engineer. It opens there as an Import box, as if the file
+  had been chosen with Import STEP, ready to check and save. A sketch or
+  feature already open there is not thrown away: the hand-over is
+  refused, with the reason. A workspace takes files in through
+  `registerStepIntake` (`src/app/stepIntake.ts`).
+- **An imported body no longer takes the STEP writer's name**
+  (2026-12-18). A file written by Open CASCADE without part names calls
+  its part "Open CASCADE STEP translator" and a version number. The
+  Reverse engineer read that as the part's name; such a body now gets the
+  usual name for an unnamed body.
+
 ## 0.15.7 — 2026-12-18
 
 - **Faster fits for cylinders, cones and tori** (2026-12-18). The fitters

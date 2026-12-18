@@ -141,6 +141,21 @@ describe('an Import', () => {
     builder.dispose()
   })
 
+  it('takes no name from a file whose part is named only by the writer, as a plain export is', async () => {
+    const { OcctKernel } = await import('occt-wasm')
+    const occt = await OcctKernel.init()
+    const text = occt.exportStep(occt.makeBox(20, 10, 5))
+    expect(text).toMatch(/Open CASCADE STEP translator/)
+    const builder = new Builder(await kernelPromise)
+    const key = stepFileKey(text)
+    builder.addStepFiles([[key, text]])
+    const out = build(builder, [{ id: 3, kind: 'import', name: 'block', file: { key, name: 'block.step', size: text.length }, visible: true }])
+    expect(out.results[0].status).toBe('ok')
+    // No label of the file's: the body goes by the Import's name.
+    expect(out.bodies.map((b) => b.label)).toEqual([undefined])
+    builder.dispose()
+  })
+
   it('fails by name when its file was never handed over, and builds once it is', async () => {
     const text = await twoPartFile()
     const builder = new Builder(await kernelPromise)

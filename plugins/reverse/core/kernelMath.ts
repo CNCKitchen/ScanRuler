@@ -11,10 +11,11 @@ import type { EdgeKind, FaceKind } from './topo'
 
 /** A part's name as a file gives it, or undefined where it says nothing: a
  *  blank, a bare number, an instance tag a CAD system writes for a
- *  component nobody named. */
+ *  component nobody named, the writer's own name that Open CASCADE puts on
+ *  a shape written without one. */
 export function partName(name: string): string | undefined {
   const n = name.trim()
-  return n === '' || /^\d+$/.test(n) || /^NAUO\d*$/i.test(n) || n.startsWith('=>') ? undefined : n
+  return n === '' || /^\d+$/.test(n) || /^NAUO\d*$/i.test(n) || n.startsWith('=>') || /^Open CASCADE STEP translator\b/i.test(n) ? undefined : n
 }
 
 /** A #rgb or #rrggbb colour as the kernel takes it — sRGB 0–1 channels,
