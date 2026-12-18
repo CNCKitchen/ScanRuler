@@ -10,10 +10,18 @@ const { version } = JSON.parse(readFileSync(new URL('./package.json', import.met
   version: string
 }
 
+// The kernel's version is the one the installed occt-wasm package carries, for
+// the same reason: the string the imprint and the log report cannot go stale
+// when the package is bumped.
+const { version: occtWasmVersion } = JSON.parse(
+  readFileSync(new URL('./node_modules/occt-wasm/package.json', import.meta.url), 'utf8'),
+) as { version: string }
+
 export default defineConfig({
   plugins: [react()],
   define: {
     __APP_VERSION__: JSON.stringify(version),
+    __OCCT_WASM_VERSION__: JSON.stringify(occtWasmVersion),
   },
   build: {
     chunkSizeWarningLimit: 1500,
