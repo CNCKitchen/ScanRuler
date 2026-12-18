@@ -137,11 +137,13 @@ export function refineCylinderGeometric(
   if (!Number.isFinite(cost)) return init
   let lambda = 1e-6
 
+  const jtj = new Float64Array(k * k)
+  const jtf = new Float64Array(k)
+  const sums = new Float64Array(5)
+  const mat = new Float64Array(jtj.length)
+  const rhs = new Float64Array(k)
   for (let iter = 0; iter < maxIter; iter++) {
     const [u, v] = orthoBasis([c.ax, c.ay, c.az])
-    const jtj = new Float64Array(k * k)
-    const jtf = new Float64Array(k)
-    const sums = new Float64Array(5)
     let f0 = 0, f1 = 0, f2 = 0, f3 = 0, f4 = 0
     let j00 = 0, j01 = 0, j02 = 0, j03 = 0, j04 = 0, j11 = 0, j12 = 0, j13 = 0, j14 = 0, j22 = 0, j23 = 0, j24 = 0, j33 = 0, j34 = 0, j44 = 0
     let m = 0
@@ -222,9 +224,8 @@ export function refineCylinderGeometric(
     let applied = false
     let converged = false
     for (let attempt = 0; attempt < 6; attempt++) {
-      const mat = jtj.slice()
+      mat.set(jtj)
       for (let a = 0; a < k; a++) mat[a * k + a] *= 1 + lambda
-      const rhs = new Float64Array(k)
       for (let a = 0; a < k; a++) rhs[a] = -jtf[a]
       const step = solveLinear(k, mat, rhs)
       if (!step) {

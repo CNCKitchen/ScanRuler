@@ -301,12 +301,14 @@ function refineConeGeometric(
   if (!Number.isFinite(cost)) return init
   let lambda = 1e-6
 
+  const jtj = new Float64Array(36)
+  const jtf = new Float64Array(6)
+  const mat = new Float64Array(jtj.length)
+  const rhs = new Float64Array(6)
   for (let iter = 0; iter < maxIter; iter++) {
     const [u, v] = orthoBasis([c.ax, c.ay, c.az])
     const cos = Math.cos(c.phi)
     const sin = Math.sin(c.phi)
-    const jtj = new Float64Array(36)
-    const jtf = new Float64Array(6)
     let f0 = 0, f1 = 0, f2 = 0, f3 = 0, f4 = 0, f5 = 0
     let j00 = 0, j01 = 0, j02 = 0, j03 = 0, j04 = 0, j05 = 0, j11 = 0, j12 = 0, j13 = 0, j14 = 0, j15 = 0, j22 = 0, j23 = 0, j24 = 0, j25 = 0, j33 = 0, j34 = 0, j35 = 0, j44 = 0, j45 = 0, j55 = 0
     let m = 0
@@ -401,9 +403,8 @@ function refineConeGeometric(
     let applied = false
     let converged = false
     for (let attempt = 0; attempt < 6; attempt++) {
-      const mat = jtj.slice()
+      mat.set(jtj)
       for (let a = 0; a < 6; a++) mat[a * 6 + a] *= 1 + lambda
-      const rhs = new Float64Array(6)
       for (let a = 0; a < 6; a++) rhs[a] = -jtf[a]
       const step = solveLinear(6, mat, rhs)
       if (!step) {

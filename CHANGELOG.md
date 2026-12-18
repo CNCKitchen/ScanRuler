@@ -5,6 +5,13 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.15.7 — 2026-12-18
+
+- **Faster fits for cylinders, cones and tori** (2026-12-18). The fitters
+  reuse working memory as they refine a surface. Fitting a torus also
+  calculates the directions perpendicular to its axis just once per
+  iteration. The fitting tolerances and calculations are unchanged.
+
 ## 0.15.6 — 2026-12-17
 
 - **A long job shows in the viewport, the same way in every workspace**

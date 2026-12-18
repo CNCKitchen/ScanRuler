@@ -122,26 +122,31 @@ export function refineTorusGeometric(positions: Float32Array, idx: ArrayLike<num
   if (!Number.isFinite(cost)) return init
   let lambda = 1e-6
   const P = 7
-  const apply = (base: Torus, p: Float64Array): Torus => {
-    const [u, v] = orthoBasis([base.ax, base.ay, base.az])
-    let ax = base.ax + p[3] * u[0] + p[4] * v[0]
-    let ay = base.ay + p[3] * u[1] + p[4] * v[1]
-    let az = base.az + p[3] * u[2] + p[4] * v[2]
-    const len = Math.hypot(ax, ay, az) || 1
-    ax /= len
-    ay /= len
-    az /= len
-    return { cx: base.cx + p[0], cy: base.cy + p[1], cz: base.cz + p[2], ax, ay, az, R: base.R + p[5], r: base.r + p[6] }
-  }
   const scale = Math.max(t.R, t.r, 1e-3)
   const models = new Float64Array(8 * 2 * P)
   const off = new Float64Array(2 * P)
+  const jtj = new Float64Array(P * P)
+  const jtf = new Float64Array(P)
+  const row = new Float64Array(P)
+  const h = 1e-6 * scale
+  const step = new Float64Array(P)
+  const damped = new Float64Array(P * P)
+  const rhs = new Float64Array(P)
   for (let iter = 0; iter < maxIter; iter++) {
-    const jtj = new Float64Array(P * P)
-    const jtf = new Float64Array(P)
-    const row = new Float64Array(P)
-    const h = 1e-6 * scale
-    const step = new Float64Array(P)
+    jtj.fill(0)
+    jtf.fill(0)
+    // All the perturbations and damping trials tilt the same axis.
+    const [u, v] = orthoBasis([t.ax, t.ay, t.az])
+    const apply = (base: Torus, p: Float64Array): Torus => {
+      let ax = base.ax + p[3] * u[0] + p[4] * v[0]
+      let ay = base.ay + p[3] * u[1] + p[4] * v[1]
+      let az = base.az + p[3] * u[2] + p[4] * v[2]
+      const len = Math.hypot(ax, ay, az) || 1
+      ax /= len
+      ay /= len
+      az /= len
+      return { cx: base.cx + p[0], cy: base.cy + p[1], cz: base.cz + p[2], ax, ay, az, R: base.R + p[5], r: base.r + p[6] }
+    }
     // The Jacobian by central differences, parameter by parameter, over
     // every point: seven perturbed models per iteration.
     const plus: Torus[] = []
@@ -218,9 +223,8 @@ export function refineTorusGeometric(positions: Float32Array, idx: ArrayLike<num
     for (let a = 0; a < P; a++) for (let b = 0; b < a; b++) jtj[a * P + b] = jtj[b * P + a]
     let improved = false
     for (let attempt = 0; attempt < 8 && !improved; attempt++) {
-      const damped = new Float64Array(jtj)
+      damped.set(jtj)
       for (let a = 0; a < P; a++) damped[a * P + a] *= 1 + lambda
-      const rhs = new Float64Array(P)
       for (let a = 0; a < P; a++) rhs[a] = -jtf[a]
       const delta = solveLinear(P, damped, rhs)
       if (!delta) {
