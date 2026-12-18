@@ -7,6 +7,7 @@
 // Changes made one after another may build once, after the last: those
 // gathered by one command, and a batch's changes run deferred.
 
+import { regionPlane } from './reRegion'
 import { invalid } from '../../../src/commands/core/common'
 import { findSection } from '../../../src/commands/core/section'
 import { findElement, parsePlaneName } from '../../../src/commands/refs'
@@ -815,6 +816,16 @@ export function planeOf(s: ReverseSession, given: Json | string): PlaneRef {
       const at = (v: Vec3) => `(${v.map((x) => round3(x)).join(', ')})`
       const label = p.kind === 'points' ? `the plane through ${(p.points as Vec3[]).map(at).join(', ')}` : `the plane through ${at(p.point as Vec3)} square to ${at(normal)}`
       return { kind: 'fitted', frame, label }
+    }
+    case 'region': {
+      // A flat region of the last scan.segment: its fitted plane, kept as
+      // the frame it is now — the region list is the session's, not the
+      // feature's.
+      if (!Number.isInteger(p.id)) invalid('A region plane takes id: a region of the last scan.segment, 1 the largest.')
+      const plane = regionPlane(p.id as number)
+      upOn(plane.normal)
+      const frame = frameOfPlane({ origin: plane.origin, normal: plane.normal }, (p.offset as number | undefined) ?? 0, up ? (upU(up, plane.normal) ?? undefined) : undefined)!
+      return { kind: 'fitted', frame, label: plane.label }
     }
     case 'faceAxis': {
       const body = bodyNamed(p.body as Ref)

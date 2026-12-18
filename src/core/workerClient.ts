@@ -703,6 +703,13 @@ export class MeshWorkerClient {
     return res.values
   }
 
+  /** Where these scan vertices stand, x y z each, in the order given. */
+  async vertexPositions(vertices: Uint32Array): Promise<Float32Array> {
+    const requestId = this.nextId++
+    const res = await this.request<Extract<WorkerResponse, { type: 'vertex-positions-ok' }>>({ type: 'vertex-positions', requestId, vertices })
+    return res.positions
+  }
+
   async centroid(vertices?: Uint32Array | null): Promise<MeshCentroid> {
     const requestId = this.nextId++
     const res = await this.request<Extract<WorkerResponse, { type: 'centroid-ok' }>>({
