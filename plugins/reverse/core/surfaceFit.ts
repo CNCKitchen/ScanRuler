@@ -467,12 +467,173 @@ export class StraysRefusal extends Error {
  * runs away, and a robust fit, name the strays (strayGroups) — a fit that
  * runs away is refused with them (StraysRefusal). `facing` is the way the
  * region was read facing, where it was.
+ *
+ * A fit that runs away only in its margin — carried on past where its
+ * points run out, a steep edge curling on for tens of mm — is fitted again
+ * with less margin, halved down to none, before it is refused: the surface
+ * then stays by its points, and a split carries it on to the body's sides
+ * along its slope at its edge. `margin` says how much it took ({ asked,
+ * used } %, and mm past the points each side); it is absent where the
+ * margin asked held.
  */
 export function fitSurfaceReported(
   xyz: Float32Array | Float64Array,
   params: SurfaceFitParams,
   facing?: RegionFacing,
-): { fit: SurfaceFitResult; worst: { at: [number, number, number]; off: number }[]; dropped: number; strays?: Stray[] } {
+): { fit: SurfaceFitResult; worst: { at: [number, number, number]; off: number }[]; dropped: number; strays?: Stray[]; margin?: SurfaceMargin } {
+  const asked = Math.max(0, params.expandPct)
+  let tried = fitRobust(xyz, params)
+  let away = runAway(tried.fit, xyz, asked, params.normal, facing)
+  let used = asked
+  let held = 0
+  // The margin asked, then less, halved down to none — each fit with the
+  // net's heights no point holds kept to the points' height band (holdLoose)
+  // where it runs away as it stands: a runaway that is the margin's, or an
+  // empty corner's, goes; one at the points stays refused. A region holding
+  // a second sheet clearly apart from the one fitted is no height field,
+  // however it is held: it is refused naming the sheet, to be left out.
+  const sheetApart = away !== null && strayGroups(tried.fit, xyz, tried.robustAt).some((g) => g.why.startsWith('a second sheet') && g.offMm[0] >= SHEET_APART_MM)
+  for (let pct = asked; away && !sheetApart; pct = pct > MARGIN_FLOOR_PCT ? pct / 2 : 0) {
+    const again = pct === asked ? tried : fitRobust(xyz, { ...params, expandPct: pct })
+    let count = 0
+    if (runAway(again.fit, xyz, pct, params.normal, facing)) count = holdLoose(again.fit, xyz, pct, false)
+    if (runAway(again.fit, xyz, pct, params.normal, facing)) {
+      // The heights the edge's points reach overshoot too: all of them held,
+      // taken only where the surface stays on its points as it was.
+      const before = again.fit.heights.slice()
+      const rms0 = again.fit.rms
+      const all = holdLoose(again.fit, xyz, pct, true)
+      const rms = Math.sqrt(meanSq(surfaceResiduals(again.fit, again.points)))
+      if (rms <= Math.max(HOLD_RMS_SHARE * rms0, rms0 + HOLD_RMS_MM)) [count, again.fit.rms] = [all, rms]
+      else again.fit.heights.set(before)
+    }
+    if (!runAway(again.fit, xyz, pct, params.normal, facing)) {
+      ;[tried, away, used, held] = [again, null, pct, count]
+      break
+    }
+    if (pct === 0) break
+  }
+  const { fit, points, dropped, robustAt } = tried
+  if (away) {
+    const strays = strayGroups(fit, xyz, robustAt)
+    throw new StraysRefusal(`${away}${straysWords(strays)}`, strays)
+  }
+  const r = surfaceResiduals(fit, points)
+  const order = Array.from(r.keys()).sort((a, b) => Math.abs(r[b]) - Math.abs(r[a])).slice(0, WORST_POINTS)
+  const worst = order.map((i) => ({ at: [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]] as [number, number, number], off: r[i] }))
+  const strays = params.robust ? strayGroups(fit, xyz, robustAt) : []
+  // The whole region, the points a robust fit left out among them: its
+  // outline is the region's as it was marked.
+  fit.footprint = footprintOf(fit, xyz)
+  // A surface that misses its points by more than a few millimetres and a share
+  // of its size is no surface of them: the region holds several (a lens and
+  // the housing it runs on into), and an answer of ok would hide it.
+  const miss = missOf(fit, xyz)
+  if (miss) throw new StraysRefusal(`${miss}${straysWords(strays)}`, strays)
+  const margin = used < asked || held > 0 ? { asked, used: Math.round(used * 100) / 100, mm: Math.round(marginMm(fit, used) * 100) / 100, held } : undefined
+  return { fit, worst, dropped, ...(strays.length > 0 ? { strays } : {}), ...(margin ? { margin } : {}) }
+}
+
+/** How much margin a fit took in place of what was asked (fitSurfaceReported). */
+export interface SurfaceMargin {
+  /** expandPct asked and used, % of the region's extent. */
+  asked: number
+  used: number
+  /** The margin used, mm past the points, along the longer side. */
+  mm: number
+  /** How many of the net's heights no point holds were kept to the
+   *  points' height band — where the surface would have run away. */
+  held: number
+}
+
+/**
+ * Keeps the net's heights no point holds (or, `every`, all of them) within the points' height band
+ * over the plane, widened by half what runAway allows: a B-spline lies
+ * within the heights of the net over it, so where every height round a
+ * spot is held the surface cannot curl away there. The heights over the
+ * points — every one a point's own span reaches — are left as fitted, so
+ * the surface does not move at its points. Returns how many it held.
+ */
+function holdLoose(fit: SurfaceFitResult, xyz: Float32Array | Float64Array, pct: number, every: boolean): number {
+  const n = Math.floor(xyz.length / 3)
+  const p = fit.degree
+  const bound = new Uint8Array(fit.nu * fit.nv)
+  let hLo = Infinity, hHi = -Infinity, uLo = Infinity, uHi = -Infinity, vLo = Infinity, vHi = -Infinity
+  for (let i = 0; i < n; i++) {
+    const x = xyz[i * 3] - fit.origin[0], y = xyz[i * 3 + 1] - fit.origin[1], z = xyz[i * 3 + 2] - fit.origin[2]
+    const uu = x * fit.axisU[0] + y * fit.axisU[1] + z * fit.axisU[2]
+    const vv = x * fit.axisV[0] + y * fit.axisV[1] + z * fit.axisV[2]
+    const hh = x * fit.normal[0] + y * fit.normal[1] + z * fit.normal[2]
+    ;[hLo, hHi, uLo, uHi, vLo, vHi] = [Math.min(hLo, hh), Math.max(hHi, hh), Math.min(uLo, uu), Math.max(uHi, uu), Math.min(vLo, vv), Math.max(vHi, vv)]
+    const su = findSpan(fit.knotsU, fit.nu, p, uu)
+    const sv = findSpan(fit.knotsV, fit.nv, p, vv)
+    for (let a = su - p; a <= su; a++) for (let b = sv - p; b <= sv; b++) if (a >= 0 && b >= 0 && a < fit.nu && b < fit.nv) bound[a * fit.nv + b] = 1
+  }
+  const extent = Math.max(uHi - uLo, vHi - vLo)
+  const slack = ((extent * pct) / 200 + RUNAWAY_SHARE * extent) / 2
+  let held = 0
+  for (let k = 0; k < fit.heights.length; k++) {
+    if (bound[k] && !every) continue
+    const h = Math.min(hHi + slack, Math.max(hLo - slack, fit.heights[k]))
+    if (h !== fit.heights[k]) {
+      fit.heights[k] = h
+      held++
+    }
+  }
+  return held
+}
+
+/** A fit whose RMS at its points passes this many mm, and this share of
+ *  the region's extent, is refused (missOf). A lens 500 mm across fits at
+ *  0.5 mm; one grown on into its housing came back at 45. A steep edge a
+ *  height field barely follows misses by a millimetre or two and stands. */
+const MISS_MM = 3
+const MISS_SHARE = 0.02
+
+/** Why a fit is too far off its points to stand for them, or null. */
+function missOf(fit: SurfaceFitResult, xyz: Float32Array | Float64Array): string | null {
+  const fp = fit.footprint ?? footprintOf(fit, xyz)
+  let uLo = Infinity, uHi = -Infinity, vLo = Infinity, vHi = -Infinity
+  for (let i = 0; i < fp.length; i += 2) [uLo, uHi, vLo, vHi] = [Math.min(uLo, fp[i]), Math.max(uHi, fp[i]), Math.min(vLo, fp[i + 1]), Math.max(vHi, fp[i + 1])]
+  const extent = Math.max(uHi - uLo, vHi - vLo)
+  const limit = Math.max(MISS_MM, MISS_SHARE * extent)
+  if (!(fit.rms > limit)) return null
+  const spread = normalSpread(xyz, fit.normal)
+  return (
+    // units-ok: build message, also the agent's answer
+    `The surface misses its points by ${r1(fit.rms)} mm RMS (${r1(fit.max)} mm at worst) over a region ${r1(extent)} mm across — more than ${r1(limit)} mm, so the region holds more than one surface. ` +
+    `95 % of its normals are within ${Math.round(spread.p95)}° of the height direction. Keep the region to one surface: a seed with a smaller maxDeg, region.normal to hold the way it faces, or a box closer round it.`
+  )
+}
+
+/** Under this margin, %, the next try is none at all. */
+const MARGIN_FLOOR_PCT = 2
+/** A second sheet whose nearest point stands this far off the fitted one,
+ *  mm, is another surface — further apart than the steps and steep slopes
+ *  a height field carries across a cell, which read as sheets a few mm
+ *  apart: a fit through it that runs away is refused, not held. */
+const SHEET_APART_MM = 5
+/** Every net height held (holdLoose every) is taken only where the fit's
+ *  RMS at its points grows by under this share and this many mm. */
+const HOLD_RMS_SHARE = 1.5
+const HOLD_RMS_MM = 0.05
+const meanSq = (r: ArrayLike<number>) => {
+  let s = 0
+  for (let i = 0; i < r.length; i++) s += r[i] * r[i]
+  return r.length > 0 ? s / r.length : 0
+}
+
+/** The margin a fit carries past its points, mm, along its longer side:
+ *  its (u, v) range less the points' own (fitSurface's margin). */
+function marginMm(fit: SurfaceFitResult, pct: number): number {
+  const extent = Math.max(fit.uRange[1] - fit.uRange[0], fit.vRange[1] - fit.vRange[0]) / (1 + pct / 100)
+  return (extent * pct) / 200
+}
+
+/** A fit through the points, robust as fitSurfaceReported says: with
+ *  params.robust, the points past three robust sigmas left out and the
+ *  rest fitted again, until nothing more is left out. */
+function fitRobust(xyz: Float32Array | Float64Array, params: SurfaceFitParams): { fit: SurfaceFitResult; points: Float32Array | Float64Array; dropped: number; robustAt: { med: number; limit: number } | null } {
   let points = xyz
   let fit = fitSurface(points, params)
   let dropped = 0
@@ -495,19 +656,7 @@ export function fitSurfaceReported(
     points = next
     fit = fitSurface(points, params)
   }
-  const away = runAway(fit, xyz, params.expandPct, params.normal, facing)
-  if (away) {
-    const strays = strayGroups(fit, xyz, robustAt)
-    throw new StraysRefusal(`${away}${straysWords(strays)}`, strays)
-  }
-  const r = surfaceResiduals(fit, points)
-  const order = Array.from(r.keys()).sort((a, b) => Math.abs(r[b]) - Math.abs(r[a])).slice(0, WORST_POINTS)
-  const worst = order.map((i) => ({ at: [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]] as [number, number, number], off: r[i] }))
-  const strays = params.robust ? strayGroups(fit, xyz, robustAt) : []
-  // The whole region, the points a robust fit left out among them: its
-  // outline is the region's as it was marked.
-  fit.footprint = footprintOf(fit, xyz)
-  return { fit, worst, dropped, ...(strays.length > 0 ? { strays } : {}) }
+  return { fit, points, dropped, robustAt }
 }
 
 /** The points over a fit's plane, (u, v) pairs (SurfaceFitResult

@@ -932,6 +932,11 @@ export interface RegionBox {
   normal?: { dir: Vec3; withinDeg?: number }
   exclude?: { min: Vec3; max: Vec3 }[]
   limit?: number
+  /** Grown from this point over one smooth surface, within the box
+   *  (seedRegion.ts), in place of every point in it facing a way. */
+  seed?: Vec3
+  maxDeg?: number
+  maxGap?: number
 }
 
 /** A freeform surface fitted through a region of the scan — a body of its

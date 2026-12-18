@@ -131,6 +131,7 @@ function surfaceOut(s: SurfaceReport) {
     ...(s.worst?.length ? { worst: s.worst.map((w) => ({ at: w.at.map((x) => Math.round(x * 1e3) / 1e3), off: r4(w.off) })) } : {}),
     ...(s.strays?.length ? { strays: s.strays } : {}),
     ...(s.pastRegion ? { pastRegion: s.pastRegion } : {}),
+    ...(s.margin ? { margin: s.margin } : {}),
   }
 }
 

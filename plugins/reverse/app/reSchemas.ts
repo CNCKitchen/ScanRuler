@@ -19,6 +19,7 @@ import { anyObject, arr, bool, enumOf, int, num, obj, oneOf, str, vec3, type Jso
 import { SURFACE_MIN_REGION } from '../core/features'
 import { NET_MAX, NET_MIN } from '../core/surfaceFit'
 import { SURFACE_REGION_LIMIT, SURFACE_REGION_MAX } from './reSurfaceRegion'
+import { SEED_FACING_DEG, SEED_GAP_NEIGHBOUR, SEED_MAX_DEG } from '../core/seedRegion'
 import { INSERT_SIZES } from '../core/inserts'
 
 const vec2 = (description: string): JsonSchema => arr(num(), description, { minItems: 2, maxItems: 2 })
@@ -974,8 +975,20 @@ export const FEATURE_IN: Record<string, JsonSchema> = {
             },
             ['box'],
           ),
+          obj(
+            {
+              seed: vec3('A point on the surface, mm — scan.nearest gives one: the region is the one smooth surface it lies on, grown from it point by point.'),
+              maxDeg: num(`How far the normal may turn from one point to the next, degrees; ${SEED_MAX_DEG} by default. A crease sharper than this stops the region.`, { exclusiveMinimum: 0, maximum: 179 }),
+              maxGap: num(`The widest gap in the scan the region crosses, mm; by default the distance from a point to its ${SEED_GAP_NEIGHBOUR}th neighbour — a slot wider than this is not crossed.`, { exclusiveMinimum: 0 }),
+              normal: obj({ dir: vec3('Any length.'), withinDeg: num(`${SEED_FACING_DEG} by default.`, { exclusiveMinimum: 0, maximum: 180 }) }, ['dir'], `Only points facing within withinDeg of dir; left out, the seed’s own normal within ${SEED_FACING_DEG}° — a surface fit is a height field, so the region stops where the skin wraps on past that.`),
+              box: boxIn,
+              exclude: arr(boxIn, 'Boxes whose vertices are left out.'),
+              limit: int(`At most this many, spread evenly; ${SURFACE_REGION_LIMIT} by default.`, { minimum: SURFACE_MIN_REGION, maximum: SURFACE_REGION_MAX }),
+            },
+            ['seed'],
+          ),
         ],
-        'The scan’s points the surface is fitted through: their numbers; { marked: true }; or { box, normal?, exclude?, limit? }, read off the scan as it is added — the feature keeps the points found.',
+        'The scan’s points the surface is fitted through: their numbers; { marked: true }; { box, normal?, exclude?, limit? }; or { seed, maxDeg?, maxGap?, normal?, box?, exclude?, limit? } — the one smooth surface the seed lies on, grown from it on each point’s plane through its neighbours (a cloud’s own normals scatter too much to step by): it stops at a crease, crosses gaps up to maxGap, keeps facing within normal of the seed’s way, and keeps to the outermost layer, leaving out a point whose outward normal runs into the scan again (a shell’s inside, a part under a clear cover) — so a lens is taken without the housing behind it. Read off the scan as it is added — the feature keeps the points found.',
       ),
       fit: obj(
         {
@@ -987,7 +1000,7 @@ export const FEATURE_IN: Record<string, JsonSchema> = {
           normal: vec3('The height direction, any length — the way the region faces: the surface is fitted as heights along it. Left out: the region’s principal normal. Give it where a curved region leans (a hump), so that it stays one height over it; a region that bends round past about 70° from it (a shell over a shoulder) is no height field — split it, or loft through stations.'),
         },
         [],
-        'The panel’s defaults where left out. The answer’s result.surface gives rms, max, the net and the worst points, and pastRegion { off, at }: how far the surface stands off the scan under it past its region — the margin, a hole in the region — the most and where, warned past 0.2 mm; a split by it carries that into the part (split within keeps to the region). A robust fit’s result.surface.strays, and a fit refused for running away result.strays, name the points that are not the surface’s: [{ points, box, offMm: [least, most], why }] — a second sheet over or under it along the height direction, or points the robust fit left out far off; give each box in region.exclude and fit again.',
+        'The panel’s defaults where left out. The answer’s result.surface gives rms, max, the net and the worst points, and pastRegion { off, at }: how far the surface stands off the scan under it past its region — the margin, a hole in the region — the most and where, warned past 0.2 mm; a split by it carries that into the part (split within keeps to the region). A fit that would run away past its points — its margin, the empty corners of its frame — is held to them instead of refused: the margin taken down and the net’s heights over no point kept to the points’ height band, the surface unchanged at its points; result.surface.margin says so ({ asked, used } %, mm past the points, held: how many heights). It is still refused where the region holds a second sheet well apart from the one fitted. A robust fit’s result.surface.strays, and a fit refused for running away result.strays, name the points that are not the surface’s: [{ points, box, offMm: [least, most], why }] — a second sheet over or under it along the height direction, or points the robust fit left out far off; give each box in region.exclude and fit again.',
       ),
       shape: enumOf(['freeform', 'plane', 'cylinder']),
       constrain: anyObject('A plane’s or a cylinder’s Auto Constrain — { mode: "auto" } by default.'),
