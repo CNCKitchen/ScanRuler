@@ -5,6 +5,13 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.15.9 — 2026-12-18
+
+- **Cleaner rounded walls in optional workspaces** (2026-12-18).
+  Workspaces that reconstruct solids from meshes can now keep more
+  cylindrical walls and tapered corners as single faces. A ledge
+  between a straight rim and a tapered wall stays distinct.
+
 ## 0.15.8 — 2026-12-18
 
 - **Another workspace can hand the Reverse engineer a STEP file**
