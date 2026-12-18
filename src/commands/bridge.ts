@@ -84,6 +84,30 @@ const fetchHello = (url: string): Promise<boolean> =>
     () => false,
   )
 
+/** Where a file the server offers is fetched from (mcp/src/files.js). */
+const FILE_PATH = '/scanruler-mcp/file/'
+
+/**
+ * The file a run's input names by URL, fetched from the server's port and
+ * put in its place: `binaryUrl: { at, url, size }`. A 502 MB project sent as
+ * one WebSocket message cost the browser's own process 1.4 GB more than the
+ * same file opened from disk — in the Claude desktop app's browser pane,
+ * the app's own process. Fetched, the browser streams it.
+ */
+export async function fetchFile(message: Message, port: number, get: typeof fetch = fetch): Promise<void> {
+  const { at, url, size } = (message.binaryUrl ?? {}) as { at?: unknown; url?: unknown; size?: unknown }
+  delete message.binaryUrl
+  if (typeof at !== 'string' || !/^input\.[A-Za-z_]\w*$/.test(at) || typeof url !== 'string' || !url.startsWith(FILE_PATH) || typeof size !== 'number') {
+    throw new CommandError('invalid_input', 'A file offered without where it goes, its address or its size.')
+  }
+  const response = await get(`http://127.0.0.1:${port}${url}`, { cache: 'no-store', targetAddressSpace: 'loopback' } as RequestInit & { targetAddressSpace: string })
+  if (!response.ok) throw new CommandError('failed', `The file could not be fetched from the agent's server (HTTP ${response.status}).`)
+  const bytes = new Uint8Array(await response.arrayBuffer())
+  if (bytes.byteLength !== size) throw new CommandError('failed', `The file fetched from the agent's server is ${bytes.byteLength} bytes, not the ${size} offered.`)
+  const input = (typeof message.input === 'object' && message.input !== null ? message.input : (message.input = {})) as Record<string, unknown>
+  input[at.slice('input.'.length)] = bytes
+}
+
 /** Whether this page is itself on this computer — a dev server, the
  *  server's --serve — and needs nobody's leave to reach it. */
 const onThisComputer = () =>
@@ -139,6 +163,7 @@ export function startBridge({ port, token, socket = (url) => new WebSocket(url),
       if (s.statusText && s.statusText !== prev.statusText) progress(english(s.statusText))
     })
     try {
+      if (message.binaryUrl !== undefined) await fetchFile(message, port)
       const job = typeof message.job === 'string' && message.job ? message.job : undefined
       const result = await runCommand(String(message.name), message.input ?? {}, progress, job, message.deferred === true)
       const file = (result as { file?: { bytes?: unknown } } | null)?.file
@@ -218,6 +243,9 @@ export function startBridge({ port, token, socket = (url) => new WebSocket(url),
           hidden: tabHidden(),
           pageId: PAGE_ID,
           since: PAGE_SINCE,
+          // A big file comes as a download from the server's port, not as
+          // one WebSocket message the browser holds whole (fetchFile).
+          fetchesFiles: true,
         },
       })
     here.onmessage = (event: MessageEvent) => {

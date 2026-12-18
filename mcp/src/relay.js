@@ -9,6 +9,7 @@
 
 import { EventEmitter } from 'node:events'
 import WebSocket from 'ws'
+import { FileRef, makeProbe as leaveProbe } from './files.js'
 import { decoder } from './framing.js'
 import { Asker, frameOf, MAX_PAYLOAD, PageLink, waitForPage } from './link.js'
 
@@ -22,14 +23,18 @@ export const WELCOME_MS = 5_000
 
 /** This copy's link through another copy that holds the port. */
 export class PeerLink extends Asker {
-  /** @param {{ port: number, token: string, version?: string, log?: (line: string) => void, welcomeMs?: number }} options */
-  constructor({ port, token, version = '', log = () => {}, welcomeMs = WELCOME_MS }) {
+  /** @param {{ port: number, token: string, version?: string, log?: (line: string) => void, welcomeMs?: number, makeProbe?: () => ({ path: string, nonce: string, done: () => void } | null) }} options */
+  constructor({ port, token, version = '', log = () => {}, welcomeMs = WELCOME_MS, makeProbe = leaveProbe }) {
     super()
     this.port = port
     this.token = token
     this.welcomeMs = welcomeMs
     this.version = version
     this.log = log
+    this.makeProbe = makeProbe
+    /** Whether the holding copy read this one's probe back: then the two
+     *  read one disk, and a big file goes to it by its path (files.js). */
+    this.sharedDisk = false
     /** The holding copy's version, as its welcome said; null from a copy
      *  before 0.4.1, whose welcome to another copy carried none. */
     this.holderVersion = null
@@ -58,6 +63,7 @@ export class PeerLink extends Asker {
             ws.close(1002, 'Not a scanruler-mcp')
           } else if (message.welcome) {
             accepted = true
+            this.sharedDisk = message.welcome.sharedDisk === true
             this.socket = ws
             this.holderVersion = typeof message.welcome.version === 'string' ? message.welcome.version : null
             this.#setPage(message.welcome.page ?? null)
@@ -68,7 +74,19 @@ export class PeerLink extends Asker {
         if (message.event === 'page') this.#setPage(message.page ?? null)
         else this.answer(message)
       })
-      ws.on('open', () => ws.send(JSON.stringify({ peer: { token: this.token, version: this.version } })))
+      let probe = null
+      ws.on('open', () => {
+        // A file only this computer can read back: the holding copy reads
+        // it before its welcome, and the welcome says whether it could.
+        probe = this.makeProbe()
+        ws.send(JSON.stringify({ peer: { token: this.token, version: this.version, files: true, ...(probe ? { probe: { path: probe.path, nonce: probe.nonce } } : {}) } }))
+      })
+      const probeDone = () => {
+        probe?.done()
+        probe = null
+      }
+      ws.once('message', probeDone)
+      ws.once('close', probeDone)
       ws.on('message', (data, isBinary) => {
         try {
           read(frameOf(data, isBinary))
@@ -94,6 +112,21 @@ export class PeerLink extends Asker {
         this.emit('closed')
       })
     })
+  }
+
+  get namesFiles() {
+    return this.sharedDisk
+  }
+
+  /** An answer, a big file in it handed over as a file the holding copy
+   *  wrote: taken as that file, which the result's writer moves into place. */
+  answer(message) {
+    const handed = message?.result?.file?.bytesFile
+    if (handed && typeof handed.path === 'string' && Number.isSafeInteger(handed.size)) {
+      const { bytesFile: _handed, ...file } = message.result.file
+      message.result.file = { ...file, bytes: new FileRef(handed.path, handed.size, { temp: true }) }
+    }
+    super.answer(message)
   }
 
   #setPage(page) {
