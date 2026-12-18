@@ -399,7 +399,7 @@ export type FeatureDraft = { exprs?: ExprMap } & (
    *  while `fullLength` is off. */
   | { kind: 'thread'; featureId?: number; name?: string; body: number | null; face: DraftFace | null; internal: boolean | null; standard: ThreadStandard; diameter: number; pitch: number; leftHanded: boolean; fullLength: boolean; length: number; start: number; flip: boolean; offset: number; chamfer: boolean; sized: boolean }
   /** `element` or `section`: a measured element, or a shadow section. */
-  | { kind: 'extract'; featureId?: number; name?: string; element: number | null; section: number | null; thickness: number; op: BodyOp }
+  | { kind: 'extract'; featureId?: number; name?: string; element: number | null; section: number | null; thickness: number; minHole?: number; op: BodyOp }
   | { kind: 'cutPlane'; featureId?: number; name?: string; body: number | null; plane: PlaneRef | null; keep: 1 | -1 }
   | { kind: 'mirror'; featureId?: number; name?: string; body: number | null; plane: MirrorPlane | null; join: boolean; symmetry: SymmetryFinding }
   /** `keep`: the tools stay bodies of their own (BooleanFeature).

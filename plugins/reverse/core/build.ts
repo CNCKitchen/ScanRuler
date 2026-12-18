@@ -3940,7 +3940,7 @@ export class Builder {
       }
       if (step.kind === 'extrude' || step.kind === 'revolve' || step.kind === 'extract' || step.kind === 'loft' || step.kind === 'sweep') {
         if ((step.kind === 'extrude' && !step.faceProfile) || step.kind === 'revolve') this.notePicksLost(step, sketchOf)
-        const solid = step.kind === 'extract' ? primitiveSolid(this.kernel, step.primitive) : step.kind === 'loft' ? this.loftOf(step) : step.kind === 'sweep' ? this.sweepOf(step) : this.solidOf(step, sketchOf(step.sketchId))
+        const solid = step.kind === 'extract' ? primitiveSolid(this.kernel, step.primitive, (said) => this.stepWarnings.push(said)) : step.kind === 'loft' ? this.loftOf(step) : step.kind === 'sweep' ? this.sweepOf(step) : this.solidOf(step, sketchOf(step.sketchId))
         if (!k.isClosedSolid(solid)) {
           k.release(solid)
           fail(step.id, 'The result is not a closed solid.')

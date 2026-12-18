@@ -91,4 +91,21 @@ describe('a shadow section through the commands', () => {
     expect(useReverse.getState().features.find((f): f is SketchFeature => f.kind === 'sketch' && f.name === 'Bare')!.sketch.entities.length).toBe(1)
     useStore.setState({ sections: [] })
   })
+
+  it('leaves out the pinholes under minHole, says so, and refuses minHole without a shadow', async () => {
+    // The same block with two 0.5 × 0.5 see-throughs beside its Ø4 hole.
+    const pin = (x: number, y: number) => ({ hole: true, pieces: [[x, y], [x, y + 0.5], [x + 0.5, y + 0.5], [x + 0.5, y]].map((p, i, all) => ({ kind: 'line', from: p, to: all[(i + 1) % 4] })) })
+    useStore.setState({
+      sections: [{ id: 43, name: 'Pinholes', color: '#f80', visible: true, kind: 'shadow', frame: XY, ref: null, offset: 0, cut: cut({ ...shadow, loops: [...shadow.loops, pin(3, 3), pin(25, 6)] }) }] as unknown as ReturnType<typeof useStore.getState>['sections'],
+    })
+    const all = await run<Answer>('reverse.feature.add', { feature: { kind: 'extract', name: 'Every hole', section: 'Pinholes' } })
+    expect(all.bodies.changed![0].volume).toBeCloseTo((300 - Math.PI * 4 - 0.5) * 6, 1)
+    const kept = await run<Answer & { result?: { warning?: string } }>('reverse.feature.add', { feature: { kind: 'extract', name: 'Real holes', section: 'Pinholes', minHole: 1.5 } })
+    expect(kept.result?.status, kept.result?.message).toBe('ok')
+    expect(kept.bodies.changed![0].volume).toBeCloseTo((300 - Math.PI * 4) * 6, 1)
+    expect(kept.result?.warning).toMatch(/left out 2 holes smaller than a Ø1\.5 mm circle/)
+    expect((useReverse.getState().features.find((f) => f.name === 'Real holes') as { minHole?: number }).minHole).toBe(1.5)
+    expect((await refused('reverse.feature.add', { feature: { kind: 'extract', element: 1, minHole: 2 } })).message).toMatch(/minHole is a shadow/)
+    useStore.setState({ sections: [] })
+  })
 })

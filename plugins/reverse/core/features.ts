@@ -542,6 +542,10 @@ export interface ExtractFeature extends FeatureFlags {
   /** A shadow section, by id: the body follows its outline and thickness
    *  as 3D Measure takes them again. */
   section?: number
+  /** A shadow's holes of less area than a circle this wide, mm, are left
+   *  out — the see-throughs a scan's markers leave — so they do not stand
+   *  through the block as channels. 0 or absent keeps every hole. */
+  minHole?: number
   /** A slab's thickness, centred on the plane. */
   thickness: number
   op: BodyOp
@@ -1104,7 +1108,7 @@ export type Primitive =
   | { kind: 'torus'; center: Vec3; axis: Vec3; majorRadius: number; minorRadius: number }
   /** Profiles in the part stood along `dir` from `from` to `to` mm off
    *  their plane — a shadow section's block. */
-  | { kind: 'prism'; profiles: Profile[]; dir: Vec3; from: number; to: number }
+  | { kind: 'prism'; profiles: Profile[]; dir: Vec3; from: number; to: number; notes?: string[] }
 
 /** The frame a sketch on a body's planar face lies in: the face's plane
  *  with its normal outward, the sheet's zero and X by the sketch rule
