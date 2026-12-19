@@ -5,6 +5,17 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.15.10 — 2026-12-19
+
+- **Cleaner chamfered holes in reconstructed solids** (2026-12-19).
+  Optional workspaces can recover a circular bore from a faceted opening
+  when the flats and chamfer agree. Narrow walls are less likely to bow
+  between their ends, and coarse chamfers retain more of their edges.
+- **Thread recovery and face editing** (2026-12-18).
+  Workspaces that reconstruct solids can recognise threads from helical
+  edges and preserve fitted surfaces through face edits. Agents can
+  inspect faces and review build diagnostics through MCP.
+
 ## 0.15.9 — 2026-12-18
 
 - **Cleaner rounded walls in optional workspaces** (2026-12-18).
