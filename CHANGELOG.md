@@ -5,6 +5,12 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## Unreleased
+
+- **Flat walls stay flat beside rounded corners** (2026-12-20).
+  When a mesh uses just two triangles per wall, the converter can now
+  use the adjoining corner to keep a crisp bend between the walls.
+
 ## 0.15.10 — 2026-12-19
 
 - **Cleaner chamfered holes in reconstructed solids** (2026-12-19).
