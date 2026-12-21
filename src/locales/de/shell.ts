@@ -34,6 +34,7 @@ export default {
   // Eine Datei auf „Laden“, die die App nicht liest.
   'shell.load.textureAlone': '{file} gehört zu einem texturierten Scan — öffne die Datei zusammen mit ihrer OBJ (wähle die OBJ, die .mtl und das Bild auf einmal aus).',
   'shell.load.unsupported': 'Dateityp nicht unterstützt — nimm ein .{extension}-Projekt, STL, PLY, OBJ, 3MF, GLB, STEP, PNG, JPEG oder PDF.',
+  'shell.load.modelsOnly': 'Dieses Werkzeug öffnet ein 3D-Modell: STL, PLY, OBJ, 3MF, GLB oder STEP.',
 
   // Der Agenten-Chip, solange die Agentenverbindung eingeschaltet ist.
   'shell.agent.chip': { $by: 'status', connected: 'Agent: verbunden', refused: 'Agent: abgewiesen', other: 'Agent: lauscht' },

@@ -5,6 +5,8 @@ export default {
   // ---- Settings -----------------------------------------------------------
   'settings.title': 'Settings',
   'settings.intro': 'How the instrument looks and behaves. Remembered in this browser — nothing here is a property of the part, and none of it is saved with a project.',
+  // In a build that keeps nothing in the browser (app/focus.ts).
+  'settings.intro.page': 'How the instrument looks and behaves. It holds for as long as this page is open: this tool keeps nothing in your browser.',
   /** A line width or mark size beside its slider. */
   'settings.px': '{value} px',
 
@@ -144,6 +146,12 @@ export default {
   // ---- Imprint and privacy policy -------------------------------------------
   'imprint.title': 'Imprint & Privacy Policy',
   'imprint.version': 'ScanRuler v{version} — quote the number when reporting a problem.',
+  // The window in a build that is one tool on another site (app/focus.ts):
+  // the tool by its own name, and the site's pages for the rest.
+  'imprint.version.tool': '{name} v{version} — quote the number when reporting a problem.',
+  'imprint.site': 'This tool is part of {site}. That site’s <imprint>imprint</imprint> and <privacy>privacy policy</privacy> cover it.',
+  'imprint.site.local': 'Your files are processed entirely in your browser and are never uploaded.',
+  'imprint.site.local.nothingKept': 'Your files are processed entirely in your browser and are never uploaded. The tool keeps nothing on your device: no cookies, no settings, no copy of your work.',
   'imprint.imprint': 'Imprint (Impressum)',
   'imprint.country': 'Germany',
   'imprint.email': 'Email: <mail/>',

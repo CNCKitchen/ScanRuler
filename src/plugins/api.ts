@@ -163,6 +163,9 @@ export interface StartPaneContent {
   blurb: Words
   /** A way past the door, for a workspace that can work with no model. */
   skip?: { label: Words; title: Words; onClick: () => void }
+  /** What the scan's tile is called and says of itself, in a workspace
+   *  whose part is not a scan; the app's own words when omitted. */
+  part?: { label: Words; what: Words }
 }
 
 /**

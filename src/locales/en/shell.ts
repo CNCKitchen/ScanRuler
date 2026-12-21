@@ -33,6 +33,8 @@ export default {
   // A file dropped on Load Project that is none the app reads.
   'shell.load.textureAlone': '{file} is part of a textured scan — open it together with its OBJ (select the OBJ, the .mtl and the image at once).',
   'shell.load.unsupported': 'Unsupported file type — use a .{extension} project, STL, PLY, OBJ, 3MF, GLB, STEP, PNG, JPEG or PDF.',
+  // A project or an image given to a build that is one workspace (app/focus.ts).
+  'shell.load.modelsOnly': 'This tool opens a 3D model: STL, PLY, OBJ, 3MF, GLB or STEP.',
 
   // The agent chip, while the agent connection is on.
   'shell.agent.chip': { $by: 'status', connected: 'Agent: connected', refused: 'Agent: turned away', other: 'Agent: listening' },

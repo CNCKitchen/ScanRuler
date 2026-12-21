@@ -15,6 +15,7 @@ import { DISPLAY_UNITS } from '../core/units'
 import { LANGUAGES, setLanguage } from '../i18n/languages'
 import { useLanguage, useT } from '../i18n/react'
 import { useAgentLink } from '../commands/agentLink'
+import { focus, keepsOnDevice } from '../app/focus'
 import { betaOn, betaPlugins, pluginEnabled, plugins, setBetaOn } from '../plugins/registry'
 import { useHintPrefs } from '../state/hintStore'
 import { UI_THEMES, usePrefs } from '../state/prefsStore'
@@ -143,6 +144,9 @@ export function SettingsModal() {
   const dialog = useModal(open, () => close(false))
 
   if (!open) return null
+  // A build that is one workspace (app/focus.ts) has no project, no agent
+  // connection and no workspaces to switch on: their settings go with them.
+  const whole = focus() === null
   const scheme = schemeById(navScheme)
   const theme = themeById(viewTheme)
   const map = colormapById(colormap)
@@ -169,7 +173,7 @@ export function SettingsModal() {
             ×
           </button>
         </div>
-        <p className="dim">{t('settings.intro')}</p>
+        <p className="dim">{t(keepsOnDevice() ? 'settings.intro' : 'settings.intro.page')}</p>
 
         <h3>{t('settings.language')}</h3>
         <div className="setting">
@@ -362,15 +366,17 @@ export function SettingsModal() {
         )}
 
         <h3>{t('settings.files')}</h3>
-        <label className="checkrow settings-check">
-          <input
-            type="checkbox"
-            data-test="toggle-save-revisions"
-            checked={saveRevisions}
-            onChange={(e) => setSaveRevisions(e.target.checked)}
-          />
-          <span>{t.rich('settings.files.revisions')}</span>
-        </label>
+        {whole && (
+          <label className="checkrow settings-check">
+            <input
+              type="checkbox"
+              data-test="toggle-save-revisions"
+              checked={saveRevisions}
+              onChange={(e) => setSaveRevisions(e.target.checked)}
+            />
+            <span>{t.rich('settings.files.revisions')}</span>
+          </label>
+        )}
         <label className="checkrow settings-check">
           <input
             type="checkbox"
@@ -478,6 +484,8 @@ export function SettingsModal() {
           <span>{t.rich('settings.hints')}</span>
         </label>
 
+        {whole && (
+          <>
         <h3>{t('settings.agents')}</h3>
         <label className="checkrow settings-check">
           <input
@@ -546,6 +554,8 @@ export function SettingsModal() {
           />
           <span>{t.rich('settings.support.ask')}</span>
         </label>
+          </>
+        )}
       </div>
     </div>
   )

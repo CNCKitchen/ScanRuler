@@ -24,6 +24,7 @@ import { PROJECT_ACCEPT, PROJECT_EXTENSION, projectStem } from '../core/project/
 import { holdsProject, isProjectFile } from '../app/useProject'
 import { APP_VERSION } from '../version'
 import type { RecoveryStatus } from '../app/useRecovery'
+import { focus } from '../app/focus'
 
 const GITHUB_URL = 'https://github.com/CNCKitchen/scanruler'
 
@@ -231,9 +232,55 @@ export function TopBar({
     if (openRef.current) openRef.current.value = ''
   }
 
+  const partChip = fileName && (
+    <div className="partchip file-info" title={fileName}>
+      <b>{fileName}</b>
+      <span>
+        {t('shell.part.counts', { triangles: t('number.count', { n: triangleCount }), vertices: t('number.count', { n: vertexCount }) })}
+      </span>
+    </div>
+  )
+  const settingsKey = (
+    <button
+      className="ghost withicon"
+      data-test="open-settings"
+      onClick={() => openSettings(true)}
+      title={t('shell.settings.title')}
+    >
+      <Icon name="settings" size={16} />
+      <span className="btxt"> {t('shell.settings')}</span>
+    </button>
+  )
+
+  // A build that is one workspace (app/focus.ts): the tool's own name where
+  // the brand is, the part, undo and Settings. No tabs to switch between and
+  // no project to name, save or open.
+  const only = focus()
+  if (only) {
+    return (
+      <header className="top" ref={barRef} data-test="focus-bar">
+        {only.brand.mark && <img className="brandmark" src={only.brand.mark} alt="" />}
+        {/* i18n-ok: the tool's name and its version */}
+        <div className="brand" title={`${only.brand.name} v${APP_VERSION}`}>
+          <b>{only.brand.name}</b>
+          <span>
+            {t.words(only.brand.caption)} ·{' '}
+            <i className="ver" data-test="app-version">
+              v{APP_VERSION}
+            </i>
+          </span>
+        </div>
+        {partChip}
+        <div className="grow" />
+        <UndoRedo />
+        {settingsKey}
+      </header>
+    )
+  }
+
   return (
     <header className="top" ref={barRef}>
-      <img className="brandmark" src="/scanruler-mark.svg" alt="" />
+      <img className="brandmark" src={`${import.meta.env.BASE_URL}scanruler-mark.svg`} alt="" />
       {/* The version rides in the caption, and in the tooltip for the narrow
           layouts that drop the caption: a bug report needs the number, and
           the imprint carries it too. */}
@@ -269,14 +316,7 @@ export function TopBar({
         ))}
       </div>
       <ProjectName />
-      {fileName && (
-        <div className="partchip file-info" title={fileName}>
-          <b>{fileName}</b>
-          <span>
-            {t('shell.part.counts', { triangles: t('number.count', { n: triangleCount }), vertices: t('number.count', { n: vertexCount }) })}
-          </span>
-        </div>
-      )}
+      {partChip}
       <div className="grow" />
       {/* While the agent connection is on, where it stands — and the way to
           its settings. */}
@@ -345,15 +385,7 @@ export function TopBar({
       {/* What is set once and left — the chassis, the colour mode, the mouse
           controls, the line weights, the hints. Beside the project keys
           because it is about the instrument rather than about any workspace. */}
-      <button
-        className="ghost withicon"
-        data-test="open-settings"
-        onClick={() => openSettings(true)}
-        title={t('shell.settings.title')}
-      >
-        <Icon name="settings" size={16} />
-        <span className="btxt"> {t('shell.settings')}</span>
-      </button>
+      {settingsKey}
       <a
         className="iconbtn"
         href={GITHUB_URL}

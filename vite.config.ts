@@ -1,7 +1,39 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vitest/config'
+import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+
+/** Where the app finds its plugins, and the file of each it looks for there:
+ *  the two globs of src/plugins/registry.ts and src/core/workerPlugins.ts. */
+const PLUGIN_GLOBS: Record<string, string> = {
+  'src/plugins/registry.ts': 'plugin.ts',
+  'src/core/workerPlugins.ts': 'worker.ts',
+}
+
+/**
+ * A build with some of the plugins in plugins/ and not the rest: the two
+ * globs narrowed to the ids given, so the others are neither installed nor
+ * bundled. For a build that is one workspace as a tool of its own (see
+ * src/app/focus.ts and scripts/build-embeds.mjs). The workers are bundled
+ * apart from the page, so it goes in `worker.plugins` as well as `plugins`.
+ */
+export function onlyPlugins(ids: readonly string[]): Plugin {
+  const which = ids.length === 1 ? ids[0] : `{${ids.join(',')}}`
+  return {
+    name: 'scanruler:only-plugins',
+    enforce: 'pre',
+    transform(code, id) {
+      const file = id.split('?')[0].replace(/\\/g, '/')
+      const registry = Object.keys(PLUGIN_GLOBS).find((path) => file.endsWith(`/${path}`))
+      if (!registry) return null
+      const glob = `'/plugins/*/${PLUGIN_GLOBS[registry]}'`
+      // Narrowing nothing would build every plugin in, silently.
+      if (!code.includes(glob)) this.error(`${registry} no longer finds its plugins by ${glob}; onlyPlugins() in vite.config.ts narrows that glob.`)
+      return { code: code.replace(glob, `'/plugins/${which}/${PLUGIN_GLOBS[registry]}'`), map: null }
+    },
+  }
+}
 
 // The version the app reports is the one package.json carries, read here and
 // substituted at build time — so bumping that one field is the whole of a

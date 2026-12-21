@@ -12,10 +12,16 @@ const SAMPLE_NAME = 'fridgeBracket_01-reduced.3mf'
 export const SAMPLE_DETAIL = msg('start.sample.detail')
 
 /** The sample as a file to open, from where this build is served. */
-export async function fetchSampleScan(base: string = import.meta.env.BASE_URL): Promise<File> {
+export function fetchSampleScan(base: string = import.meta.env.BASE_URL): Promise<File> {
+  return fetchSample(`${base.replace(/\/*$/, '/')}samples/${SAMPLE_NAME}`, SAMPLE_NAME)
+}
+
+/** A sample at `url` as a file to open, under `name` — the app's own, or the
+ *  one a build that is a single workspace brings (app/focus.ts). */
+export async function fetchSample(url: string, name: string): Promise<File> {
   let res: Response
   try {
-    res = await fetch(`${base.replace(/\/*$/, '/')}samples/${SAMPLE_NAME}`)
+    res = await fetch(url)
   } catch {
     throw new MessageError(msg('start.sample.unreachable'))
   }
@@ -23,5 +29,5 @@ export async function fetchSampleScan(base: string = import.meta.env.BASE_URL): 
     const status = `${res.status} ${res.statusText}`.trimEnd() // i18n-ok: the server's own answer
     throw new MessageError(msg('start.sample.refused', { status }))
   }
-  return new File([await res.arrayBuffer()], SAMPLE_NAME)
+  return new File([await res.arrayBuffer()], name)
 }

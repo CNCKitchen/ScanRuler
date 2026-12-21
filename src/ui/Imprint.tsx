@@ -4,12 +4,13 @@
 // Imprint (Impressum) + privacy policy — German legal requirement
 // (§ 5 DDG / Art. 13 DSGVO). Opened from the status strip.
 
-import { Fragment } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { plugins } from '../plugins/registry'
 import { useStore } from '../state/store'
 import { APP_VERSION } from '../version'
 import { useModal } from './modalFocus'
 import { useT } from '../i18n/react'
+import { focus, keepsOnDevice } from '../app/focus'
 
 /** Who answers for the site, as the law wants it written: the same in every language. */
 const ADDRESS = ['CNC Kitchen', 'Stefan Hermann', 'Bahnhofstr. 2', '88145 Hergatz'] // i18n-ok: a name and an address
@@ -27,6 +28,53 @@ export function ImprintModal() {
   if (!open) return null
   // The plugins' notices on the third-party software they ship.
   const notices = plugins().flatMap((p) => (p.notices ? [{ id: p.id, Notices: p.notices }] : []))
+  // Part of a site with an imprint and a privacy policy of its own
+  // (app/focus.ts): what this window owes is the version and the notices on
+  // the software it ships; for the rest it points at the site's pages.
+  const legal = focus()?.legal
+  if (legal) {
+    const page = (href: string) => (c: ReactNode) => (
+      <a href={href} target="_blank" rel="noopener">
+        {c}
+      </a>
+    )
+    return (
+      <div className="modalback" onClick={() => close(false)}>
+        <div
+          ref={dialog}
+          className="modal imprint"
+          data-test="imprint-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="imprint-title"
+          tabIndex={-1}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="modalhead">
+            <h2 id="imprint-title">{t('imprint.title')}</h2>
+            <button className="x" onClick={() => close(false)} aria-label={t('common.close')}>
+              ×
+            </button>
+          </div>
+          <p className="dim" data-test="imprint-version">
+            {t('imprint.version.tool', { name: focus()!.brand.name, version: APP_VERSION })}
+          </p>
+          <p data-test="imprint-site">
+            {t.rich('imprint.site', { site: legal.site }, { imprint: page(legal.imprint), privacy: page(legal.privacy) })}
+          </p>
+          <p>{t(keepsOnDevice() ? 'imprint.site.local' : 'imprint.site.local.nothingKept')}</p>
+          {notices.length > 0 && (
+            <>
+              <h3>{t('imprint.thirdParty')}</h3>
+              {notices.map(({ id, Notices }) => (
+                <Notices key={id} />
+              ))}
+            </>
+          )}
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="modalback" onClick={() => close(false)}>
       <div

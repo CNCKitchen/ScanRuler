@@ -7,6 +7,7 @@ export default {
   // ---- Einstellungen ------------------------------------------------------
   'settings.title': 'Einstellungen',
   'settings.intro': 'Wie das Instrument aussieht und sich verhält. Wird in diesem Browser gemerkt — nichts davon ist eine Eigenschaft des Bauteils, und nichts davon wird mit einem Projekt gespeichert.',
+  'settings.intro.page': 'Wie das Instrument aussieht und sich verhält. Gilt, solange diese Seite offen ist: Dieses Werkzeug speichert nichts in deinem Browser.',
   'settings.px': '{value} px',
 
   'settings.units': 'Einheiten',
@@ -143,6 +144,10 @@ export default {
   // ---- Impressum und Datenschutzerklärung -----------------------------------
   'imprint.title': 'Impressum & Datenschutzerklärung',
   'imprint.version': 'ScanRuler v{version} — nenn die Nummer, wenn du ein Problem meldest.',
+  'imprint.version.tool': '{name} v{version} — nenn die Nummer, wenn du ein Problem meldest.',
+  'imprint.site': 'Dieses Werkzeug ist Teil von {site}. Es gelten das <imprint>Impressum</imprint> und die <privacy>Datenschutzerklärung</privacy> dieser Seite.',
+  'imprint.site.local': 'Deine Dateien werden vollständig in deinem Browser verarbeitet und nie hochgeladen.',
+  'imprint.site.local.nothingKept': 'Deine Dateien werden vollständig in deinem Browser verarbeitet und nie hochgeladen. Das Werkzeug speichert nichts auf deinem Gerät: keine Cookies, keine Einstellungen, keine Kopie deiner Arbeit.',
   'imprint.imprint': 'Impressum',
   'imprint.country': 'Deutschland',
   'imprint.email': 'E-Mail: <mail/>',

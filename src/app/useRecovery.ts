@@ -19,6 +19,7 @@ import { watchUnsaved } from './project'
 import { useShell } from '../state/shellStore'
 import { ProjectClient } from '../core/project/projectClient'
 import { RecoveryStorage, staleCheckpoints, type CheckpointInfo } from './recoveryStorage'
+import { keepsOnDevice } from './focus'
 import { ProjectSnapshotCache, type ProjectSnapshot } from './projectSnapshot'
 
 type Snapshot = ProjectSnapshot
@@ -58,6 +59,9 @@ export function useRecovery(capture: () => Snapshot, blocked: () => boolean, ope
     (Object.keys(patch) as (keyof typeof state)[]).every((key) => s[key] === patch[key]) ? s : { ...s, ...patch })
 
   useEffect(() => {
+    // A build that keeps nothing in the browser (app/focus.ts) writes no
+    // checkpoint, and with no project to save has nothing to warn about.
+    if (!keepsOnDevice()) return
     const db = new RecoveryStorage()
     storage.current = db
     const release = db.hold()

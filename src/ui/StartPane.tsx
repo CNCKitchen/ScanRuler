@@ -92,6 +92,7 @@ export function StartPane({
   slots,
   skip,
   onOpenSample,
+  sample,
 }: {
   title: Words
   blurb: Words
@@ -101,6 +102,9 @@ export function StartPane({
   skip?: { label: Words; title: Words; onClick: () => void }
   /** For someone with no scan to hand: the one that ships with the build. */
   onOpenSample?: () => Promise<void>
+  /** What the key and the line beside it say of a sample that is not the
+   *  app's own — see Focus.sample. */
+  sample?: { open: Words; note: Words }
 }) {
   // A workspace that wants two models can have the second one dropped first —
   // a STEP file can only ever be the reference — so the prompt says what is
@@ -128,16 +132,16 @@ export function StartPane({
         <div className="startsample">
           <button
             data-test="start-sample"
-            title={t.words(SAMPLE_DETAIL)}
+            title={t.words(sample ? sample.note : SAMPLE_DETAIL)}
             disabled={fetching}
             onClick={() => {
               setFetching(true)
               void onOpenSample().finally(() => setFetching(false))
             }}
           >
-            {fetching ? t('start.sample.opening') : t('start.sample.open')}
+            {fetching ? t('start.sample.opening') : sample ? t.words(sample.open) : t('start.sample.open')}
           </button>
-          <small>{t('start.sample.none', { detail: SAMPLE_DETAIL })}</small>
+          <small>{sample ? t.words(sample.note) : t('start.sample.none', { detail: SAMPLE_DETAIL })}</small>
         </div>
       )}
       {skip && (

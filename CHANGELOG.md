@@ -7,9 +7,21 @@ saves carry the same number as `appVersion`. How a release is cut is in
 
 ## Unreleased
 
+- **A workspace as a tool of its own** (2026-12-20).
+  The app can be built as one workspace and nothing else, to sit in a
+  frame on another page: no tabs, no project and no agent connection, the
+  tool's own name in the top bar, and, where the page around it promises
+  that, nothing kept in the browser. A plugin keeps such a build in
+  `plugins/<id>/embed/`; `npm run build` builds it after the app.
+
 - **Flat walls stay flat beside rounded corners** (2026-12-20).
   When a mesh uses just two triangles per wall, the converter can now
   use the adjoining corner to keep a crisp bend between the walls.
+
+- **Smoother spherical corners in STL to CAD** (2026-12-20).
+  A slightly uneven rim could leave a rounded corner split into many
+  triangles. The converter now uses the vertices inside the rim to
+  recover a single spherical face when they closely follow a sphere.
 
 ## 0.15.10 — 2026-12-19
 

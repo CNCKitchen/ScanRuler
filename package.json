@@ -14,7 +14,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/build-embeds.mjs",
     "build:engine": "node scripts/build-engine.mjs",
     "preview": "vite preview",
     "deploy": "npm run build && npx --yes wrangler deploy",

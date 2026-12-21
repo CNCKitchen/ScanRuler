@@ -6,6 +6,7 @@
 // others would have to reach for it.
 
 import { create } from 'zustand'
+import { focus } from '../app/focus'
 
 /** The things this tool does of itself. The mesh workspaces share the scan,
  *  the scene and the camera, differing only in what is drawn on top of the
@@ -24,7 +25,11 @@ interface ShellState {
   setWorkspace: (w: Workspace) => void
 }
 
+// A build that is one workspace (app/focus.ts) opens in it and stays: a
+// project, a link or an undo step that asks for another is not followed.
 export const useShell = create<ShellState>()((set) => ({
-  workspace: 'elements',
-  setWorkspace: (workspace) => set({ workspace }),
+  workspace: focus()?.workspace ?? 'elements',
+  setWorkspace: (workspace) => {
+    if (!focus()) set({ workspace })
+  },
 }))

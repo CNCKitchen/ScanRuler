@@ -69,7 +69,9 @@ import { FlatPanel } from './ui/FlatPanel'
 import { FlatViewer } from './ui/FlatViewer'
 import type { FlatScene } from './viewer/FlatScene'
 import { MapLegend, type LegendStat } from './ui/MapLegend'
-import { fetchSampleScan } from './app/sampleScan'
+import { fetchSample, fetchSampleScan } from './app/sampleScan'
+import { focus } from './app/focus'
+import type { MeshUnits } from './core/meshUnits'
 import { StartPane, type StartSlot } from './ui/StartPane'
 import { CompareView } from './ui/CompareView'
 import { usePreDeformPreview } from './state/preDeformPreviewStore'
@@ -165,8 +167,8 @@ function Workbench() {
    *  measurements on the scan in place, which a new scan clears — opening
    *  one let them go without a word (pull request 23, issue 34). An agent
    *  opens through scan.open, whose discard says it. */
-  const openFile = (file: File) =>
-    openScan(file, undefined, () => {
+  const openFile = (file: File, units?: MeshUnits) =>
+    openScan(file, units, () => {
       const s = useStore.getState()
       const held = s.elements.length + s.dimensions.length + s.sections.length
       return held === 0 || window.confirm(t('stage.replaceScan', { n: held, file: file.name }))
@@ -1413,9 +1415,17 @@ function Workbench() {
     runThickness,
   })
 
-  const dragging = useDragDrop({ openFile, openNominal: openNominalAsking, openImage: openImageAsking, openProject })
+  // A build that is one workspace (app/focus.ts) takes a model and nothing
+  // else: a project or a flatbed image belongs to parts of the app it has
+  // not got on screen.
+  const only = focus()
+  const modelsOnly = async () => useStore.getState().setError(msg('shell.load.modelsOnly'))
+  const anyFile = only
+    ? { openFile, openNominal: openNominalAsking, openImage: modelsOnly, openProject: modelsOnly }
+    : { openFile, openNominal: openNominalAsking, openImage: openImageAsking, openProject }
+  const dragging = useDragDrop(anyFile)
   // A file the address names — a shared link — goes the same way as a drop.
-  useOpenFromAddress({ openFile, openNominal: openNominalAsking, openImage: openImageAsking, openProject })
+  useOpenFromAddress(anyFile)
 
   // The commands an agent runs (src/commands) work through the session, and
   // through the same handlers as the buttons for what only the browser has:
@@ -1648,8 +1658,8 @@ function Workbench() {
   }).current
   const scanSlot: StartSlot = {
     role: 'Scan', // i18n-ok: the tile's id, which its ring and its tests go by
-    label: t('start.scan'),
-    what: t('start.scan.what'),
+    label: active?.startPane?.part ? t.words(active.startPane.part.label) : t('start.scan'),
+    what: active?.startPane?.part ? t.words(active.startPane.part.what) : t('start.scan.what'),
     name: fileName,
     onOpen: (f) => void openFile(f),
   }
@@ -1674,9 +1684,12 @@ function Workbench() {
   // needs has its own row in the panel to say so. In 3D Measure, elements
   // built with no scan — a plane off the XY plane — are such a part.
   const needsModels = !fileName && !(workspace === 'elements' && (draft !== null || elements.length > 0))
+  const ownSample = only?.sample
   const openSample = () =>
-    fetchSampleScan()
-      .then(openFile)
+    (ownSample ? fetchSample(ownSample.url, ownSample.name) : fetchSampleScan())
+      // A sample of the build's own says what it is in, where its format
+      // does not: nobody should be asked the units of a part they were given.
+      .then((file) => openFile(file, ownSample?.units))
       .catch((e: unknown) => useStore.setState({ errorText: wordsOf(e) }))
 
   return (
@@ -1690,8 +1703,8 @@ function Workbench() {
         onOpenImage={openImageAsking}
         savable={(fileName !== null && vertexCountLoaded) || flatImageName !== null || runtimes.some((r) => r.canSave)}
       />
-      <RecoveryBar recovery={recovery} />
-      <ConnectorBar />
+      {!only && <RecoveryBar recovery={recovery} />}
+      {!only && <ConnectorBar />}
       <div className="mid">
         {onDeviation ? (
           <DeviationPanel
@@ -1985,7 +1998,8 @@ function Workbench() {
                       : t('start.measure.blurb')
               }
               slots={startSlots}
-              onOpenSample={openSample}
+              onOpenSample={ownSample === null ? undefined : openSample}
+              sample={ownSample ?? undefined}
             />
           )}
           {(onDeviation || onThickness || Boolean(active?.hoverReadout)) && !picking && <HoverReadout register={registerHover} />}
@@ -1997,7 +2011,7 @@ function Workbench() {
               the stage and both go with it; the 2D sheet has no surface for
               the bar's switches to act on. */}
           <div className="stagecorner">
-            {!picking && <SupportCard />}
+            {!picking && !only && <SupportCard />}
             {!picking && !onFlat && <ViewBar partKeys={active?.partKeys} sideKeys={active?.viewKeys} scanKey={active?.scanKey} hideModelKeys={active?.hideModelKeys} viewDirection={() => sceneRef.current?.viewDirection() ?? [0, 0, -1]} stageCentre={() => sceneRef.current?.stageCentre() ?? [0, 0, 0]} />}
           </div>
           {/* With no card on the stage any more, the step that is still

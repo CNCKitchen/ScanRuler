@@ -40,7 +40,9 @@ async function tabAround(sel, n, shift = false) {
     await page.keyboard.press('Tab')
     if (shift) await page.keyboard.up('Shift')
     if (!(await focusIn(sel))) inside = false
-    visited.add(await focusName())
+    // Told apart by where they stand, not by what they say: two notices may
+    // each link to the same project under the same words.
+    visited.add(await page.evaluate(() => [...document.querySelectorAll('*')].indexOf(document.activeElement)))
   }
   return { inside, visited: visited.size }
 }
