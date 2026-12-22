@@ -196,7 +196,7 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
           draft = { kind: 'thread', ...head, body: f.body, face: { hash: -1, fingerprint: f.face }, internal: null, standard: f.standard, diameter: f.diameter, pitch: f.pitch, leftHanded: f.leftHanded, fullLength: f.length === null, length: f.length ?? roundFaceLength(f.face), start: f.start, flip: f.flip, offset: f.offset, chamfer: f.chamfer ?? false, sized: true }
           break
         case 'extract':
-          draft = { kind: 'extract', ...head, element: f.element ?? null, section: f.section ?? null, thickness: f.thickness, op: f.op }
+          draft = { kind: 'extract', ...head, element: f.element ?? null, section: f.section ?? null, thickness: f.thickness, ...(f.minHole ? { minHole: f.minHole } : {}), op: f.op }
           break
         case 'cutPlane':
           draft = { kind: 'cutPlane', ...head, body: f.body, plane: f.plane, keep: f.keep }

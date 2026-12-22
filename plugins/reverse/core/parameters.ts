@@ -293,6 +293,7 @@ export function slotsOf<T extends Slotted>(x: T, kind: string | undefined = x.ki
       return out
     }
     case 'extract':
+      return [field('thickness', 'Thickness', 'length', positive), field('minHole', 'Smallest hole', 'length', positive)]
     case 'thicken':
       return [field('thickness', 'Thickness', 'length', positive)]
     case 'draft':

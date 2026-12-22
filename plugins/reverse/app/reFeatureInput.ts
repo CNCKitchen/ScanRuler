@@ -231,6 +231,8 @@ function boxFields(s: ReverseSession, kind: FeatureDraftKind, input: Json, box: 
     case 'extract': {
       for (const k of ['thickness', 'op']) if (has(k)) out[k] = input[k]
       if (has('element') && has('section')) invalid('Give element or section, not both — a body is extracted from one.')
+      // A shadow's holes are what minHole leaves out; an element has none.
+      if (has('minHole') && (has('element') || (box.kind === 'extract' && box.section === null && !has('section')))) invalid('minHole is a shadow’s — an element has no holes to leave out.')
       if (has('element')) Object.assign(out, { element: elementNamed({ id: input.element }, 'element').id, section: null })
       if (has('section')) {
         const sec = findSection(input.section as number | string)
@@ -238,6 +240,7 @@ function boxFields(s: ReverseSession, kind: FeatureDraftKind, input: Json, box: 
         Object.assign(out, { section: sec.id, element: null })
       }
       if (box.kind === 'extract' && box.element === null && box.section === null && !has('element') && !has('section')) invalid('An extract takes element — a plane, cylinder, cone, sphere or torus of 3D Measure — or section, a shadow section.')
+      if (has('minHole')) out.minHole = input.minHole
       break
     }
     case 'cutPlane':
