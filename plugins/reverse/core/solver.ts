@@ -19,9 +19,14 @@
 // finite differences piece by piece: every residual block names the few
 // parameters it depends on, so a sketch of a hundred pieces costs a hundred
 // small blocks rather than one dense wall. The normal equations are solved
-// directly — a sketch has a few hundred parameters at most.
+// directly: dense for a sketch of a few dozen pieces, and past that sparse —
+// ordered round the outline into a band and factored there (sparseSym.ts), as
+// a shadow's outline of a thousand pieces or a long fitted chain needs. The
+// dense solve was cubic in the unknowns and held the page for a minute on
+// such a sketch.
 
 import { choleskySolve, solveLinear, symmetricEigenN } from '../../../src/core/fit/linalg'
+import { type Adjacency, skylineCholesky, skylineOf, skylineSolve, skylineZeroPivots, slot } from './sparseSym'
 import type { Vec2 } from '../../../src/core/flat/types'
 import { dot2, len2, normalize2, perp2, sub2 } from '../../../src/core/flat/vec2'
 import { traceLine, traceOf, traceOffset, type DatumPlane, type DatumTrace } from './datums'
@@ -75,6 +80,18 @@ const MAX_ITERATIONS = 60
  *  hand lets go. Every iteration is a dense solve over the whole sketch,
  *  and a dozen pieces of a real part make that tens of milliseconds. */
 const QUICK_ITERATIONS = 4
+/** Past this many unknowns (or equations, for the rank) the normal
+ *  equations are solved sparse: about fifty pieces. Below it the dense solve
+ *  is as quick and stays exactly as it was. */
+const SPARSE_FROM = 200
+/** The most entries a sparse factor may hold — some 160 MB. A sketch whose
+ *  relations couple so many pieces that its band runs past this is refused
+ *  rather than left to run (SketchTooLargeError). */
+const SKYLINE_LIMIT = 20_000_000
+/** The longest one solve may run, ms. The solve runs on the page's own
+ *  thread, so a sketch that has not settled by then is refused with the
+ *  reason rather than left to hold the page (SketchTooLargeError). */
+const SOLVE_BUDGET_MS = 20_000
 /** The most times a fitted spline's points find their feet on the curve
  *  again within one solve. */
 const REFIT_ROUNDS = 24
@@ -98,6 +115,25 @@ export interface SolveOptions {
    *  frame (datums.ts), which the solver never sees; a dimension to a plane
    *  with no trace given holds nothing. */
   datums?: readonly DatumTrace[]
+  /** How the steps are solved: auto (the default) dense for a small sketch
+   *  and sparse past SPARSE_FROM unknowns; dense or sparse to choose — for
+   *  tests that hold the two to the same answer. */
+  linear?: 'auto' | 'dense' | 'sparse'
+  /** The longest the solve may run, ms; SOLVE_BUDGET_MS by default. */
+  budgetMs?: number
+}
+
+/** A sketch too tangled to solve here: its relations couple so many pieces
+ *  that no ordering bands them. Refused with the reason, never left to run. */
+export class SketchTooLargeError extends Error {
+  constructor(readonly unknowns: number, readonly why: 'coupled' | 'slow' = 'coupled') {
+    super(
+      why === 'coupled'
+        ? `This sketch is too large to solve: its ${unknowns} unknowns are coupled too widely for the solver to factor in reasonable time and memory. Take fewer pieces — fit with less detail, or on a shadow section take its outer loop only (shadow: { holes: false }).`
+        : `This sketch did not settle within ${SOLVE_BUDGET_MS / 1000} s, so it was stopped rather than left to hold the page (${unknowns} unknowns). Take fewer pieces — fit with less detail, or on a shadow section take its outer loop only (shadow: { holes: false }).`,
+    )
+    this.name = 'SketchTooLargeError'
+  }
 }
 
 export interface SolveReport {
@@ -250,6 +286,7 @@ function thin(points: readonly Vec2[]): readonly Vec2[] {
  * pulled to them; free ones stay near where they were.
  */
 export function solveSketch(sketch: Sketch, options: SolveOptions = {}): SolveReport {
+  const startedAt = performance.now()
   if (sketch.entities.some((e) => e.kind === 'spline')) sketch.entities = sketch.entities.map((e) => (e.kind === 'spline' ? withHeldEnds(e, sketch) : e))
   const slots = new Map<number, Slot>()
   const x0: number[] = []
@@ -731,7 +768,7 @@ export function solveSketch(sketch: Sketch, options: SolveOptions = {}): SolveRe
   const freeIndex = new Int32Array(n).fill(-1)
   let m = 0
   for (let i = 0; i < n; i++) if (free[i]) freeIndex[i] = m++
-  if (m === 0) return finish(sketch, slots, x, blocks, 0, softCount, false)
+  if (m === 0) return finish(sketch, slots, x, blocks, 0, softCount, false, options.linear)
 
   const cost = (rs: number[][]) => {
     let c = 0
@@ -739,7 +776,11 @@ export function solveSketch(sketch: Sketch, options: SolveOptions = {}): SolveRe
     return c
   }
 
-  const JtJ = new Float64Array(m * m)
+  const linear = options.linear ?? 'auto'
+  const sparse = linear === 'sparse' || (linear === 'auto' && m > SPARSE_FROM)
+  // The dense normal equations only where they are solved dense: on a large
+  // sketch they alone would be hundreds of megabytes.
+  let denseJtJ: Float64Array | null = null
   const Jtr = new Float64Array(m)
   const xt = new Float64Array(n)
   let iterations = 0
@@ -752,9 +793,30 @@ export function solveSketch(sketch: Sketch, options: SolveOptions = {}): SolveRe
     let converged = false
     let rs = residuals(x)
     let current = cost(rs)
+    // The pattern of the normal equations is the blocks': each couples the
+    // free parameters it reads. Sparse, it is ordered and laid out once for
+    // this pass; the values are taken again every iteration.
+    const colsOf = active.map((b) => b.params.filter((p) => free[p]).map((p) => freeIndex[p]))
+    let sky: ReturnType<typeof skylineOf> = null
+    let base: Float64Array | null = null
+    const diag = new Float64Array(m)
+    if (sparse) {
+      const near: Set<number>[] = Array.from({ length: m }, () => new Set<number>())
+      for (const cols of colsOf) for (const i of cols) for (const j of cols) if (i !== j) near[i].add(j)
+      const adj: Adjacency = near.map((s) => [...s])
+      sky = skylineOf(m, adj, SKYLINE_LIMIT)
+      if (!sky) throw new SketchTooLargeError(m)
+      base = new Float64Array(sky.val.length)
+    } else denseJtJ ??= new Float64Array(m * m)
+    const JtJ = denseJtJ
 
     for (let it = 0; it < maxIterations && !converged; it++, iterations++) {
-      JtJ.fill(0)
+      // Nothing is written back until the solve finishes: a refusal here
+      // leaves the sketch as it was.
+      if (performance.now() - startedAt > (options.budgetMs ?? SOLVE_BUDGET_MS)) throw new SketchTooLargeError(m, 'slow')
+      if (JtJ) JtJ.fill(0)
+      if (base) base.fill(0)
+      diag.fill(0)
       Jtr.fill(0)
       xt.set(x)
       // Block by block: perturb each of the block's parameters, read its
@@ -763,6 +825,7 @@ export function solveSketch(sketch: Sketch, options: SolveOptions = {}): SolveRe
         const b = active[bi]
         const r0 = rs[bi]
         const cols = b.params.filter((p) => free[p])
+        const fcols = colsOf[bi]
         if (cols.length === 0) continue
         // Central differences, one parameter perturbed at a time in a copy
         // of x taken once per iteration and put back after each.
@@ -778,15 +841,23 @@ export function solveSketch(sketch: Sketch, options: SolveOptions = {}): SolveRe
           J.push(rp.map((v, i) => (v - rm[i]) * w))
         }
         for (let i = 0; i < cols.length; i++) {
-          const ci = freeIndex[cols[i]]
+          const ci = fcols[i]
           let g = 0
           for (let k = 0; k < r0.length; k++) g += J[i][k] * r0[k]
           Jtr[ci] += g
           for (let j = 0; j < cols.length; j++) {
-            const cj = freeIndex[cols[j]]
+            const cj = fcols[j]
             let s = 0
             for (let k = 0; k < r0.length; k++) s += J[i][k] * J[j][k]
-            JtJ[ci * m + cj] += s
+            if (ci === cj) diag[ci] += s
+            if (JtJ) JtJ[ci * m + cj] += s
+            else if (sky && base) {
+              const pi = sky.inv[ci]
+              const pj = sky.inv[cj]
+              // The lower triangle only: each pair is met twice.
+              if (pi > pj) base[slot(sky, pi, pj)] += s
+              else if (pi === pj) base[slot(sky, pi, pi)] += s
+            }
           }
         }
       }
@@ -800,18 +871,32 @@ export function solveSketch(sketch: Sketch, options: SolveOptions = {}): SolveRe
         // entries a million times the stay-put terms' on the diagonal, and the
         // elimination's pivot test would take the small ones for zeros.
         const S = new Float64Array(m)
-        for (let i = 0; i < m; i++) S[i] = 1 / Math.sqrt(JtJ[i * m + i] * (1 + lambda) + 1e-30)
-        const A = new Float64Array(m * m)
-        for (let i = 0; i < m; i++) {
-          for (let j = 0; j < m; j++) A[i * m + j] = JtJ[i * m + j] * S[i] * S[j]
-          A[i * m + i] += lambda * JtJ[i * m + i] * S[i] * S[i]
-        }
+        for (let i = 0; i < m; i++) S[i] = 1 / Math.sqrt(diag[i] * (1 + lambda) + 1e-30)
         const rhs = new Float64Array(m)
         for (let i = 0; i < m; i++) rhs[i] = -Jtr[i] * S[i]
-        // Symmetric and, damped, positive definite: Cholesky, at half the
-        // cost of elimination — with elimination behind it for the rare
-        // matrix that rounding has left short of definite.
-        const scaled = choleskySolve(m, A, rhs) ?? solveLinear(m, A, rhs)
+        let scaled: Float64Array | null = null
+        if (JtJ) {
+          const A = new Float64Array(m * m)
+          for (let i = 0; i < m; i++) {
+            for (let j = 0; j < m; j++) A[i * m + j] = JtJ[i * m + j] * S[i] * S[j]
+            A[i * m + i] += lambda * JtJ[i * m + i] * S[i] * S[i]
+          }
+          // Symmetric and, damped, positive definite: Cholesky, at half the
+          // cost of elimination — with elimination behind it for the rare
+          // matrix that rounding has left short of definite.
+          scaled = choleskySolve(m, A, rhs) ?? solveLinear(m, A, rhs)
+        } else if (sky && base) {
+          // The same scaled, damped equations over the band. Short of
+          // definite, the damping is raised, as a failed elimination would.
+          const { first, start, perm } = sky
+          for (let pi = 0; pi < m; pi++) {
+            const si = start[pi] - first[pi]
+            const ci = perm[pi]
+            for (let pj = first[pi]; pj <= pi; pj++) sky.val[si + pj] = base[si + pj] * S[ci] * S[perm[pj]]
+            sky.val[si + pi] += lambda * diag[ci] * S[ci] * S[ci]
+          }
+          scaled = skylineCholesky(sky) ? skylineSolve(sky, rhs) : null
+        }
         if (!scaled) {
           lambda *= 10
           continue
@@ -870,7 +955,7 @@ export function solveSketch(sketch: Sketch, options: SolveOptions = {}): SolveRe
     descend(blocks.filter((b) => !pulls.includes(b) && (b.constraintId !== undefined || b.weight === FREE_WEIGHT)), RELEASE_ITERATIONS, 1e-9, 1e-12)
   }
 
-  return finish(sketch, slots, x, blocks, iterations, softCount, quick)
+  return finish(sketch, slots, x, blocks, iterations, softCount, quick, options.linear)
 }
 
 /** The largest residual of any relation, unweighted, in millimetres. */
@@ -888,6 +973,7 @@ function finish(
   iterations: number,
   softCount: number,
   quick: boolean,
+  linear: SolveOptions['linear'] = 'auto',
 ): SolveReport {
   // Write the parameters back.
   sketch.entities = sketch.entities.map((e) => {
@@ -950,7 +1036,8 @@ function finish(
       hardCols.push(cols)
     }
   }
-  const redundant = quick ? 0 : redundantRows(hardRows, hardCols, x.length, sketch)
+  const sparseRank = linear === 'sparse' || (linear === 'auto' && hardRows.length > SPARSE_FROM)
+  const redundant = quick ? 0 : sparseRank ? redundantRowsSparse(hardRows, hardCols, x.length, sketch) : redundantRows(hardRows, hardCols, x.length, sketch)
   return {
     ok: unmet.length === 0,
     iterations,
@@ -1105,6 +1192,62 @@ function redundantRows(rows: number[][], cols: number[][], n: number, sketch: Sk
   let zero = 0
   for (const v of eig.values) if (v < 1e-6 * largest) zero++
   return zero
+}
+
+/** redundantRows for a sketch of many equations: the same Gram matrix of
+ *  unit rows, but sparse — two rows meet only where they share a parameter
+ *  — banded and factored LDLᵀ, a pivot under the same threshold counted as
+ *  one dependency. Where a dense eigen-solve of a thousand rows took
+ *  seconds, the band takes milliseconds. */
+function redundantRowsSparse(rows: number[][], cols: number[][], n: number, sketch: Sketch): number {
+  const k = rows.length
+  if (k === 0) return 0
+  const fixed = new Uint8Array(n)
+  let at = 0
+  for (const e of sketch.entities) {
+    const count = paramsOf(e).length
+    if (e.fixed) for (let i = 0; i < count; i++) fixed[at + i] = 1
+    at += count
+  }
+  // Each row as its entries over the parameters it reads, fixed ones left
+  // out, brought to unit length.
+  const unit = rows.map((r, i) => {
+    const entries: [number, number][] = []
+    cols[i].forEach((p, ci) => {
+      if (!fixed[p] && r[ci] !== 0) entries.push([p, r[ci]])
+    })
+    const norm = Math.sqrt(entries.reduce((sum, [, v]) => sum + v * v, 0))
+    return norm > 0 ? entries.map(([p, v]): [number, number] => [p, v / norm]) : []
+  })
+  const byParam = new Map<number, number[]>()
+  unit.forEach((entries, i) => {
+    for (const [p] of entries) {
+      const list = byParam.get(p)
+      if (list) list.push(i)
+      else byParam.set(p, [i])
+    }
+  })
+  const near: Set<number>[] = Array.from({ length: k }, () => new Set<number>())
+  for (const list of byParam.values()) for (const i of list) for (const j of list) if (i !== j) near[i].add(j)
+  const sky = skylineOf(k, near.map((set) => [...set]), SKYLINE_LIMIT)
+  if (!sky) throw new SketchTooLargeError(n)
+  const dotRows = (i: number, j: number) => {
+    let sum = 0
+    for (const [p, v] of unit[i]) for (const [q, w] of unit[j]) if (p === q) sum += v * w
+    return sum
+  }
+  let largest = 0
+  for (let pi = 0; pi < k; pi++) {
+    const i = sky.perm[pi]
+    for (let pj = sky.first[pi]; pj <= pi; pj++) {
+      const j = sky.perm[pj]
+      const g = i === j || near[i].has(j) ? dotRows(i, j) : 0
+      sky.val[slot(sky, pi, pj)] = g
+      if (pi === pj) largest = Math.max(largest, g)
+    }
+  }
+  if (largest === 0) return k
+  return skylineZeroPivots(sky, 1e-6 * largest)
 }
 
 /** The measured value a dimension of this kind would read on the sketch as

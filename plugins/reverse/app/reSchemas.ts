@@ -547,6 +547,14 @@ export const sketchIn = obj(
     constraints: arr(constraintIn, 'The relations and dimensions between them.'),
     patterns: arr(patternIn, 'Copies of pieces, made after the constraints are in.'),
     infer: bool('Add the relations a hand-drawn sketch would get (the default true): a coincidence where two ends meet, horizontal or vertical on a line lying exactly level or upright. false leaves the sketch with only what is given.'),
+    shadow: obj(
+      {
+        holes: bool('false: the shadow’s outer loops alone, none of its holes.'),
+        minHole: num('Only holes at least this wide, mm (their widest extent) — the part’s openings, not every speck the scan was seen through at.', { minimum: 0 }),
+      },
+      [],
+      'On a shadow section: which of its loops the sketch starts with — every one by default. A shadow of a scan with marker dots reads a hole at each place the scanner saw through, and each hole is pieces the sketch carries; holes: false or a minHole keeps the outline to model from. Ignored with project: false.',
+    ),
     inset: obj(
       {
         by: num('mm inward; negative moves it outward.'),

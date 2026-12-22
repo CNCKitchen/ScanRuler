@@ -19,7 +19,7 @@ import { describePlaneRef, resolveHoleAxis, resolvePlaneFrame } from '../core/re
 import { cloneSketch, emptySketch, type SketchEntity } from '../core/sketch'
 import { INSERT_SIZES, insertHole, insertSize } from '../core/inserts'
 import { applySlots, type ExprMap, exprsFromCommand, slotAt, slotsOf, unlinkSlot } from '../core/parameters'
-import { shadowSketch } from '../core/shadowPieces'
+import { type ShadowKeep, shadowLoopsKept, shadowSketch } from '../core/shadowPieces'
 import { DEFAULT_SURFACE_FIT, NET_MAX } from '../core/surfaceFit'
 import { sizeOf, threadFaceReading, threadProblem, threadSizes, type ThreadStandard } from '../core/thread'
 import { bodiesOfFeature } from '../state/reFeatureHelpers'
@@ -639,7 +639,7 @@ export function addFeature(s: ReverseSession, input: Json, prepared?: PreparedFi
       if (input.name !== undefined) re().setSketchName(input.name as string)
       sketchOffset(input, re().sketchDraft!.plane)
       sketchAngle(input, re().sketchDraft!.plane)
-      const { fit: _fit, project, inset, ...drawn } = input.sketch as Json
+      const { fit: _fit, project, inset, shadow: shadowKeep, ...drawn } = input.sketch as Json
       void _fit
       // On a shadow section, its outline is in already, as the panel's
       // sketch on one starts — laid again with its ids clear of those the
@@ -647,7 +647,7 @@ export function addFeature(s: ReverseSession, input: Json, prepared?: PreparedFi
       const under = re().sketchDraft!.plane
       const shadowSec = under.kind === 'section' ? useStore.getState().sections.find((x) => x.id === under.id) : undefined
       const shadow = shadowSec?.kind === 'shadow' && shadowSec.cut?.shadow && shadowSec.cut.shadow.loops.length > 0 ? shadowSec.cut.shadow : undefined
-      if (shadow) re().setSketch(project === false ? emptySketch() : shadowSketch(shadow, re().sketchDraft!.frame, namedIds(drawn, re().sketchDraft!.frame) + 1))
+      if (shadow) re().setSketch(project === false ? emptySketch() : shadowSketch(shadowLoopsKept(shadow, shadowKeep as ShadowKeep | undefined), re().sketchDraft!.frame, namedIds(drawn, re().sketchDraft!.frame) + 1))
       const shadowed = shadow !== undefined && project !== false
       // A profile moved in from another sketch: its pieces and relations
       // first, at the same [u, v].
