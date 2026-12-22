@@ -12,6 +12,7 @@
 import { EventEmitter } from 'node:events'
 import { existsSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { bytesOf, FileRef } from './files.js'
 import { toolName } from './tools.js'
 
 /** Where --headless looks: the engine built in the ScanRuler checkout this
@@ -47,7 +48,10 @@ export class EngineLink extends EventEmitter {
 
   /** A command run in the engine; refused with { code, message } as the
    *  page refuses one. */
-  run(name, input, _binaryKey, onProgress) {
+  async run(name, input, binaryKey, onProgress) {
+    // A big file named rather than read (files.js): read here, as the page
+    // link reads it to send it.
+    if (binaryKey && input?.[binaryKey] instanceof FileRef) input = { ...input, [binaryKey]: await bytesOf(input[binaryKey]) }
     return this.engine.run(name, input, onProgress).catch((e) => Promise.reject({ code: e?.code ?? 'failed', message: e?.message ?? String(e) }))
   }
 

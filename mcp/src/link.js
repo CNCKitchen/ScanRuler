@@ -12,8 +12,10 @@
 // the page and the answers back, and tells them when the page comes and goes.
 
 import { EventEmitter } from 'node:events'
+import { open, rm, stat } from 'node:fs/promises'
 import { WebSocketServer } from 'ws'
-import { decoder, encode } from './framing.js'
+import { byPathBytes, FileRef, handOver, offerFile, probeHolds, sweepHandOver } from './files.js'
+import { decoder, encode, getPath, replaced, setPath } from './framing.js'
 
 /** The hosted app. Loopback pages — a dev server, `--serve` — are allowed
  *  on any port; anything else takes `--allow-origin`. */
@@ -121,12 +123,36 @@ export class Asker extends EventEmitter {
     const id = this.nextId++
     const asked = new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject, onProgress })
-      try {
-        for (const frame of encode({ id, ...message }, binaryPath)) ws.send(frame)
-      } catch (e) {
-        this.pending.delete(id)
-        reject({ code: 'internal', message: e.message })
+      const fail = (e) => {
+        if (this.pending.delete(id)) reject({ code: e?.code ?? 'internal', message: e?.message ?? String(e) })
       }
+      // In turn: a file streamed in fragments is one message, which no
+      // other may break into.
+      this.#inTurn(async () => {
+        if (!this.pending.has(id)) return
+        if (ws.readyState !== ws.OPEN) throw { code: 'unavailable', message: 'No ScanRuler page is connected.' }
+        const full = { id, ...message }
+        const file = binaryPath ? getPath(full, binaryPath) : undefined
+        if (!(file instanceof FileRef)) {
+          for (const frame of encode(full, binaryPath)) ws.send(frame)
+          return
+        }
+        // A file named: its path, to a copy that reads this one's disk, or
+        // its bytes, read off the disk a piece at a time as they go.
+        if (this.namesFiles) {
+          ws.send(JSON.stringify({ ...replaced(full, binaryPath.split('.'), { size: file.size }), binaryFile: { at: binaryPath, path: file.path, size: file.size } }))
+          return
+        }
+        // A page that fetches files takes it as a download from this
+        // server's port, which the browser streams; others in fragments.
+        if (this.page?.fetchesFiles === true) {
+          const size = (await stat(file.path).catch(() => null))?.size
+          if (size !== file.size) throw { code: 'invalid_input', message: `${file.path} changed while it was being sent: it was ${file.size} bytes and is ${size ?? 'gone'} now. Send it again.` }
+          ws.send(JSON.stringify({ ...replaced(full, binaryPath.split('.'), { size: file.size }), binaryUrl: { at: binaryPath, url: offerFile(file), size: file.size } }))
+          return
+        }
+        await streamFile(ws, full, binaryPath, file)
+      }).catch(fail)
     })
     if (timeoutMs === undefined) return asked
     let timer
@@ -137,6 +163,21 @@ export class Asker extends EventEmitter {
       }, Math.max(0, timeoutMs))
     })
     return Promise.race([asked, late]).finally(() => clearTimeout(timer))
+  }
+
+  /** Whether the far end reads this computer's disk, so a file named goes
+   *  as its path: a relay's holding copy that read its probe (relay.js). */
+  get namesFiles() {
+    return false
+  }
+
+  #queue = Promise.resolve()
+
+  /** `job` run once every send before it has gone. */
+  #inTurn(job) {
+    const run = this.#queue.then(job)
+    this.#queue = run.catch(() => {})
+    return run
   }
 
   /** Run a command on the page. `binaryKey` is the input field holding a
@@ -151,6 +192,46 @@ export class Asker extends EventEmitter {
   /** Resolves true once a page is connected, false after `timeoutMs`. */
   waitForPage(timeoutMs) {
     return waitForPage(this, timeoutMs)
+  }
+}
+
+/** How much of a file goes in one fragment. */
+const FILE_FRAGMENT = 4 * 1024 ** 2
+
+/** `message` with the file at `binaryPath` as its binary frame, the file
+ *  read off the disk a fragment at a time — one WebSocket message all the
+ *  same, so the page takes it as ever — and never held whole: a 500 MB
+ *  project sent as one buffer cost the sender a copy of it. Refused before
+ *  a byte goes when the file is no longer the size it was named at. */
+async function streamFile(ws, message, binaryPath, file) {
+  let handle
+  try {
+    handle = await open(file.path, 'r')
+  } catch (e) {
+    throw { code: 'invalid_input', message: `Could not read ${file.path}: ${e?.code === 'ENOENT' ? 'there is no such file' : (e?.message ?? String(e))}.` }
+  }
+  let started = false
+  try {
+    const { size } = await handle.stat()
+    if (size !== file.size) throw { code: 'invalid_input', message: `${file.path} changed while it was being sent: it was ${file.size} bytes and is ${size} now. Send it again.` }
+    ws.send(JSON.stringify({ ...replaced(message, binaryPath.split('.'), { size }), binary: binaryPath }))
+    started = true
+    const sent = (chunk, fin) => new Promise((resolve, reject) => ws.send(chunk, { binary: true, fin }, (e) => (e ? reject({ code: 'unavailable', message: `The file could not be sent: ${e.message}` }) : resolve())))
+    if (size === 0) await sent(Buffer.alloc(0), true)
+    for (let at = 0; at < size; at += FILE_FRAGMENT) {
+      const n = Math.min(FILE_FRAGMENT, size - at)
+      const chunk = Buffer.allocUnsafe(n)
+      const { bytesRead } = await handle.read(chunk, 0, n, at)
+      if (bytesRead !== n) throw { code: 'invalid_input', message: `${file.path} changed while it was being sent. Send it again.` }
+      await sent(chunk, at + n >= size)
+    }
+  } catch (e) {
+    // A message begun cannot be taken back or finished: the connection
+    // goes, and the far end connects again.
+    if (started && ws.readyState === ws.OPEN) ws.terminate()
+    throw e
+  } finally {
+    await handle.close()
   }
 }
 
@@ -188,6 +269,8 @@ export class PageLink extends Asker {
 
   /** Take WebSocket upgrades on an HTTP server. */
   attach(server) {
+    // Files handed to copies that stopped before they took them.
+    void sweepHandOver()
     this.wss = new WebSocketServer({
       server,
       // Raised to MAX_PAYLOAD for a connection once its hello is taken.
@@ -276,7 +359,11 @@ export class PageLink extends Asker {
     if (message.peer && typeof message.peer === 'object') {
       if (message.peer.token !== this.token) return refuse(CLOSE.badToken, 'Its pairing token is not this one’s.')
       this.peers.add(ws)
-      ws.send(JSON.stringify({ welcome: { server: 'scanruler-mcp', page: this.page, ...(this.version ? { version: this.version } : {}) } }))
+      // The two read one disk when this one reads back the probe the other
+      // left: then big files go between them by path (files.js).
+      ws.sharedDisk = probeHolds(message.peer.probe)
+      ws.takesFiles = ws.sharedDisk && message.peer.files === true
+      ws.send(JSON.stringify({ welcome: { server: 'scanruler-mcp', page: this.page, sharedDisk: ws.sharedDisk, ...(this.version ? { version: this.version } : {}) } }))
       this.log(`Another scanruler-mcp${message.peer.version ? ` ${message.peer.version}` : ''} sends its calls through this one.`)
       return true
     }
@@ -329,16 +416,48 @@ export class PageLink extends Asker {
   /** Pass another copy's request to the page, and the page's answer back. */
   #relay(ws, { id, ...message }) {
     const send = (reply, binaryPath) => {
-      if (ws.readyState !== ws.OPEN) return
+      if (ws.readyState !== ws.OPEN) return false
       for (const frame of encode({ id, ...reply }, binaryPath)) ws.send(frame)
+      return true
     }
     if (message.method !== 'run' && message.method !== 'list') {
       send({ error: { code: 'invalid_input', message: `No such request: ${message.method}.` } })
       return
     }
-    const key = Object.keys(message.input ?? {}).find((k) => message.input[k] instanceof Uint8Array)
-    this.request(message, key ? `input.${key}` : undefined, (text) => send({ event: 'progress', text }))
-      .then((result) => send({ result }, resultBinary(result)))
+    let binaryPath
+    if (message.binaryFile !== undefined) {
+      // A file the other copy named: read here, once, as it goes to the page.
+      const { at, path, size } = message.binaryFile ?? {}
+      delete message.binaryFile
+      if (!ws.sharedDisk) {
+        send({ error: { code: 'invalid_input', message: 'This scanruler-mcp cannot read the disk of the copy that named the file; send its bytes.' } })
+        return
+      }
+      if (typeof at !== 'string' || !/^input\.[A-Za-z_]\w*$/.test(at) || typeof path !== 'string' || !Number.isSafeInteger(size) || size < 0) {
+        send({ error: { code: 'invalid_input', message: 'A file named without where it goes, its path or its size.' } })
+        return
+      }
+      setPath(message, at, new FileRef(path, size))
+      binaryPath = at
+    } else {
+      const key = Object.keys(message.input ?? {}).find((k) => message.input[k] instanceof Uint8Array)
+      binaryPath = key ? `input.${key}` : undefined
+    }
+    this.request(message, binaryPath, (text) => send({ event: 'progress', text }))
+      .then(async (result) => {
+        const bytes = result?.file?.bytes
+        if (ws.takesFiles && bytes instanceof Uint8Array && bytes.byteLength >= byPathBytes) {
+          // A big file back: written here for the other copy to move into
+          // place, its bytes kept off the socket.
+          const ref = await handOver(result.file.name, bytes).catch(() => null)
+          if (ref) {
+            const { bytes: _bytes, ...file } = result.file
+            if (!send({ result: { ...result, file: { ...file, bytesFile: { path: ref.path, size: ref.size } } } })) await rm(ref.path, { force: true }).catch(() => {})
+            return
+          }
+        }
+        send({ result }, resultBinary(result))
+      })
       .catch((e) => send({ error: { code: e?.code ?? 'failed', message: e?.message ?? String(e) } }))
   }
 
