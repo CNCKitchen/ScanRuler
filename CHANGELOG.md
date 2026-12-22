@@ -5,7 +5,18 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
-## Unreleased
+## 0.15.11 — 2026-12-22
+
+- **More reliable thread and chamfer recovery** (2026-12-22).
+  When reconstructing a solid from a coarse mesh, the converter can
+  keep both sides of a thread and the narrow wall between them.
+  Changing the order of the triangles is less likely to split a
+  chamfer or a thread into separate faces.
+
+- **Smoother panels and finer face edits** (2026-12-22).
+  Shallow curves and narrow strips of triangles can now return as
+  one smooth face. The editing brush starts smaller on long triangles
+  and adjusts to the size of the selected face.
 
 - **A workspace as a tool of its own** (2026-12-20).
   The app can be built as one workspace and nothing else, to sit in a
@@ -18,7 +29,7 @@ saves carry the same number as `appVersion`. How a release is cut is in
   When a mesh uses just two triangles per wall, the converter can now
   use the adjoining corner to keep a crisp bend between the walls.
 
-- **Smoother spherical corners in STL to CAD** (2026-12-20).
+- **Smoother spherical corners in reconstructed solids** (2026-12-20).
   A slightly uneven rim could leave a rounded corner split into many
   triangles. The converter now uses the vertices inside the rim to
   recover a single spherical face when they closely follow a sphere.
