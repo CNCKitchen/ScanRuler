@@ -43,6 +43,7 @@ import { bodyNamed, type EdgePickIn, edgesPicked, facePicked, type FacePickIn, t
 import type { ReverseSession } from './reSession'
 import { english } from '../../../src/i18n'
 import { throughBand, type ThroughIn, throughOn, type ThroughOut } from './reThrough'
+import { regionChains, type RegionFitIn, type RegionOut } from './reRegion'
 
 const KEPT_ON_PIECES = ['points', 'scatter'] as const
 
@@ -793,6 +794,9 @@ export interface FitIn {
   /** The scan seen through square onto the plane, in a band of heights
    *  about it, in place of the scan cut there (reThrough.ts). */
   through?: ThroughIn
+  /** A flat region of the last scan.segment, its own points traced, in
+   *  place of the scan cut at the plane (reRegion.ts). */
+  region?: RegionFitIn
 }
 
 /** The fit as asked for, and the chains it runs on — cut before the box
@@ -815,6 +819,8 @@ export interface PreparedFit {
    *  index, and what the see-through read. */
   holes?: boolean[]
   through?: ThroughOut
+  /** A region's outline (fit.region): what it read. */
+  region?: RegionOut
 }
 
 /** A chain of points typed in, as a fit takes it: in order, a loop's
@@ -920,6 +926,8 @@ export interface FitDraftOut {
   corners?: number
   /** What a fit seen through read (fit.through). */
   through?: ThroughOut
+  /** What a region fit read (fit.region). */
+  region?: RegionOut
   /** The chains of typed points, by their place in fitted: the points and
    *  the pieces — what givenOut reads them again on once the sketch is
    *  solved for good, and the tolerance the chain was cut at. Not for the
@@ -1025,6 +1033,14 @@ export async function prepareFit(s: ReverseSession, plane: PlaneRef, fit: FitIn 
   if (given) return { chains: [], given, fit, frame, options: fitOptionsOf(fit) }
   const rule = sideRuleOf(fit.skin, fit.facing)
   if (fit.level !== undefined && !Number.isFinite(fit.level)) invalid('fit.level: mm along the sketch’s normal from its plane.') // units-ok: a command's error — the commands take and answer mm
+  if (fit.region !== undefined) {
+    if (rule || fit.level !== undefined || (fit.through !== undefined && fit.through !== false)) invalid('fit.region traces the region’s own points, seen square onto the sketch’s plane — leave skin, facing, level and through out; within keeps to part of it.')
+    const read = await regionChains(fit.region, frame, { tolerance: fit.tolerance, within: withinOf(fit.within, 'fit.within') })
+    // A trace coarser than the tolerance: the pieces follow it to its own
+    // steps, no closer.
+    const f = fit.tolerance !== undefined && fit.tolerance < read.region.cell ? { ...fit, tolerance: read.region.cell } : fit
+    return { chains: read.chains, holes: read.holes, region: read.region, fit: f, frame, options: fitOptionsOf(f), ...(like ? { like } : {}) }
+  }
   if (fit.through !== undefined && fit.through !== false) {
     if (rule) invalid('fit.through sees the sheet square on, with no side to it — leave skin and facing out; within keeps to part of it.')
     const seen = await throughOn(frame, throughBand(fit.through, fit.level, 'fit.through'), { tolerance: fit.tolerance, within: withinOf(fit.within, 'fit.within') })
@@ -1039,7 +1055,7 @@ export async function prepareFit(s: ReverseSession, plane: PlaneRef, fit: FitIn 
 }
 
 /** What a fit to typed points does not take: what reads the scan's cut. */
-const NOT_WITH_POINTS = ['chains', 'within', 'skin', 'facing', 'level', 'draftDeg', 'closeGaps', 'like', 'through'] as const
+const NOT_WITH_POINTS = ['chains', 'within', 'skin', 'facing', 'level', 'draftDeg', 'closeGaps', 'like', 'through', 'region'] as const
 
 /** A fit's typed points as chains — one list of [u, v], or a list of them
  *  — checked: refused beside what reads the scan's cut, a chain of too few
@@ -1151,7 +1167,7 @@ export function fitDraftShared(p: PreparedFit): FitDraftOut {
     invalid('No run of the outline lies in the box (within) — four points in it at least. [u, v] are the sketch’s.')
   }
   const levelOut = p.fit.level !== undefined ? { level: p.fit.level } : {}
-  const seen = p.through ? { through: p.through } : {}
+  const seen = { ...(p.through ? { through: p.through } : {}), ...(p.region ? { region: p.region } : {}) }
   if (p.like) return { fitted: [{ ...fitLike(p, work), ...pickedOut, ...levelOut }], ...seen }
   if (p.fit.tolerance !== undefined) re().setSketchTolerance(p.fit.tolerance)
   const share = p.fit.share ?? SHARE_MM
