@@ -76,7 +76,7 @@ export function fullWidth(occt: OcctLike, kernel: ReKernel, solid: Shape, size: 
       closed = null
     }
     if (!closed) continue
-    if (kernel.isClosedSolid(closed) && !hasSlivers(occt, closed, width)) {
+    if (kernel.isClosedSolid(closed) && !hasSlivers(occt, closed, width) && survivesMove(occt, kernel, closed)) {
       const history = composeHistory(near.history, closingHistory(occt, kernel, near.shape, closed))
       kernel.release(near.shape)
       return { shape: closed, history }
@@ -84,6 +84,23 @@ export function fullWidth(occt: OcctLike, kernel: ReKernel, solid: Shape, size: 
     kernel.release(closed)
   }
   return near
+}
+
+/** Whether a copy of the shape moved is still a closed solid. Sewing over a
+ *  sliver can leave a degenerated edge on a plane that has only a 2D curve;
+ *  the kernel's move drops it and the body breaks — patterned, mirrored or
+ *  moved — so such a closing is not accepted. */
+function survivesMove(occt: OcctLike, kernel: ReKernel, shape: Shape): boolean {
+  let moved: Shape | null = null
+  try {
+    moved = occt.translate(shape, 1, 0, 0) as Shape
+    return kernel.isClosedSolid(moved)
+  } catch (e) {
+    if (isTrap(e)) throw e
+    return false
+  } finally {
+    if (moved !== null) kernel.release(moved)
+  }
 }
 
 /** The handles of the faces of a shape narrower than `width` — the area

@@ -5,6 +5,11 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## Unreleased
+
+- **Reverse engineer**: a body with a full round (both edges rounded at half
+  the width) can be patterned, mirrored and moved again.
+
 ## 0.15.14 — 2026-12-30
 
 - **Faster Build solid on freeform parts** (2026-12-30).
