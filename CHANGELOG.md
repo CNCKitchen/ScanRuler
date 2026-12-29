@@ -5,6 +5,13 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## Unreleased
+
+- **SpaceMouse** (2026-12-29).
+  With a puck on its cable and its wireless receiver also plugged in, the
+  view now follows whichever device is being moved instead of the idle one
+  that was found first, so all six axes work again.
+
 ## 0.15.14 — 2026-12-30
 
 - **Faster Build solid on freeform parts** (2026-12-30).
