@@ -5,6 +5,54 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.15.13 — 2026-12-29
+
+- **Reconstruction quality** (2026-12-29).
+  Reopened solids now show a quality rating and the reason for it.
+  Select affected faces to inspect fitted surfaces, ambiguous profiles,
+  deviations or triangles kept from the mesh.
+  A recovered surface of revolution now uses its generating curve
+  for a faster preview and a more accurate deviation map at its poles.
+
+- **Simpler fitted surfaces** (2026-12-29).
+  The STEP builder can remove redundant spline knots within a small
+  fraction of the existing fit tolerance.
+
+- **Fillet recovery** (2026-12-29).
+  Matching cylindrical rounds can identify a spherical corner.
+  A round between perpendicular planes can follow a smoothly varying
+  radius while remaining tangent to both planes.
+
+- **Freeform joins** (2026-12-29).
+  A rebuilt edge can follow the intersection or tangent contact
+  between a fitted patch and an adjoining analytic face.
+
+- **Smooth turned shapes** (2026-12-29).
+  A single curved profile around an axis can replace rows of narrow
+  cones when the rings or the seam and the other vertices confirm it.
+  Freeform fitting also checks for ripples between mesh vertices.
+
+- **Inspect possible faceting** (2026-12-29).
+  After building a solid, select runs of flat strips or curved bands
+  that may have come from a coarsely meshed round. The check leaves
+  the shape alone so intentional polygons keep their corners.
+
+- **Cleaner freeform borders and thread edges** (2026-12-29).
+  A seam that zigzags across a smooth join can now follow a single
+  curve. Thread flanks can recover curved edges even when the first
+  attempt to close a solid needed straight segments.
+
+- **Smoother cut edges in exported solids** (2026-12-29).
+  Tilted cuts across cylinders and cones can now have elliptical
+  edges. Even a short edge between just two mesh vertices can follow
+  the intersection of its two surfaces.
+
+- **Clearer solid reconstruction results** (2026-12-29).
+  The result says whether any triangles had to be kept. The area
+  reconstructed includes fitted freeform faces, and the panel points
+  these out for inspection. A closed solid alone cannot establish
+  how closely it matches the original CAD.
+
 ## 0.15.12 — 2026-12-29
 
 - **Smart, a new way to mark surface** (2026-12-25).
