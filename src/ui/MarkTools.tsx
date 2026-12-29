@@ -23,7 +23,7 @@ import { useT } from '../i18n/react'
 
 /** The marking modes, with plain navigation as one of them. A gesture takes
  *  both plain mouse drags away from the camera for as long as it is on, so
- *  which of the five is live has to be as visible as any other mode switch —
+ *  which of the six is live has to be as visible as any other mode switch —
  *  and getting the camera back has to be one click, not an escape hatch.
  *  Each is named by the keys of its label and its tooltip. */
 const GESTURES = [
@@ -32,6 +32,7 @@ const GESTURES = [
   { id: 'brush', icon: 'markBrush', label: 'mark.brush', title: 'mark.brush.title' },
   { id: 'lasso', icon: 'markLasso', label: 'mark.lasso', title: 'mark.lasso.title' },
   { id: 'face', icon: 'markFace', label: 'mark.face', title: 'mark.face.title' },
+  { id: 'smart', icon: 'markSmart', label: 'mark.smart', title: 'mark.smart.title' },
 ] as const satisfies readonly { id: MarkGesture | null; icon: IconName; label: string; title: string }[]
 
 interface BrushDiameter {
@@ -172,10 +173,11 @@ export function MarkTools({
         ))}
       </div>
       <p className="hint">
-        {t(m.gesture === null ? 'mark.off' : m.gesture === 'face' ? 'mark.on.face' : 'mark.on')}
+        {t(m.gesture === null ? 'mark.off' : m.gesture === 'face' ? 'mark.on.face' : m.gesture === 'smart' ? 'mark.on.smart' : 'mark.on')}
         <InfoDot title={t('mark.info.title')} testId="mark-help">
           <p>{t.rich('mark.info.tools')}</p>
           <p>{t.rich('mark.info.face')}</p>
+          <p>{t.rich('mark.info.smart')}</p>
           <p>{t('mark.info.drags', { mod: modLabel })}</p>
           <p>{t.rich('mark.info.navigate', { escape: escapeNote })}</p>
         </InfoDot>
@@ -332,6 +334,8 @@ export function markChipText(
         ? msg('mark.chip.lasso', { target })
         : gesture === 'face'
           ? msg('mark.chip.face', { target })
+          : gesture === 'smart'
+          ? msg('mark.chip.smart', { target })
           : straight
           ? msg('mark.chip.straight', { target, mod: modLabel })
           : msg('mark.chip.brush', { target, mod: modLabel })

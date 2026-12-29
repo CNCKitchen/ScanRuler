@@ -185,7 +185,7 @@ one clean band rather than on everything the tool can reach.
 Set **Surface** to *Marked by hand* in the element being created and the fit
 takes what you mark, and nothing else. The tools are the same ones the
 [local fine fit](#local-fine-fit) is marked with — **Navigate**, **Window**,
-**Brush**, **Lasso**, **Face**, **Expand** and **Contract**, the **Erase**
+**Brush**, **Lasso**, **Face**, **Smart**, **Expand** and **Contract**, the **Erase**
 switch, *Mark through the part*, **Invert** and *Clear marking* — and they
 behave identically here: nothing is
 armed until you pick a gesture, **left-drag marks and right-drag rubs out**
@@ -1427,7 +1427,7 @@ Points that land nearly in a line are rejected as you place them: the rotation
 about that line would be unconstrained.
 
 The scan's half of that screen also carries the **Window / Brush / Lasso /
-Face** tools, for saying which surface the fit is *measured on*. The points fix the
+Face / Smart** tools, for saying which surface the fit is *measured on*. The points fix the
 pose it starts from; the selection decides what it is allowed to settle onto —
 the other half of getting a scan carrying a fixture, a riser or a run of spray
 into the right place, and the same idea as the local fine fit below, available
@@ -1451,7 +1451,7 @@ part, and fit on that alone. It starts from the alignment already in hand and
 only corrects it — it is not a way to find a pose from scratch, so run the
 global fit first.
 
-Five modes, one of which is always live:
+Six modes, one of which is always live:
 
 | | |
 |---|---|
@@ -1460,6 +1460,7 @@ Five modes, one of which is always live:
 | **Brush** | Drag over the surface with a round brush of a set diameter, as in the 3D Measure workspace. For working along an edge. **Straight**, or Ctrl-drag (⌘ on a Mac), makes each drag one straight line. |
 | **Lasso** | Draw a free outline; everything it encloses is marked. For a patch of spray that follows no straight line. |
 | **Face** | Click a face: the surface round the spot you click that faces the same way is marked, up to where it has turned away by more than the **Face angle** — a flat up to its edges, part of the way round a rounded one. Drag to take every face the cursor passes over. |
+| **Smart** | Point at the part: the plane, cylinder, cone, sphere, torus or smooth freeform surface that spot lies on lights up, and a click marks all of it. |
 
 **Face** reads the face off the triangles, with nothing fitted. The **Face
 angle** (30° to start) is measured against the spot clicked — the surface
@@ -1472,7 +1473,21 @@ than the angle. That is for a mesh with crisp edges, an STL exported from
 CAD; a scan's edges are rounded in steps finer than any angle worth setting,
 and the face runs over them and round the part.
 
-The four gestures are additive and all undone by the same gesture with the
+**Smart** asks what the surface under the cursor *is*. Rest on a triangle
+and a plane, a cylinder, a cone, a sphere and a torus are fitted round it and
+grown over every triangle that lies on them; the simplest that explains the
+patch is lit, and what is lit is what a click marks. So a fillet ends where
+the flat it runs into begins, though nothing turns there, and a bore is taken
+whole on a mesh of any fineness. Where none of the five holds, the patch is
+the smooth surface round the spot, up to its edges and to the plain surfaces
+beside it. A few more spots on the patch are asked as well and the answer most
+of them give is kept, so the patch stays the same as the cursor moves over it.
+How close a vertex has to lie is read off the mesh: to rounding on
+an export from CAD, to its noise on a scan. There is nothing to set. It is at
+its weakest on freeform surfaces that run into each other without an edge:
+**Face** or the brush does better there.
+
+The five gestures are additive and all undone by the same gesture with the
 right button (or with **Erase** switched on, or with Alt). **Expand** takes
 the marking one row of triangles further out — every triangle that touches
 it, at an edge or at a corner — and **Contract** one row back in: to reach

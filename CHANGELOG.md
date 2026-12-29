@@ -5,6 +5,21 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.15.12 — 2026-12-29
+
+- **Smart, a new way to mark surface** (2026-12-25).
+  Point at the part and the surface under the cursor lights up: the whole
+  plane, cylinder, cone, sphere, torus or smooth freeform patch that
+  spot lies on, and it stays the same as you move over it. Click to mark
+  it, and click again elsewhere to add more. A fillet ends where the flat
+  beside it begins, which the Face tool cannot tell. Smart sits with Window, Brush, Lasso and Face wherever
+  surface is marked by hand, and works on scans as well as on meshes
+  from CAD.
+
+- **Files can be picked on an iPad and iPhone** (2026-12-25).
+  The file picker there greyed out STL files and other models. It now
+  lets every file be picked, and the app says so if it cannot open one.
+
 ## 0.15.11 — 2026-12-22
 
 - **More reliable thread and chamfer recovery** (2026-12-22).

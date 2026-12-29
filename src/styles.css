@@ -1196,9 +1196,15 @@ select:focus-visible {
   padding: 6px 8px;
 }
 
-/* The marking tools: Navigate — the way back to the camera — over the four
-   gestures, two by two. */
-.moderow.marks button:first-child {
+/* The marking tools: Navigate — the way back to the camera — over the
+   gestures, two by two, and Smart along the bottom. */
+.moderow.marks button:first-child,
+.moderow.marks button:last-child {
+  grid-column: 1 / -1;
+}
+
+/* A row of an odd number of tools: the last takes the line it is alone on. */
+.moderow.odd button:last-child {
   grid-column: 1 / -1;
 }
 

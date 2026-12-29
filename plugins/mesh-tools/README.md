@@ -146,8 +146,10 @@ What the scanner saw that is not the part — the clamp that held it, the
 fixture it sat in, a patch of the table, a finger — is marked on the part by
 hand and deleted.
 
-1. Pick **Delete marked**, then **Window**, **Brush**, **Lasso** or **Face**
-   — the same marking tools a hand-marked fit and the local fine fit use.
+1. Pick **Delete marked**, then **Window**, **Brush**, **Lasso**, **Face** or
+   **Smart** — the same marking tools a hand-marked fit and the local fine fit
+   use. **Smart** lights the plane, cylinder or other surface under the cursor
+   and takes all of it at a click.
    **Face** takes a whole face at a click, up to where the surface turns
    away by more than its angle, and **Expand** and **Contract** take the
    marking a row of triangles further out or back in, stopping at a sharp

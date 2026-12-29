@@ -86,15 +86,19 @@ export default {
   'mark.lasso.title': 'Draw a free outline: everything inside it is marked',
   'mark.face': 'Face',
   'mark.face.title': 'Click a face: the surface round the spot you click is marked, up to where it turns away',
+  'mark.smart': 'Smart',
+  'mark.smart.title': 'Point at a triangle: the plane, cylinder or other surface it lies on lights up, and a click marks it',
   'mark.brush.diameter': 'Brush diameter',
   /** {unit} is the unit lengths are shown in. */
   'mark.brush.size': 'Brush Ø ({unit})',
   'mark.off': 'Marking is off — the camera has both drags back.',
   'mark.on': 'Left-drag marks, right-drag rubs out.',
   'mark.on.face': 'Left-click marks a face, right-click rubs one out.',
+  'mark.on.smart': 'Left-click marks the patch that is lit, right-click rubs it out.',
   'mark.info.title': 'Marking tools',
   'mark.info.tools': '<b>Window</b> marks every triangle inside a dragged rectangle. <b>Brush</b> paints with a round tip, for working along an edge. <b>Lasso</b> takes everything inside a free outline.',
   'mark.info.face': '<b>Face</b> takes a whole face at a click: the surface round the spot clicked that faces the same way, up to where it has turned away by more than the angle set — a flat up to its edges. Drag to take every face the cursor passes over, round a bore, say.',
+  'mark.info.smart': '<b>Smart</b> works out what surface the spot under the cursor lies on — a plane, cylinder, cone, sphere, torus or a smooth freeform surface — and lights all of it once the cursor rests there. A click marks it, and each further click adds another. A fillet ends where the flat it runs into begins, which an angle cannot tell.',
   /** {mod} is the platform's modifier key: Ctrl or ⌘. */
   'mark.info.drags': 'While a tool is live it takes both plain drags: left marks, right rubs out, and Alt inverts either way. With the brush, {mod}-drag draws a straight line. Shift-drag still orbits and the middle button is untouched.',
   /** {escape} is a sentence of the caller's: what a second Esc does from there. */
@@ -141,6 +145,7 @@ export default {
   'mark.chip.window': 'Drag a window over {target}',
   'mark.chip.lasso': 'Draw a lasso around {target}',
   'mark.chip.face': 'Click a face to take it for {target}',
+  'mark.chip.smart': 'Click a lit patch to take it for {target}',
   'mark.chip.straight': 'Drag a straight line over {target} · {mod}-drag draws freehand',
   'mark.chip.brush': 'Drag the brush over {target} · {mod}-drag draws a straight line',
 
@@ -150,6 +155,7 @@ export default {
   'split.window.title': 'Drag a rectangle: every triangle inside it is selected',
   'split.lasso.title': 'Draw a free outline: everything inside it is selected',
   'split.face.title': 'Click a face: the surface round the spot you click is selected, up to where it turns away',
+  'split.smart.title': 'Point at a triangle: the plane, cylinder or other surface it lies on lights up, and a click selects it',
   'split.face.follow': 'Follow curves',
   'split.face.follow.title': 'Measure the angle from each triangle to the next and not against the spot clicked: the face follows a curved surface all the way and ends only at an edge sharper than the angle — for a mesh with crisp edges, not a scan',
   'split.straight': 'Straight',

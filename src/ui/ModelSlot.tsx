@@ -7,6 +7,7 @@ import { SCAN_ACCEPT } from '../core/formats'
 import { usePulse } from '../app/useHints'
 import { bundleFiles } from '../app/scanFiles'
 import { useT } from '../i18n/react'
+import { pickerAccept } from './platform'
 
 /** What an empty slot says, for the roles whose words are in the languages. */
 const NONE_LOADED = { scan: 'model.none.scan', reference: 'model.none.reference', image: 'model.none.image' } as const
@@ -21,7 +22,7 @@ export function HiddenFileInput({ inputRef, accept, onOpen, multiple = false }: 
     <input
       ref={inputRef}
       type="file"
-      accept={accept}
+      accept={pickerAccept(accept)}
       multiple={multiple}
       hidden
       onChange={(e) => {

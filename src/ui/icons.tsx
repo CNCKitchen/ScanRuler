@@ -713,6 +713,14 @@ const ICONS = {
       <circle className="i-adt" cx="12" cy="7.5" r="1.7" />
     </>
   ),
+  // A patch of a curved surface, taken whole, and the spark that found it.
+  markSmart: (
+    <>
+      <path className="i-f" d="M3.5 13.5c4-3 8.5-3 12.5 0v7c-4-3-8.5-3-12.5 0Z" />
+      <path className="i-ds" d="M7.7 11.6v7M11.8 11.6v7" />
+      <path className="i-g" d="m18 2.5 1.1 2.9L22 6.5l-2.9 1.1L18 10.5l-1.1-2.9L14 6.5l2.9-1.1Z" />
+    </>
+  ),
   markGrow: (
     <>
       <circle className="i-f i-ds" cx="12" cy="12" r="8.5" />

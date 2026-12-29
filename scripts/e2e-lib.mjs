@@ -142,6 +142,31 @@ export function requireFixture(path) {
   }
 }
 
+/** A part out of CAD, written as an STL to a folder of its own; its path. All
+ *  turned about z: a plate 30 across with a cone up from it, and on the
+ *  cone's flat top a boss of radius 6, rounded into it. */
+export function roundedBoss() {
+  const profile = [[15, -3], [15, 0], [11, 3]]
+  for (let k = 0; k <= 6; k++) profile.push([8 - 2 * Math.sin((k * Math.PI) / 12), 5 - 2 * Math.cos((k * Math.PI) / 12)])
+  profile.push([6, 9])
+  const n = 72
+  const p = ([r, z], i) => [r * Math.cos((2 * Math.PI * i) / n), r * Math.sin((2 * Math.PI * i) / n), z]
+  const tris = []
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k + 1 < profile.length; k++) {
+      const [a, b] = [profile[k], profile[k + 1]]
+      tris.push([p(a, i), p(a, i + 1), p(b, i + 1)], [p(a, i), p(b, i + 1), p(b, i)])
+    }
+    tris.push([[0, 0, -3], p(profile[0], i + 1), p(profile[0], i)], [[0, 0, 9], p(profile.at(-1), i), p(profile.at(-1), i + 1)])
+  }
+  const out = Buffer.alloc(84 + 50 * tris.length)
+  out.writeUInt32LE(tris.length, 80)
+  tris.forEach((t, i) => t.flat().forEach((v, j) => out.writeFloatLE(v, 84 + 50 * i + 12 + 4 * j)))
+  const path = join(mkdtempSync(join(tmpdir(), 'scanruler-smart-')), 'boss.stl')
+  writeFileSync(path, out)
+  return path
+}
+
 /** Load a mesh through a file input and wait for a non-zero triangle count. */
 export async function loadScan(
   page,

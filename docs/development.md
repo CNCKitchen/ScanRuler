@@ -43,6 +43,7 @@ a running dev server:
 ```bash
 node scripts/e2e-smoke.mjs      # element fitting on the ball bar
 node scripts/e2e-paint.mjs      # hand-marked surface fitting + back-face tint
+node scripts/e2e-smart.mjs      # the Smart marking gesture: lit, marked, rubbed out
 node scripts/e2e-deviation.mjs  # load, align, measure, split-screen picking
 node scripts/e2e-local-fit.mjs  # window / brush / lasso marking + local fine fit
 node scripts/e2e-align.mjs      # 3-2-1 datum alignment + STEP export round-trip

@@ -1,7 +1,7 @@
 {
   "name": "scanruler",
   "private": true,
-  "version": "0.15.11",
+  "version": "0.15.12",
   "type": "module",
   "license": "AGPL-3.0-only",
   "author": "Stefan Hermann (CNC Kitchen) <stefan@cnckitchen.com>",
@@ -37,6 +37,7 @@
     "e2e:pick-slot": "node scripts/e2e-pick-slot.mjs",
     "e2e:orient": "node scripts/e2e-orient.mjs",
     "e2e:paint": "node scripts/e2e-paint.mjs",
+    "e2e:smart": "node scripts/e2e-smart.mjs",
     "e2e:extend": "node scripts/e2e-extend.mjs",
     "e2e:gdt": "node scripts/e2e-gdt.mjs",
     "e2e:units": "node scripts/e2e-units.mjs",

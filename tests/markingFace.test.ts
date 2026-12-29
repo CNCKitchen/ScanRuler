@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The Face gesture and a row of triangles more or less, on a cube.
+// The Face and Smart gestures and a row of triangles more or less, on a cube.
 import * as THREE from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SurfaceMarking, type MarkingContext, type PaintBrush } from '../src/viewer/marking'
@@ -80,6 +80,27 @@ function rig(brush: Partial<PaintBrush> = {}) {
 }
 
 afterEach(() => vi.unstubAllGlobals())
+
+describe('the Smart gesture', () => {
+  it('marks the plane under a click, adds the next, and rubs one out with the right button', () => {
+    const r = rig({ gesture: 'smart' })
+    expect(r.click(0)).toBe(true)
+    expect(r.marked()).toEqual([0, 1, 2, 3])
+    // With the modifier held as well, which the other clicks leave alone.
+    expect(r.click(2, { ctrlKey: true, metaKey: true })).toBe(true)
+    expect(r.marked()).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    r.click(2, { button: 2, buttons: 2 })
+    expect(r.marked()).toEqual([0, 1, 2, 3])
+    expect(r.onPaintChange).toHaveBeenCalledTimes(3)
+  })
+
+  it('marks nothing off the part, and leaves Shift to the camera', () => {
+    const r = rig({ gesture: 'smart' })
+    r.click(null)
+    expect(r.click(0, { shiftKey: true })).toBe(false)
+    expect(r.marked()).toEqual([])
+  })
+})
 
 describe('the Face gesture', () => {
   it('marks the side of the cube under a click, and reports it once', () => {

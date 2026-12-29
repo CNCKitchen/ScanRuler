@@ -32,8 +32,8 @@ import { useT } from '../i18n/react'
 /** Below this the picked points are effectively on one line. */
 const MIN_CONDITIONING = 0.02
 
-/** The five things the left button can be doing on the scan's half: placing a
- *  point, or taking surface with one of the four marking gestures. Same
+/** The six things the left button can be doing on the scan's half: placing a
+ *  point, or taking surface with one of the five marking gestures. Same
  *  gestures, same words and same escape route as the marking tools in the
  *  panels — see MarkTools. Each is named by the keys of its label and its
  *  tooltip. */
@@ -43,6 +43,7 @@ const GESTURES = [
   { id: 'brush', icon: 'markBrush', label: 'mark.brush', title: 'mark.brush.title' },
   { id: 'lasso', icon: 'markLasso', label: 'mark.lasso', title: 'split.lasso.title' },
   { id: 'face', icon: 'markFace', label: 'mark.face', title: 'split.face.title' },
+  { id: 'smart', icon: 'markSmart', label: 'mark.smart', title: 'split.smart.title' },
 ] as const satisfies readonly { id: MarkGesture | null; icon: IconName; label: string; title: string }[]
 
 function Half({

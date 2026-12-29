@@ -21,6 +21,7 @@ import { Icon, type IconName } from './icons'
 import { IMAGE_ACCEPT, SCAN_ACCEPT, isImageFile, isModelFile, isTextureFile } from '../core/formats'
 import { bundleFiles } from '../app/scanFiles'
 import { PROJECT_ACCEPT, PROJECT_EXTENSION, projectStem } from '../core/project/manifest'
+import { pickerAccept } from './platform'
 import { holdsProject, isProjectFile } from '../app/useProject'
 import { APP_VERSION } from '../version'
 import type { RecoveryStatus } from '../app/useRecovery'
@@ -346,7 +347,7 @@ export function TopBar({
       <input
         ref={openRef}
         type="file"
-        accept={`${PROJECT_ACCEPT},${SCAN_ACCEPT},${IMAGE_ACCEPT}`}
+        accept={pickerAccept(`${PROJECT_ACCEPT},${SCAN_ACCEPT},${IMAGE_ACCEPT}`)}
         multiple
         hidden
         data-test="project-input"

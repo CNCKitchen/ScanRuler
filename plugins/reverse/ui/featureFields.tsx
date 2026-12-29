@@ -9,6 +9,7 @@ import type { Vec3 } from '../../../src/core/types'
 import { useStore } from '../../../src/state/store'
 import { InfoDot } from '../../../src/ui/InfoDot'
 import { NumberField } from '../../../src/ui/NumberField'
+import { pickerAccept } from '../../../src/ui/platform'
 import { relationWords } from '../core/autoConstrain'
 import type { FeatureResult, TrimReport } from '../core/buildTypes'
 import type { ParameterKind } from '../core/expression'
@@ -46,7 +47,7 @@ export function StepFileKey({ testId, title, disabled, onFile, children }: { tes
       <input
         ref={input}
         type="file"
-        accept=".step,.stp"
+        accept={pickerAccept('.step,.stp')}
         hidden
         data-test={`${testId}-file`}
         onChange={(e) => {
