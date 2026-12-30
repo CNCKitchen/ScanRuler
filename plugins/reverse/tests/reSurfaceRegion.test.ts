@@ -71,6 +71,21 @@ const BOX = { min: [-25, -20, -1], max: [25, 20, 10] }
 const FACING = { dir: [0, 0, 1], withinDeg: 40 }
 
 describe('a surface’s region by query', () => {
+  it('grows the skin from a seed on it, the boss standing on it not taken, with no box or exclude', async () => {
+    const out = await run<Added>('reverse.feature.add', { feature: { kind: 'surface', name: 'Seeded', region: { seed: [-15, -10, skin(-15, -10)] } } })
+    expect(out.result?.status, out.result?.message).toBe('ok')
+    const s = out.result!.surface!
+    // The boss's top faces the way the skin does, 3 mm over it: a seed's
+    // region keeps to the skin, so the fit is the skin's.
+    expect(s.rms).toBeLessThan(0.01)
+    expect(s.points).toBeGreaterThan(1500)
+  })
+
+  it('refuses a seed off the scan, saying how far it lies', async () => {
+    const err = await refused('reverse.feature.add', { feature: { kind: 'surface', name: 'Lost', region: { seed: [0, 0, 80] } } })
+    expect(err.message).toMatch(/seed lies [\d.]+ mm from the scan/)
+  })
+
   it('fits the skin through a box facing up, the boss left out, with no vertex list in or out', async () => {
     const out = await run<Added>('reverse.feature.add', { feature: { kind: 'surface', name: 'Skin', region: { box: BOX, normal: FACING, exclude: [{ min: [6, 4, -1], max: [14, 12, 10] }] } } })
     expect(out.result?.status, out.result?.message).toBe('ok')

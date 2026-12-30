@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A surface's region asked for as a query, not a list of vertex numbers:
-// { marked: true } takes the points a scan read left marked, and { box,
+// { marked: true } takes the points a scan read left marked, { box,
 // normal?, exclude?, limit? } the scan's vertices inside a box, facing a
-// way, less those in the boxes excluded. It is read off the scan once, as
+// way, less those in the boxes excluded, and { seed, maxDeg?, maxGap?,
+// box?, exclude?, limit? } the one smooth surface the seed lies on, grown
+// from it point by point (core/seedRegion.ts) — the lens and not the
+// housing walls behind it that face the same way. It is read off the scan once, as
 // the feature is added or edited, and the feature stores the vertices it
 // found — a project holds nothing new, and a rebuild fits the same points.
 // What it saves is the agent's context: a skin's region is thousands of
@@ -15,6 +18,7 @@ import { CommandError } from '../../../src/plugins/api'
 import { useStore } from '../../../src/state/store'
 import { evaluateFor } from '../core/expression'
 import { SURFACE_MIN_REGION } from '../core/features'
+import { growRegion } from '../core/seedRegion'
 import { useReverse } from '../state/reStore'
 
 /** How many points a region read by a box keeps unless told otherwise,
@@ -28,7 +32,7 @@ export const SURFACE_REGION_MAX = 200_000
 const WITHIN_DEG = 30
 
 type Box = { min: Vec3; max: Vec3 }
-type RegionQuery = { marked?: boolean; box?: Box; normal?: { dir: Vec3; withinDeg?: number }; exclude?: Box[]; limit?: number }
+type RegionQuery = { marked?: boolean; box?: Box; normal?: { dir: Vec3; withinDeg?: number }; exclude?: Box[]; limit?: number; seed?: Vec3; maxDeg?: number; maxGap?: number }
 
 /** A region query with its box's numbers read through the expressions
  *  given for them (`region.box.min.x` …) — the rest of the query as it
@@ -66,9 +70,36 @@ export async function regionOf(asked: RegionQuery): Promise<number[]> {
     const m = requireMarked()
     vertices = Array.from(m.vertices)
     what = `marked by ${m.from}`
+  } else if (asked.seed !== undefined) {
+    const { seed, box, exclude = [], limit = SURFACE_REGION_LIMIT, maxDeg, maxGap } = asked
+    // units-ok: an agent's refusal, its fields in mm
+    if (!Array.isArray(seed) || seed.length !== 3 || !seed.every(Number.isFinite)) throw new CommandError('invalid_input', 'region.seed: give a point [x, y, z] on the surface, mm.')
+    if (asked.normal && !(Math.hypot(...asked.normal.dir) > 0)) throw new CommandError('invalid_input', 'region.normal.dir: give a direction, not a zero vector.')
+    for (const b of [...(box ? [box] : []), ...exclude]) for (let k = 0; k < 3; k++) if (!(b.min[k] <= b.max[k])) throw new CommandError('invalid_input', 'region: a box’s min lies past its max.')
+    const client = commandHost().session.clientRef.current
+    if (!client) throw new CommandError('unavailable', 'The mesh worker is not running.')
+    const s = useStore.getState()
+    const all = box ?? { min: [-1e9, -1e9, -1e9] as Vec3, max: [1e9, 1e9, 1e9] as Vec3 }
+    const found = await client.query({ min: all.min, max: all.max, limit: Math.max(1, s.vertexCount) })
+    let grown
+    try {
+      grown = growRegion(found.positions, found.normals, seed, {
+        ...(maxDeg !== undefined ? { maxDeg } : {}),
+        ...(maxGap !== undefined ? { maxGap } : {}),
+        ...(asked.normal ? { facing: asked.normal } : {}),
+      })
+    } catch (e) {
+      throw new CommandError('invalid_input', e instanceof Error ? e.message : String(e))
+    }
+    const kept: number[] = []
+    for (const i of grown.vertices) if (!exclude.some((b) => inBox(found.positions, i, b))) kept.push(found.vertices[i])
+    const step = Math.max(1, Math.ceil(kept.length / limit))
+    vertices = step > 1 ? kept.filter((_, i) => i % step === 0) : kept
+    // units-ok: a refusal's words, read in mm
+    what = `grown from the seed (${grown.seedOffMm.toFixed(2)} mm off the scan) across gaps up to ${grown.maxGap.toFixed(2)} mm, turning under ${grown.maxDeg}° from its path and facing within ${grown.facing.withinDeg}° of [${grown.facing.dir.map((x) => x.toFixed(2)).join(', ')}]${grown.under > 0 ? `, ${grown.under} points under another surface left out` : ''}${box ? ', in the box' : ''}${exclude.length > 0 ? ', less the boxes left out' : ''}`
   } else {
     const { box, normal, exclude = [], limit = SURFACE_REGION_LIMIT } = asked
-    if (!box) throw new CommandError('invalid_input', 'region: give the vertices, { marked: true } or { box }.')
+    if (!box) throw new CommandError('invalid_input', 'region: give the vertices, { marked: true }, { box } or { seed }.')
     for (const b of [box, ...exclude]) for (let k = 0; k < 3; k++) if (!(b.min[k] <= b.max[k])) throw new CommandError('invalid_input', 'region: a box’s min lies past its max.')
     if (normal && !(Math.hypot(...normal.dir) > 0)) throw new CommandError('invalid_input', 'region.normal.dir: give a direction, not a zero vector.')
     const client = commandHost().session.clientRef.current
