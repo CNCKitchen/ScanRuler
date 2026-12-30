@@ -187,6 +187,27 @@ export function spaceMouseAttached(): boolean {
   return index !== -1
 }
 
+const moving = (gp: Gamepad | null | undefined): boolean =>
+  !!gp?.connected && Array.from(gp.axes.slice(0, 6)).some((v) => spaceMouseAxis(v) !== 0)
+
+/** The attached puck's gamepad. A SpaceMouse on its cable with its wireless
+ *  receiver also plugged in shows up as two matching gamepads, and the idle
+ *  one may have been attached first; follow whichever one is being moved. */
+function followMovingPuck(): Gamepad | null {
+  const pads = navigator.getGamepads()
+  const current = pads[index] ?? null
+  if (moving(current)) return current
+  for (const gp of pads) {
+    if (!gp || gp === current || !moving(gp) || !isSpaceMouse(gp.id)) continue
+    index = gp.index
+    attachedId = gp.id
+    console.info(`SpaceMouse moved to: ${gp.id}`)
+    changed()
+    return gp
+  }
+  return current
+}
+
 /** Point the puck at this viewport: the mouse is over it, or it has just
  *  opened. */
 export function aimSpaceMouse(owner: object): void {
@@ -218,7 +239,7 @@ export function readSpaceMouse(owner: object, showing: boolean): SpaceMouseMotio
   const now = performance.now()
   const dt = Math.min((now - lastRead) / 1000, 0.1)
   lastRead = now
-  const gp = navigator.getGamepads()[index]
+  const gp = followMovingPuck()
   if (!gp?.connected || dt <= 0) return null
   const ax = gp.axes
   const read = (a: SpaceMouseAxisId): number => spaceMouseAxis(ax[RAW[a].at]) * gain[a] || 0

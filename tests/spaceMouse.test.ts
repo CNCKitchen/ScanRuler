@@ -254,7 +254,9 @@ describe('SpaceMouse routing', () => {
     const view = {}
     puck.axes = [1, 0, 0, 0, 0, 0]
     tick()
-    expect(sm.readSpaceMouse(view, true)).toBeNull()
+    // The idle first device is not the one to follow: the moving one is.
+    expect(sm.readSpaceMouse(view, true)?.tx).toBe(-1)
+    expect(sm.spaceMouseName()).toBe(puck.id)
     first.connected = false
     fire('gamepaddisconnected', first)
     expect(sm.spaceMouseAttached()).toBe(true)
