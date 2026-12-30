@@ -9,7 +9,8 @@
 // image, and which is written to a file only when it gives a path — or, in
 // a batch, where it cannot be shown, always.
 
-import { readdir, readFile, stat, writeFile, mkdir } from 'node:fs/promises'
+import { readdir, readFile, rm, stat, writeFile, mkdir } from 'node:fs/promises'
+import { byPathBytes, bytesOf, FileRef, placeFile } from './files.js'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 
 export const toolName = (command) => command.name.replace(/\./g, '_')
@@ -245,8 +246,10 @@ async function nearNote(path) {
 }
 
 /** The tool call's arguments as the command's input: a path read into the
- *  bytes it names. Returns the input, the input field the bytes go in, and
- *  the file read — a folder's one file, when the path named a folder. */
+ *  bytes it names — or, for a file of byPathBytes or more, named as a
+ *  FileRef, read only by the copy that sends it to the page (files.js).
+ *  Returns the input, the input field the bytes go in, and the file read —
+ *  a folder's one file, when the path named a folder. */
 export async function inputFor(command, args, { cwd }) {
   const input = { ...(args ?? {}) }
   delete input.saveTo
@@ -256,7 +259,8 @@ export async function inputFor(command, args, { cwd }) {
     delete input.path
     let bytes
     try {
-      bytes = new Uint8Array(await readFile(file))
+      const size = (await stat(file)).size
+      bytes = size >= byPathBytes ? new FileRef(file, size) : new Uint8Array(await readFile(file))
     } catch (e) {
       if (e.code !== 'ENOENT') throw { code: 'invalid_input', message: `Could not read ${file}: ${e.message}.` }
       throw { code: 'invalid_input', message: `Could not read ${file}: there is no such file.${await nearNote(file)}` }
@@ -351,6 +355,7 @@ export function wholeUtf8(bytes, most = bytes.length) {
  *  a path, in place of its bytes; written and not shown with `inline:
  *  false`. Null for a result with no picture in it. */
 export async function imageContent(result, args, { cwd, outDir }) {
+  if (result?.file?.bytes instanceof FileRef) result = { ...result, file: { ...result.file, bytes: await takeBytes(result.file.bytes) } }
   const file = result?.file
   if (!file || !(file.bytes instanceof Uint8Array) || !String(file.mimeType ?? '').startsWith('image/')) return null
   const saved = args?.path ? await saveFileResult(result, args, { cwd, outDir }) : { ...result, file: { name: file.name, mimeType: file.mimeType, size: file.bytes.byteLength } }
@@ -376,7 +381,8 @@ export async function writeNew(folder, name, data) {
   for (let n = 1; n <= NUMBERED_MOST; n++) {
     const target = join(folder, n === 1 ? name : `${stem}-${n}${ext}`)
     try {
-      await writeFile(target, data, { flag: 'wx' })
+      if (data instanceof FileRef) await placeFile(data, target, { exclusive: true })
+      else await writeFile(target, data, { flag: 'wx' })
       return target
     } catch (e) {
       if (e?.code !== 'EEXIST') throw e
@@ -420,7 +426,8 @@ export const safeFileName = (name) => {
  *  already there (writeNew). */
 export async function saveFileResult(result, args, { cwd, outDir }) {
   const file = result?.file
-  if (!file || !(file.bytes instanceof Uint8Array)) return result
+  if (!file || !(file.bytes instanceof Uint8Array || file.bytes instanceof FileRef)) return result
+  const size = file.bytes instanceof FileRef ? file.bytes.size : file.bytes.byteLength
   const name = safeFileName(String(file.name ?? 'file').split(/[\\/]/).pop())
   const given = args?.path ? absolute(String(args.path), cwd) : null
   const folder = given === null ? outDir : /[\\/]$/.test(String(args.path)) || (await stat(given).catch(() => null))?.isDirectory() ? given : null
@@ -433,11 +440,19 @@ export async function saveFileResult(result, args, { cwd, outDir }) {
     // without asking, so it never replaces a file that is there.
     const picture = String(file.mimeType ?? '').startsWith('image/')
     try {
-      await writeFile(target, file.bytes, picture ? { flag: 'wx' } : undefined)
+      if (file.bytes instanceof FileRef) await placeFile(file.bytes, target, { exclusive: picture })
+      else await writeFile(target, file.bytes, picture ? { flag: 'wx' } : undefined)
     } catch (e) {
       if (picture && e?.code === 'EEXIST') throw { code: 'invalid_input', message: `${target} is already there and a picture is not written over a file: give a new path, or a folder.` }
       throw e
     }
   }
-  return { ...result, file: { name: file.name, mimeType: file.mimeType, size: file.bytes.byteLength, path: target } }
+  return { ...result, file: { name: file.name, mimeType: file.mimeType, size, path: target } }
+}
+
+/** A handed-over file's bytes, read and then let go of; a file named, read. */
+async function takeBytes(ref) {
+  const bytes = await bytesOf(ref)
+  if (ref.temp) await rm(ref.path, { force: true }).catch(() => {})
+  return bytes
 }

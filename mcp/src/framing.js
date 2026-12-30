@@ -21,7 +21,7 @@ export function encode(message, binaryPath) {
 }
 
 /** `object` with the value at `keys` replaced, the rest shared. */
-function replaced(object, keys, value) {
+export function replaced(object, keys, value) {
   const [key, ...rest] = keys
   return { ...object, [key]: rest.length ? replaced(object[key], rest, value) : value }
 }
@@ -57,11 +57,11 @@ export function decoder(onMessage) {
   }
 }
 
-function getPath(object, path) {
+export function getPath(object, path) {
   return path.split('.').reduce((at, key) => (at == null ? undefined : at[key]), object)
 }
 
-function setPath(object, path, value) {
+export function setPath(object, path, value) {
   const keys = binaryPathKeys(path)
   let at = object
   for (const key of keys.slice(0, -1)) {

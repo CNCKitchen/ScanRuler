@@ -394,6 +394,8 @@ const ASK_FOR_LESS = {
 /** What a command's spilled answer says to ask for next time. */
 const lessOf = (command) => (typeof command?.askForLess === 'string' && command.askForLess ? command.askForLess : ASK_FOR_LESS[command?.name])
 
+/** How many jobs of other copies the status lists, the newest. */
+const PAGE_JOBS_LISTED = 5
 /** How many jobs the status lists besides those running, the newest. */
 const JOBS_LISTED = 5
 
@@ -730,16 +732,18 @@ export function createMcpServer({
   }
 
   /** What the page says was run under a job this copy does not know — one
-   *  of a copy before it — waiting while a run under it goes on, until
-   *  `until`. Null when the page has nothing under it, or cannot say. */
+   *  of a copy before it, or of another copy relaying through the same tab —
+   *  waiting while a run under it goes on, until `until`. Null when the page
+   *  has nothing under it, or cannot say; `{ silent: true }` when it did not
+   *  answer in time — a tab frozen or busy, which says nothing of the job. */
   const jobFromPage = async (job, until) => {
     if (headless || !link.connected) return null
     for (;;) {
       let outcomes
       try {
         outcomes = (await link.run('session.recent', { job, limit: 100 }, undefined, undefined, undefined, false, Math.max(IDLE_ASK_MS, until - Date.now())))?.outcomes
-      } catch {
-        return null
+      } catch (e) {
+        return e?.code === 'timeout' ? { silent: true } : null
       }
       if (!Array.isArray(outcomes) || outcomes.length === 0) return null
       const running = outcomes.some((o) => o.state === 'running')
@@ -797,6 +801,37 @@ export function createMcpServer({
     const state = await link.run('session.state', {}, undefined, undefined, undefined, false, SESSION_WITHIN_MS).catch(() => null)
     return state && typeof state === 'object' ? state : null
   }
+  /** The jobs other copies of this server ran on the page — another chat's,
+   *  a copy before this one, a command-line call's — newest first, as the
+   *  page kept them (session.recent): what scanruler_wait can wait on from
+   *  here. Empty when the page has none, does not answer soon, or none is
+   *  connected. */
+  const pageJobs = async () => {
+    if (headless || !link.connected) return {}
+    const recent = await link.run('session.recent', { limit: 50 }, undefined, undefined, undefined, false, SESSION_WITHIN_MS).catch(() => null)
+    const outcomes = Array.isArray(recent?.outcomes) ? recent.outcomes : []
+    const byJob = new Map()
+    for (const o of outcomes) {
+      if (typeof o?.job !== 'string' || jobs.has(o.job) || o.job.endsWith(`-${copyMark}`)) continue
+      const kept = byJob.get(o.job)
+      // Newest first: the first run seen is the job's last; a run still
+      // going makes the job running.
+      if (!kept) byJob.set(o.job, { job: o.job, tool: toolName({ name: String(o.name) }), state: o.state, started: o.started, calls: 1 })
+      else {
+        kept.calls++
+        kept.started = o.started
+        if (o.state === 'running') kept.state = 'running'
+        else if (o.state === 'failed' && kept.state !== 'running') kept.state = 'failed'
+      }
+    }
+    const listed = [...byJob.values()].slice(0, PAGE_JOBS_LISTED).map(({ calls, ...j }) => (calls > 1 ? { ...j, tool: 'scanruler_batch', calls } : j))
+    if (listed.length === 0) return {}
+    return {
+      pageJobs: listed,
+      pageJobsNote: 'Jobs other copies of this server ran on this page — another chat, a copy before this one — as the page kept them: scanruler_wait { for: "job", job } waits on any of them from here.',
+    }
+  }
+
   /** Whether a session holds work: a scan, or anything counted. */
   const holdsWork = (state) => Boolean(state?.scan) || Object.values(state?.project?.holds ?? {}).some((n) => typeof n === 'number' && n > 0)
 
@@ -1067,13 +1102,13 @@ export function createMcpServer({
     {
       name: 'scanruler_status',
       title: 'ScanRuler connection status',
-      description: 'Whether a ScanRuler page is connected to this agent, which version and plugins it has, whether its tab is hidden (page.hidden), and — when none is — how the user connects one. session, with a page, says what it holds: the scan, the project’s name, whether it has changes not saved (unsaved), and its work counted — elements, features, notes … — so a session someone else left is seen before it is replaced (scan_open with saveTo keeps it). page.since: when the page loaded. page.stale, when there: the page could not load a part of the app (an answer said stale_page) — it is older than the app it came from, rebuilt since: save the project, then ask the person to reload, as page.staleNote says. lastProject: the project file last opened or saved through this server — what to open again when the page reloaded (an answer then says pageReloaded). backend says whether ScanRuler runs in a tab (page) or in this server (headless). jobs lists the calls that change the session still running and the latest five others, newest first, each running, done or failed, a running one with progress: { phase, percent } when the page has said how far it is — a call whose answer you did not get is among them; scanruler_wait { for: "job", job } gives its answer, also for a job of an earlier copy of this server, which the page remembers; jobsMore counts the older ones kept. folders: where a scan or a project was opened from or saved into, the latest first — what scanruler_write writes into, scanruler_files lists and scanruler_read reads; kept when the server restarts. server.answerWithin: the seconds a call is held at most before it answers with its job. server.now: the time on this computer, local, with its offset from UTC (2026-10-23T18:04:05+02:00) — the clock to date a report or time a step by. server.cwd: the folder this server started in; server.relativeTo: the folder every relative path is taken from — the latest of folders, else cwd; server.outDir: where a file goes that no path was given for — but an answer too long to carry (truncated: true, file), and a picture in a batch without a path, go into scanruler-work in the folder the scan open now was opened from, when it was opened here by a path — the server’s own files, kept apart from the person’s (scanruler_files { path: "scanruler-work" } lists them, scanruler_read reads them). server.version is this server’s, server.latest the newest on npm when known, server.handedOffFrom the older copy that started this one in its place. server.role: holder — this copy holds the port and the tab’s connection; relay — another copy (another chat or AI app) holds them and this one sends its calls through it, the work still running in the tab, server.holder.version saying which (null: from before 0.4.1); none — neither yet, server.error saying why. serverTooOld, when there, says the server the page is connected to is older than the page needs — while relaying, the holding copy, not this one: tell the person once, in its words, and change nothing yourself unless they ask you to update it. tools, when there, says the tools you were given are not the ones the page offers now (stale): which were added, removed or changed — named the first time, counted after — and which page they were listed from.',
+      description: 'Whether a ScanRuler page is connected to this agent, which version and plugins it has, whether its tab is hidden (page.hidden), and — when none is — how the user connects one. session, with a page, says what it holds: the scan, the project’s name, whether it has changes not saved (unsaved), and its work counted — elements, features, notes … — so a session someone else left is seen before it is replaced (scan_open with saveTo keeps it). page.since: when the page loaded. page.stale, when there: the page could not load a part of the app (an answer said stale_page) — it is older than the app it came from, rebuilt since: save the project, then ask the person to reload, as page.staleNote says. lastProject: the project file last opened or saved through this server — what to open again when the page reloaded (an answer then says pageReloaded). backend says whether ScanRuler runs in a tab (page) or in this server (headless). jobs lists the calls that change the session still running and the latest five others, newest first, each running, done or failed, a running one with progress: { phase, percent } when the page has said how far it is — a call whose answer you did not get is among them; scanruler_wait { for: "job", job } gives its answer, also for a job of an earlier copy of this server, which the page remembers; jobsMore counts the older ones kept. pageJobs, when there: the jobs other copies of this server ran on the same page — another chat’s, a copy before this one, a command-line call’s — newest first, as the page kept them; scanruler_wait waits on those too. folders: where a scan or a project was opened from or saved into, the latest first — what scanruler_write writes into, scanruler_files lists and scanruler_read reads; kept when the server restarts. server.answerWithin: the seconds a call is held at most before it answers with its job. server.now: the time on this computer, local, with its offset from UTC (2026-10-23T18:04:05+02:00) — the clock to date a report or time a step by. server.cwd: the folder this server started in; server.relativeTo: the folder every relative path is taken from — the latest of folders, else cwd; server.outDir: where a file goes that no path was given for — but an answer too long to carry (truncated: true, file), and a picture in a batch without a path, go into scanruler-work in the folder the scan open now was opened from, when it was opened here by a path — the server’s own files, kept apart from the person’s (scanruler_files { path: "scanruler-work" } lists them, scanruler_read reads them). server.version is this server’s, server.latest the newest on npm when known, server.handedOffFrom the older copy that started this one in its place. server.role: holder — this copy holds the port and the tab’s connection; relay — another copy (another chat or AI app) holds them and this one sends its calls through it, the work still running in the tab, server.holder.version saying which (null: from before 0.4.1); none — neither yet, server.error saying why. serverTooOld, when there, says the server the page is connected to is older than the page needs — while relaying, the holding copy, not this one: tell the person once, in its words, and change nothing yourself unless they ask you to update it. tools, when there, says the tools you were given are not the ones the page offers now (stale): which were added, removed or changed — named the first time, counted after — and which page they were listed from.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       annotations: { readOnlyHint: true, openWorldHint: false },
       call: async () => {
         // The session read first: it may find the page stale.
-        const brief = await sessionBrief()
-        return text({ ...status(), ...brief })
+        const [brief, theirs] = await Promise.all([sessionBrief(), pageJobs()])
+        return text({ ...status(), ...brief, ...theirs })
       },
     },
     {
@@ -1118,7 +1153,18 @@ export function createMcpServer({
           const id = String(args?.job ?? '')
           const j = jobs.get(id)
           if (!j) {
+            const asked = Date.now()
             const kept = id ? await jobFromPage(id, until) : null
+            if (kept?.silent) {
+              return text({
+                job: id,
+                state: 'unknown',
+                error: {
+                  code: 'timeout',
+                  message: `The ScanRuler page did not answer within ${Math.round((Date.now() - asked) / 100) / 10} s, so whether ${id} is running, done or unknown to it cannot be read now: its tab may be frozen or busy with something long. This server copy did not start it. Call scanruler_wait again; if the page stays silent, look at the tab.`,
+                },
+              })
+            }
             if (kept) return text(await fitted(kept, 'scanruler_wait'))
             return failure({ code: 'not_found', message: `There is no job "${id}" — scanruler_status lists the latest. This server copy started at ${startedAt}; a job of an earlier one is not known here, nor did the page keep it (session_recent), so session_state says whether its change was made.` })
           }

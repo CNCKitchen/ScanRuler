@@ -317,3 +317,45 @@ test('a page that never answers: a read, a wait for idle and a wait for a job of
   assert.equal(one.link.pending.size, 0)
   await one.close()
 })
+
+test('a job of another copy, asked while the page does not answer, is said to be unknown, not missing', async () => {
+  // A tab frozen by something long — a sketch that will not solve — still
+  // answers its heartbeat, but not session.recent.
+  const silent = async (name, input, progress, message) => {
+    if (name === 'session.recent') return new Promise(() => {})
+    return answer(name, input, progress, message)
+  }
+  const other = await copy({ answers: silent })
+  const at = Date.now()
+  const asked = await other.call('scanruler_wait', { for: 'job', job: 'j3-abcd', timeoutSeconds: 1 })
+  assert.equal(asked.error, false, asked.text)
+  assert.equal(asked.json.job, 'j3-abcd')
+  assert.equal(asked.json.state, 'unknown')
+  assert.equal(asked.json.error.code, 'timeout')
+  assert.match(asked.json.error.message, /did not answer/)
+  assert.ok(Date.now() - at < LIMIT_MS + 1000, 'held no longer than the limit')
+  await other.close()
+})
+
+test('the status lists the jobs other copies ran that the page kept', async () => {
+  const first = await copy()
+  const done = await first.call('demo_update', { n: 7, ms: 5 })
+  assert.equal(done.json.n, 7)
+  const theirs = (await first.call('scanruler_status')).json.jobs[0].job
+  await first.close()
+  const second = await copy()
+  const status = await second.call('scanruler_status')
+  // Its own jobs: none yet; the page's record of the other copy's: listed.
+  assert.equal(status.json.jobs, undefined)
+  const listed = status.json.pageJobs.find((j) => j.job === theirs)
+  assert.ok(listed, JSON.stringify(status.json.pageJobs))
+  assert.equal(listed.tool, 'demo_update')
+  assert.equal(listed.state, 'done')
+  assert.match(status.json.pageJobsNote, /scanruler_wait/)
+  // Once it has jobs of its own, those of the others are still apart.
+  await second.call('demo_update', { n: 8, ms: 5 })
+  const again = (await second.call('scanruler_status')).json
+  assert.ok(again.jobs.every((j) => j.job !== theirs))
+  assert.ok(again.pageJobs.every((j) => !again.jobs.some((m) => m.job === j.job)), 'a copy’s own jobs are not listed twice')
+  await second.close()
+})
