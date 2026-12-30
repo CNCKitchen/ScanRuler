@@ -2,6 +2,8 @@
 // What the operator can set about Fit all chains — the options window's
 // fields, kept as a preference so the next sketch fits the way the last did.
 
+import type { CleanOptions } from './cleanOutline'
+
 export interface FitOptions {
   /** 0 coarse … 1 fine — see segment.ts, detailLevels. */
   detail: number
@@ -19,6 +21,10 @@ export interface FitOptions {
   /** Each chain as one spline through this many fit points, settled onto
    *  the slice — the same kind of ask. */
   spline?: number
+  /** Each chain read as clean outline — lines where it runs straight, one
+   *  smooth piece where it bends, corners where it turns sharply
+   *  (cleanOutline.ts) — the same kind of ask. */
+  clean?: CleanOptions
 }
 
 export const DEFAULT_FIT_OPTIONS: FitOptions = {

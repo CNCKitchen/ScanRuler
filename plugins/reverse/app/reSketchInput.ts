@@ -32,6 +32,7 @@ import { detached } from '../core/drag'
 import { sketchResidual } from '../core/intent'
 import { dimensionKind } from '../core/parameters'
 import { curveMoved, projectEdge, projectFaceOutline, projectSketchEntity, retakeMoved } from '../core/project'
+import { cleanChain } from '../core/cleanOutline'
 import { arcsOfChain, chainsOfEdges, segmentChain } from '../core/segment'
 import { splineCurve, splineSamples } from '../core/sketchSpline'
 import { type BoxSide, deviationsAt, type HeldAlong, overshootOf, pointsTolerance } from '../core/pointsFit'
@@ -762,6 +763,14 @@ export function putSketch(sketch: Sketch, pull?: readonly Pull[]) {
   return r ? { ok: r.ok, underConstrained: r.underConstrained, redundant: r.redundant, ...(fit ? { fit } : {}) } : null
 }
 
+/** fit.clean as the agent gives it — see core/cleanOutline.ts. */
+export interface CleanIn {
+  tolerance?: number
+  cornerDeg?: number
+  minLine?: number
+  maxArcs?: number
+}
+
 export interface FitIn {
   /** Points typed in, [u, v] mm on the sketch's sheet — one chain, or a
    *  list of chains — fitted in place of the scan's cut. */
@@ -775,6 +784,7 @@ export interface FitIn {
   closeGaps?: number
   arcs?: number
   spline?: number
+  clean?: CleanIn
   detail?: number
   tolerance?: number
   alignAxes?: boolean
@@ -927,17 +937,21 @@ export interface FitDraftOut {
   given?: { fitted: number; points: Vec2[]; pieces: number[]; tolerance: number }[]
 }
 
-const fitOptionsOf = (fit: FitIn): FitOptions => ({
-  ...sanitizeFitOptions({
-    ...DEFAULT_FIT_OPTIONS,
-    ...(fit.detail !== undefined ? { detail: fit.detail } : {}),
-    ...(fit.alignAxes !== undefined ? { alignAxes: fit.alignAxes } : {}),
-    ...(fit.alignDegrees !== undefined ? { alignDegrees: fit.alignDegrees } : {}),
-    ...(fit.joinCorners !== undefined ? { joinCorners: fit.joinCorners } : {}),
-  }),
-  ...(fit.arcs !== undefined ? { arcs: fit.arcs } : {}),
-  ...(fit.spline !== undefined ? { spline: fit.spline } : {}),
-})
+const fitOptionsOf = (fit: FitIn): FitOptions => {
+  if (fit.clean !== undefined && (fit.arcs !== undefined || fit.spline !== undefined)) invalid('fit.clean reads each chain its own way — leave arcs and spline out.')
+  return {
+    ...sanitizeFitOptions({
+      ...DEFAULT_FIT_OPTIONS,
+      ...(fit.detail !== undefined ? { detail: fit.detail } : {}),
+      ...(fit.alignAxes !== undefined ? { alignAxes: fit.alignAxes } : {}),
+      ...(fit.alignDegrees !== undefined ? { alignDegrees: fit.alignDegrees } : {}),
+      ...(fit.joinCorners !== undefined ? { joinCorners: fit.joinCorners } : {}),
+    }),
+    ...(fit.arcs !== undefined ? { arcs: fit.arcs } : {}),
+    ...(fit.spline !== undefined ? { spline: fit.spline } : {}),
+    ...(fit.clean !== undefined ? { clean: { ...fit.clean } } : {}),
+  }
+}
 
 /** A section's cut, waited for where the worker is still taking it. */
 export async function sectionCut(id: number): Promise<SectionCut> {
@@ -1079,7 +1093,7 @@ export function givenOf(fit: FitIn): GivenChain[] | undefined {
 /** The station a fit asks to be fitted like, its profile read — refused
  *  with the cut's own options, which the station's pieces stand in for. */
 function likeOf(fit: FitIn): NonNullable<PreparedFit['like']> {
-  if (fit.arcs !== undefined || fit.spline !== undefined) invalid('fit.like takes its pieces from the sketch it names — leave arcs and spline out.')
+  if (fit.arcs !== undefined || fit.spline !== undefined || fit.clean !== undefined) invalid('fit.like takes its pieces from the sketch it names — leave arcs, spline and clean out.')
   const f = sketchNamed(fit.like!)
   const loop = stationLoop(f.sketch, f.name)
   if (typeof loop === 'string') invalid(`fit.like: ${loop}`)
@@ -1533,7 +1547,8 @@ function whyNot(chain: readonly Vec2[], tolerance: number | null, options: FitOp
   const tol = tolerance !== null ? { tolerance } : {}
   if (options.spline) return `A spline through ${Math.round(options.spline)} points needs twice as many slice points on the chain — it has ${chain.length}.`
   try {
-    if (options.arcs) arcsOfChain(chain, options.arcs, tol)
+    if (options.clean) cleanChain(chain, { ...options.clean, ...(tolerance !== null ? { cutTolerance: tolerance } : {}) })
+    else if (options.arcs) arcsOfChain(chain, options.arcs, tol)
     else segmentChain(chain, { detail: options.detail, ...tol })
     return 'It did not fit.'
   } catch (e) {

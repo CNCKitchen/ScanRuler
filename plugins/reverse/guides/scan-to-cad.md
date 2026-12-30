@@ -120,6 +120,7 @@ Deliverables next to the scan: `<part>_CAD.step`, `<part>_CAD.scanruler` (`proje
 | Model against scan, anywhere | `reverse_body_compare { bodies, range: T }` — `far`, `patches`, `within` for one region or one half; `skin: "outer"` on a shell not hollowed yet |
 | A thread | `reverse_thread_read` |
 | An outline to build from (an opening, a cut-out) | a sketch with `fit: { chains: { at }, within, accept }` → lines and arcs (the profile road); `reverse_section_outline { section, chain: { at } }`'s polygon only for a throw-away cutter |
+| A whole outline drawn clean — a plan, a silhouette, a profile mixing straight walls and freeform bends | a sketch with `fit: { chains, clean: {} }` (or `reverse_section_fit { clean: {} }` to read it first) → a line where it runs straight, one smooth piece per bend (the fewest tangent arcs, or a spline), corners only where it turns `cornerDeg` (15°) or more; `tolerance`, `minLine` (15 mm), `maxArcs` (3) tune it. A gentle curve comes back as one curve, never chords |
 | Floors, ceilings, ledge heights | `scan_heightmap { box, axis }` → a grid of heights, null where unseen |
 | The outline at several heights | `section_render { plane, offsets }` → one picture |
 | A slice against the model, seen | `section_render { section, frame? }` → a picture: the scan's points, the bodies' cut, the sketch's pieces with their ids, every point off the bodies by more than T in red; `gap` counts them (`inside` = the model stands proud, `outside` = it is short) and `overBox` frames the next look |

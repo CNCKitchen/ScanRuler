@@ -24,14 +24,16 @@ import { boxMissed, bridgedOf, chainsSpan, filterChains, type JoinedChain, joinC
 import { type Feature, type PlaneRef, type SketchFeature } from '../core/features'
 import { describePlaneRef, resolveAxis, resolvePlaneFrame } from '../core/resolve'
 import { candidatesOf, DEFAULT_LIMIT as CANDIDATE_LIMIT, DEFAULT_NET, type IntentNet, readPieces } from '../core/intent'
-import { arcsOfChain, chainsOfEdges, placeSegments, segmentChain } from '../core/segment'
-import { emptySketch, entityOf } from '../core/sketch'
+import { arcsOfChain, chainsOfEdges, type PlacedSegment, placeSegments, segmentChain } from '../core/segment'
+import { type CleanChain, cleanChain, placeClean } from '../core/cleanOutline'
+import { emptySketch, entityOf, type Sketch } from '../core/sketch'
 import { routePieces } from '../core/sweepRoute'
 import { readTeeth, type TeethRead } from '../core/teeth'
 import { traceTube, type TubeStation } from '../core/tubeTrace'
 import { elementOnSheet, elementOut, toDeg } from './reCommandAnswers'
 import { featureNamed, type Json, planeInput, planeOf, ready, type Ref, sketchNamed } from './reCommandCore'
-import { facingIn, featureRef, planeIn, skinIn, withinIn } from './reSchemas'
+import { cleanIn, facingIn, featureRef, planeIn, skinIn, withinIn } from './reSchemas'
+import type { CleanIn } from './reSketchInput'
 import { type ReverseSession, reverseSession } from './reSession'
 import { chainsOn, cutSpanWords, sectionCut, sidedOf, sidedOn, sideRuleOf, withinOf } from './reSketchInput'
 import { throughBand, type ThroughIn, throughOn } from './reThrough'
@@ -58,12 +60,26 @@ const netIn = obj(
 function piecesOut(cut: ReturnType<typeof segmentChain>, frame: SectionFrame, intent?: { net: IntentNet; datums: DatumTrace[]; limit?: number }) {
   const sk = emptySketch()
   const placed = placeSegments(sk, cut)
+  return piecesOfSketch(sk, placed, cut.segments.map((s) => s.points.length), frame, intent)
+}
+
+/** A clean outline's pieces (core/cleanOutline.ts) read as piecesOut reads
+ *  a cut's: a spline by its fit points, a loop of one arc as its circle. */
+function cleanPiecesOut(cut: CleanChain, frame: SectionFrame, intent?: { net: IntentNet; datums: DatumTrace[]; limit?: number }) {
+  const sk = emptySketch()
+  const placed = placeClean(sk, cut)
+  return piecesOfSketch(sk, placed, cut.pieces.map((p) => p.points.length), frame, intent)
+}
+
+/** Pieces placed on a scratch sketch, as the answer gives them: each with
+ *  its ends, size and evidence, on the sheet and in the world. */
+function piecesOfSketch(sk: Sketch, placed: readonly PlacedSegment[], counts: readonly number[], frame: SectionFrame, intent?: { net: IntentNet; datums: DatumTrace[]; limit?: number }) {
   const lift = (p: Vec2): Vec3 => [0, 1, 2].map((k) => round4(frame.origin[k] + p[0] * frame.basisU[k] + p[1] * frame.basisV[k])) as Vec3
   const v2 = (p: Vec2): Vec2 => [round4(p[0]), round4(p[1])]
   const readings = new Map(readPieces(sk.entities).map((r) => [r.id, r]))
   const pieces = placed.flatMap((o, i): Json[] => {
     const e = entityOf(sk, o.id)
-    const points = cut.segments[i]?.points.length ?? 0
+    const points = counts[i] ?? 0
     const read = readings.get(o.id)
     const evidence = read ? { residual: read.residual, sigma: read.sigma, nominal: read.nominal } : {}
     if (e?.kind === 'line') {
@@ -75,9 +91,17 @@ function piecesOut(cut: ReturnType<typeof segmentChain>, frame: SectionFrame, in
       const at = (t: number): Vec2 => [e.c[0] + e.r * Math.cos(t), e.c[1] + e.r * Math.sin(t)]
       return [{ id: o.id, kind: 'arc', center: v2(e.c), radius: round4(e.r), diameter: round4(2 * e.r), start: round4(e.start), sweep: round4(e.sweep), sweepDeg: round4(toDeg(e.sweep)), a: v2(at(e.start)), b: v2(at(e.start + e.sweep)), points, ...evidence, world: { center: lift(e.c), a: lift(at(e.start)), b: lift(at(e.start + e.sweep)) } }]
     }
+    if (e?.kind === 'circle') {
+      return [{ id: o.id, kind: 'circle', center: v2(e.c), radius: round4(e.r), diameter: round4(2 * e.r), points, ...evidence, world: { center: lift(e.c) } }]
+    }
+    if (e?.kind === 'spline') {
+      return [{ id: o.id, kind: 'spline', pts: e.pts.map(v2), ...(e.closed ? { closed: true } : {}), points, world: { pts: e.pts.map(lift) } }]
+    }
     return []
   })
-  return { pieces, candidates: intent ? candidatesOf(sk.entities, intent.datums, intent.net, [], intent.limit) : undefined }
+  // Relations are read between lines, arcs and circles; a spline has none to offer.
+  const read = sk.entities.filter((e) => e.kind !== 'spline')
+  return { pieces, candidates: intent ? candidatesOf(read, intent.datums, intent.net, [], intent.limit) : undefined }
 }
 
 /** What the evidence on a fitted piece and the candidates mean, for the
@@ -241,13 +265,13 @@ const IRREGULAR_SHARE = 0.05
 
 const OFF_SKETCH_MM = 0.01
 
-export const sectionFit: Command<{ section: Ref; chains?: number[]; detail?: number; tolerance?: number; candidates?: boolean; brief?: boolean; net?: { angleDeg?: number; mm?: number }; limit?: number; arcs?: number; within?: unknown; through?: ThroughIn; periodic?: boolean; plane?: Json | string } & SideIn & ChainFilter> = {
+export const sectionFit: Command<{ section: Ref; chains?: number[]; detail?: number; tolerance?: number; candidates?: boolean; brief?: boolean; net?: { angleDeg?: number; mm?: number }; limit?: number; arcs?: number; clean?: CleanIn; within?: unknown; through?: ThroughIn; periodic?: boolean; plane?: Json | string } & SideIn & ChainFilter> = {
   name: 'fit',
   title: 'Fit lines and arcs to a section',
   description:
     'A section’s chains cut into the lines and arcs they are, as Fit all chains cuts them for a sketch, without making one: per chain its pieces in order — a line by its ends, length, angleDeg (from the sheet’s +u) and leanDeg (off the nearest sheet axis), an arc by centre, radius, start and sweep (radians counter-clockwise from +u) — each also in world [x, y, z], with whether the chain closes, its points, scatter and tolerance. ' +
     EVIDENCE +
-    ' [u, v] are the section’s sheet, from the part’s centre; a sketch on the section counts from the world origin’s foot: its [u, v] is the sheet’s plus sketch.add. Without chains the longest are fitted (maxChains); the filters, within, skin and facing choose and trim them (each run a chain of its own); arcs: n fits each chain as n arcs; brief: true gives each piece short; periodic: true reads regular teeth. The same pieces as a sketch: reverse.feature.add { kind: "sketch", plane: { kind: "section", id }, sketch: { fit: {} } }. Changes nothing.',
+    ' [u, v] are the section’s sheet, from the part’s centre; a sketch on the section counts from the world origin’s foot: its [u, v] is the sheet’s plus sketch.add. Without chains the longest are fitted (maxChains); the filters, within, skin and facing choose and trim them (each run a chain of its own); arcs: n fits each chain as n arcs; clean reads each as a designer draws it (lines, one smooth piece per bend — arcs or a spline, given by its fit points pts — and corners only where it turns sharply; corners counts them); brief: true gives each piece short; periodic: true reads regular teeth. The same pieces as a sketch: reverse.feature.add { kind: "sketch", plane: { kind: "section", id }, sketch: { fit: {} } }. Changes nothing.',
   input: obj(
     {
       section: oneOf([int('The section’s id.', { minimum: 1 }), str('The section’s name.', { minLength: 1 })], 'The section, by id or name.'),
@@ -259,6 +283,7 @@ export const sectionFit: Command<{ section: Ref; chains?: number[]; detail?: num
       net: netIn,
       limit: int(`How many candidates per chain at most; ${CANDIDATE_LIMIT} by default.`, { minimum: 1 }),
       arcs: int('Each chain as this many arcs end to end, in place of the cut.', { minimum: 1, maximum: 8 }),
+      clean: cleanIn,
       within: withinIn('Only what of each chain lies in this box: min and max [u, v] mm on the section’s sheet (from the part’s centre, not a sketch’s [u, v]), or world: { min, max } in mm.'),
       through: oneOf(
         [bool('true: seen through ±1.5 mm about the section’s plane.'), obj({ depth: arr(num(), '[from, to], mm along the section’s normal from its plane.', { minItems: 2, maxItems: 2 }) }, ['depth'])],
@@ -274,8 +299,9 @@ export const sectionFit: Command<{ section: Ref; chains?: number[]; detail?: num
     ['section'],
   ),
   readOnly: true,
-  run: async ({ section, chains: which, detail, tolerance, candidates = true, brief = false, net, limit, arcs, within, through, skin, facing, closeGaps, minLength, maxLength, closedOnly, maxChains = FIT_MAX_CHAINS, periodic = false, plane }) => {
+  run: async ({ section, chains: which, detail, tolerance, candidates = true, brief = false, net, limit, arcs, clean, within, through, skin, facing, closeGaps, minLength, maxLength, closedOnly, maxChains = FIT_MAX_CHAINS, periodic = false, plane }) => {
     if (periodic && arcs !== undefined) invalid('periodic reads the chain as teeth, arcs as arcs end to end — give one of them.')
+    if (clean !== undefined && (periodic || arcs !== undefined)) invalid('clean reads each chain its own way — leave arcs and periodic out.')
     if (plane !== undefined && !periodic) invalid('plane names the sketch periodic gives its profile for — give periodic: true, or leave plane out.')
     const sec = findSection(section)
     // The sketch the teeth's profile is given in.
@@ -316,6 +342,12 @@ export const sectionFit: Command<{ section: Ref; chains?: number[]; detail?: num
       }
       try {
         const opts = { ...(detail !== undefined ? { detail } : {}), ...(tolerance !== undefined ? { tolerance } : {}) }
+        if (clean !== undefined) {
+          const cut = cleanChain(chain, { ...clean, ...(detail !== undefined ? { detail } : {}), ...(tolerance !== undefined ? { cutTolerance: tolerance } : {}) })
+          const fitted = cleanPiecesOut(cut, sec.frame, candidates && !brief ? { net: netOf(net), datums: datumTraces(sec.frame), limit } : undefined)
+          const pieces = brief ? fitted.pieces.map(briefPiece) : fitted.pieces
+          return { ...which, closed: cut.closed, points: cut.points.length, scatter: round4(cut.scatter), spacing: round4(cut.spacing), tolerance: round4(cut.tolerance), corners: cut.corners, pieces, ...(fitted.candidates ? { candidates: fitted.candidates } : {}) }
+        }
         const seg = arcs ? arcsOfChain(chain, arcs, opts) : segmentChain(chain, opts)
         const fitted = piecesOut(seg, sec.frame, candidates && !brief ? { net: netOf(net), datums: datumTraces(sec.frame), limit } : undefined)
         const pieces = brief ? fitted.pieces.map(briefPiece) : fitted.pieces

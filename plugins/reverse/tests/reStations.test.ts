@@ -358,7 +358,7 @@ describe('the stations of a moulded wing, end to end', () => {
     const twin = await run<{ inset: { by: number; moved: number; kept: number[] } }>('reverse.feature.add', { feature: { kind: 'sketch', name: 'Twin', plane: plane(5), sketch: { inset: { of: 'Wing 1', by: 2 } } } })
     expect(twin.inset).toMatchObject({ by: 2, kept: [50] })
     expect((await refused('reverse.feature.add', { feature: { kind: 'loft', sections: [plane(15), plane(25)], fit } })).message).toMatch(/fit\.like names/)
-    expect((await refused('reverse.feature.add', { feature: { kind: 'sketch', plane: plane(15), sketch: { fit: { like: 'Wing 1', arcs: 2 } } } })).message).toMatch(/leave arcs and spline out/)
+    expect((await refused('reverse.feature.add', { feature: { kind: 'sketch', plane: plane(15), sketch: { fit: { like: 'Wing 1', arcs: 2 } } } })).message).toMatch(/leave arcs, spline and clean out/)
     // Taken again in place, from the station as it stands.
     expect((await run<{ inset: { by: number; kept: number[] } }>('reverse.feature.update', { feature: 'Twin', set: { sketch: { inset: { of: 'Wing 1', by: 1 } } } })).inset).toMatchObject({ by: 1, kept: [50] })
   })

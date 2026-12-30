@@ -17,6 +17,7 @@ import { chamferLines, cornerLinesAt, filletLines } from '../core/filletCorner'
 import type { FitOptions } from '../core/fitOptions'
 import { symmetricPairs } from '../core/mirrorRelation'
 import { findRegions } from '../core/regions'
+import { cleanChain, placeClean } from '../core/cleanOutline'
 import { arcsOfChain, chainStatistics, detailLevels, type PlacedSegment, placeSegments, segmentChain } from '../core/segment'
 import { pointsInterpolant, type PointsRefit, pointsTolerance, refitOnPoints } from '../core/pointsFit'
 import { landEnd, type ShareCarrier, shareChain, type ShareReport, takeShared } from '../core/shareFit'
@@ -277,6 +278,19 @@ export function fitChain(
     const id = addEntity(sketch, { kind: 'spline', pts, ...(closed ? { closed: true } : {}), points, scatter: Math.max(tolerance ?? scatter, 1e-3) })
     fitted[index] = { order: [{ id, from: closed ? 'p0' : 'a', to: closed ? 'p0' : 'b' }], closed: false }
     return null
+  }
+  if (options.clean) {
+    // Lines, smooth bends and corners, joined as they meet: the corners are
+    // made here, tangent across every smooth join, so there is nothing for
+    // inferCorners to do.
+    try {
+      const cut = cleanChain(chain, { detail: options.detail, ...options.clean, ...(tolerance !== null ? { cutTolerance: tolerance } : {}) })
+      fitted[index] = { order: placeClean(sketch, cut), closed: cut.closed }
+      return null
+    } catch (e) {
+      if (!(e instanceof FitError)) throw e
+      return e.message
+    }
   }
   try {
     const cut = options.arcs ? arcsOfChain(chain, options.arcs, tolerance !== null ? { tolerance } : {}) : segmentChain(chain, { detail: options.detail, ...(tolerance !== null ? { tolerance } : {}) })

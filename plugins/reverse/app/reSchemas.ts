@@ -470,6 +470,18 @@ export const withinIn = (description: string, extra: Record<string, JsonSchema> 
 /** One skin of a thin wall, or the points that face a way: what a fit, an
  *  outline or a stack of the scan's cut keeps to (src/core/section/skin.ts).
  *  Out of the material is the scan's triangles' way out. */
+/** fit.clean, on a sketch’s fit and on reverse.section.fit — see core/cleanOutline.ts. */
+export const cleanIn = obj(
+  {
+    tolerance: num('mm a piece may miss its points by: a line holds every point within it, a bend’s arcs every one of theirs. The cut’s wave tolerance (what it lets a wall wander and still be one line) by default.', { exclusiveMinimum: 0 }),
+    cornerDeg: num('A join turning at least this far is a corner, degrees; 15 by default. Under it the outline runs on smooth.', { exclusiveMinimum: 0, maximum: 179 }),
+    minLine: num('The shortest straight stretch taken as a line, mm; forty tolerances and 15 mm at least by default. Lower it for a small part whose flats are short.', { exclusiveMinimum: 0 }),
+    maxArcs: int('The most tangent arcs a bend is read as before it is one spline; 3 by default.', { minimum: 1, maximum: 8 }),
+  },
+  [],
+  'Each chain read as a designer draws it, in place of the cut: a line where it runs straight (every point within tolerance over minLine), one smooth piece where it bends — the fewest tangent arcs that hold it, or a spline where maxArcs do not — and a corner only where it turns cornerDeg or more. A gentle curve of large radius is one arc, not a run of chords; a rounded corner is an arc tangent to both sides. Pieces are joined end to end, tangent across every smooth join, free at the corners. {} takes every default.',
+)
+
 export const skinIn = enumOf(
   ['outer', 'inner'],
   'One skin of a thin wall, each run of it a chain of its own (run): outer — the skin the part shows; inner — the wall’s other side.',
@@ -510,6 +522,7 @@ export const fitIn = obj(
     detail: num('How fine the cut is: 0 (few, long pieces) to 1 (every small feature its own piece); 0.5 by default.', { minimum: 0, maximum: 1 }),
     arcs: int('Each chain as this many arcs end to end, in place of the cut — for a curve the cut makes otherwise: two tangent arcs of a near radius it takes for one, a long shallow curve it takes for lines. The breaks go where the arcs sit closest on the points; take tangent between them from the candidates. Give chains with it: the chain of the curve alone.', { minimum: 1, maximum: 8 }),
     spline: int('Each chain as one spline through this many fit points, in place of the cut — a freeform outline, a blend no run of arcs holds: the points start evenly along the chain (round it, closed) and the solver settles the curve onto the slice. Give chains with it, and more points where the outline bends more; fitted names the one piece.', { minimum: 2, maximum: 64 }),
+    clean: cleanIn,
     tolerance: num('Millimetres a piece may miss its points by; left out, the chain’s own scatter says.', { exclusiveMinimum: 0 }),
     alignAxes: bool('Lay lines that run nearly along the sheet’s axes exactly along them (within alignDegrees, 3 by default), and merge the pieces of one wall into one line; off by default.'),
     alignDegrees: num('', { minimum: 0.5, maximum: 10 }),
