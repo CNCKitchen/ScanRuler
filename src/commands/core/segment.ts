@@ -49,15 +49,31 @@ interface SegmentIn {
 }
 
 /** The last segmentation, kept for a follow-up `mark` with the same
- *  options on the scan as it stood. */
-let last: { key: string; result: Segmentation } | null = null
+ *  options on the scan as it stood — and for its regions to be taken up by
+ *  id (segmentedRegion) while the scan stands as it did. */
+let last: { key: string; scan: string; result: Segmentation } | null = null
+
+/** The scan as it stands: its version and where the alignment has put it. */
+function scanKey(): string {
+  const s = useStore.getState()
+  const version = commandHost().session.clientRef.current?.scanVersion ?? -1
+  return JSON.stringify({ version, pose: s.appliedAlignment })
+}
 
 /** What the result depends on: the options, the scan, and where the
  *  alignment has put it. */
 function cacheKey(options: object): string {
-  const s = useStore.getState()
-  const version = commandHost().session.clientRef.current?.scanVersion ?? -1
-  return JSON.stringify({ options, version, pose: s.appliedAlignment })
+  return JSON.stringify({ options, scan: scanKey() })
+}
+
+/** A region of the last scan.segment, by its id there (1 the largest): its
+ *  plane and its vertices — refused when none was run on the scan as it
+ *  stands now, or there is no such region. */
+export function segmentedRegion(id: number): { region: SegmentedPlane; vertices: Uint32Array } {
+  if (!last || last.scan !== scanKey()) throw new CommandError('invalid_state', 'No scan.segment has been run on the scan as it stands — run scan.segment first, then name a region by its id.')
+  const { regions, vertices, offsets } = last.result
+  if (!Number.isInteger(id) || id < 1 || id > regions.length) throw new CommandError('invalid_input', `There is no region ${id} — the last scan.segment found ${regions.length}.`)
+  return { region: regions[id - 1], vertices: vertices.subarray(offsets[id - 1], offsets[id]) }
 }
 
 const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -175,7 +191,7 @@ const segment: Command<SegmentIn> = {
     else {
       ctx.progress('Growing planar regions over the scan…')
       result = await client.segment(options)
-      last = { key, result }
+      last = { key, scan: scanKey(), result }
     }
     const { regions } = result
     // Each vertex is in one region, so the regions' points together are

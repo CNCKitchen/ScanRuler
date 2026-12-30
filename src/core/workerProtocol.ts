@@ -160,6 +160,9 @@ export type WorkerRequest =
    *  stands — see geometry/centroid. With `vertices`, a surface marked by
    *  hand, the centroid of that surface instead. */
   | { type: 'centroid'; requestId: number; vertices?: Uint32Array }
+  /** Where these scan vertices stand, x y z each, in the order given —
+   *  a region's points read on the page (scan.segment's regions). */
+  | { type: 'vertex-positions'; requestId: number; vertices: Uint32Array }
   /** The mirror plane the scan matches itself across, refined from a seed
    *  plane or, without one, from the scan's principal planes — see
    *  core/symmetry. With `vertices`, only the marked surface is sampled and
@@ -383,6 +386,7 @@ export type WorkerResponse =
   /** The polylines a plane cuts off the scan, in scan coordinates. */
   | { type: 'section-ok'; requestId: number; points: Float32Array; offsets: Uint32Array; normals?: Float32Array; shadow?: ShadowShape }
   | { type: 'centroid-ok'; requestId: number; result: MeshCentroid }
+  | { type: 'vertex-positions-ok'; requestId: number; positions: Float32Array }
   | { type: 'symmetry-ok'; requestId: number; result: SymmetryPlane }
   | { type: 'flood-ok'; requestId: number; vertices: Uint32Array }
   | { type: 'plane-region-ok'; requestId: number; result: PlaneRegionReport }

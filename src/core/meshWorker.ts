@@ -812,6 +812,27 @@ function handle(msg: Exclude<WorkerRequest, { type: 'align-abort' }>): void {
     return
   }
 
+  if (msg.type === 'vertex-positions') {
+    if (!graph) {
+      post({ type: 'error', requestId: msg.requestId, ...said(words('worker.noModel')) })
+      return
+    }
+    try {
+      checkVertices(msg.vertices, graph.vertexCount)
+      const positions = new Float32Array(msg.vertices.length * 3)
+      for (let i = 0; i < msg.vertices.length; i++) {
+        const v = msg.vertices[i] * 3
+        positions[3 * i] = graph.positions[v]
+        positions[3 * i + 1] = graph.positions[v + 1]
+        positions[3 * i + 2] = graph.positions[v + 2]
+      }
+      post({ type: 'vertex-positions-ok', requestId: msg.requestId, positions }, [positions.buffer])
+    } catch (e) {
+      post({ type: 'error', requestId: msg.requestId, ...errorOf(e) })
+    }
+    return
+  }
+
   if (msg.type === 'centroid') {
     if (!graph) {
       post({ type: 'error', requestId: msg.requestId, ...said(words('worker.noModel')) })

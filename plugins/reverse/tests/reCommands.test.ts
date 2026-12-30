@@ -818,9 +818,10 @@ describe('what an agent’s client is shown', () => {
     type Out = { schema: Record<string, unknown>; refs?: Record<string, { chars: number; what: string }> }
     const size = (o: Out) => JSON.stringify(o).length
     // Issue 104 added the planes by points (through three, through a point
-    // square to a normal, through a round face's axis): 5.1 k → 6.2 k.
+    // square to a normal, through a round face's axis): 5.1 k → 6.2 k; a
+    // flat region of the scan (scan.segment) as a plane: 6.2 k → 6.7 k.
     const plane = await run<Out>('reverse.feature.schema', { kind: 'sketch', field: 'plane' })
-    expect(size(plane)).toBeLessThan(6_500)
+    expect(size(plane)).toBeLessThan(7_000)
     expect(plane.refs!.face.what).toBe('A face of the body')
     const cut = await run<Out>('reverse.feature.schema', { kind: 'cutPlane' })
     expect(size(cut)).toBeLessThan(5_000)

@@ -1147,6 +1147,7 @@ export const sketchEdit: Command<{ sketch: Ref; add?: Json; remove?: { pieces?: 
         ...(fit?.junctions ? { junctions: fit.junctions } : {}),
         ...(fit?.corners ? { corners: fit.corners } : {}),
         ...(fit?.through ? { through: fit.through } : {}),
+        ...(fit?.region ? { region: fit.region } : {}),
         ...(projected ? { projected: projected.projected, ...(projected.skipped > 0 ? { skipped: projected.skipped } : {}) } : {}),
         moved,
         ...(far ? { movedFar: far } : {}),
