@@ -7,7 +7,7 @@ import { addScaled, cross, normalize } from '../../../src/core/vec'
 import type { Vec3 } from '../../../src/core/types'
 import type { Primitive } from './features'
 import type { ReKernel } from './kernel'
-import type { LoopPiece, Shape } from './kernelTypes'
+import type { LoopPiece, Profile, Shape } from './kernelTypes'
 import { arcPiece, rectangleLoop } from './loops'
 
 /** A solid cylinder about the axis through `origin`, from `from` to `to`
@@ -23,8 +23,56 @@ export function cylinderSolid(k: ReKernel, origin: Vec3, axis: Vec3, radius: num
   }
 }
 
-/** The solid an extracted element becomes. */
-export function primitiveSolid(k: ReKernel, p: Primitive): Shape {
+/** How far past the block's ends a hole's own block reaches, mm, so its
+ *  cut takes the ends clean. */
+const HOLE_REACH_MM = 1
+
+/** One region of a prism stood up: the face of its outline and holes,
+ *  extruded — or, where that face does not make a closed solid (holes that
+ *  touch each other or the outline, which one face cannot hold), the
+ *  outline's block with every hole's block cut from it, which the kernel's
+ *  booleans can. `mended` is told when the second way was taken. */
+function prismRegion(k: ReKernel, profile: Profile, n: Vec3, from: number, to: number, mended: () => void): Shape {
+  try {
+    const face = k.face(profile)
+    try {
+      const block = k.extrude(face, n, from, to)
+      if (k.isClosedSolid(block)) return block
+      k.release(block)
+    } finally {
+      k.release(face)
+    }
+  } catch {
+    // Taken the other way below.
+  }
+  if (profile.holes.length === 0) throw new Error('The outline does not close into a face.')
+  mended()
+  const stand = (loop: LoopPiece[], a: number, b: number): Shape => {
+    const face = k.face({ outer: loop, holes: [] })
+    try {
+      return k.extrude(face, n, a, b)
+    } finally {
+      k.release(face)
+    }
+  }
+  const outer = stand(profile.outer, from, to)
+  const holes = profile.holes.map((h) => stand(h, from - HOLE_REACH_MM, to + HOLE_REACH_MM))
+  try {
+    const tool = holes.length === 1 ? holes[0] : k.fuseAll(holes)
+    try {
+      return k.cut(outer, tool)
+    } finally {
+      if (tool !== holes[0]) k.release(tool)
+    }
+  } finally {
+    k.release(outer)
+    for (const h of holes) k.release(h)
+  }
+}
+
+/** The solid an extracted element becomes. `note` hears what was done to
+ *  make a shadow's block stand, for the step's warning. */
+export function primitiveSolid(k: ReKernel, p: Primitive, note: (said: string) => void = () => {}): Shape {
   switch (p.kind) {
     case 'slab': {
       const u = normalize(p.basisU) ?? [1, 0, 0]
@@ -70,16 +118,12 @@ export function primitiveSolid(k: ReKernel, p: Primitive): Shape {
     case 'prism': {
       // Each region stood up on its own, the blocks joined into one body.
       const n = normalize(p.dir) ?? [0, 0, 1]
+      for (const said of p.notes ?? []) note(said)
       const blocks: Shape[] = []
+      let cutApart = 0
       try {
-        for (const profile of p.profiles) {
-          const face = k.face(profile)
-          try {
-            blocks.push(k.extrude(face, n, p.from, p.to))
-          } finally {
-            k.release(face)
-          }
-        }
+        for (const profile of p.profiles) blocks.push(prismRegion(k, profile, n, p.from, p.to, () => cutApart++))
+        if (cutApart > 0) note(`${cutApart === 1 ? 'A region' : `${cutApart} regions`} of the shadow had holes touching each other or the outline, which one face cannot hold: each was built as its outline's block with the holes' blocks cut from it.`)
         if (blocks.length === 1) return blocks.pop()!
         return k.fuseAll(blocks)
       } finally {

@@ -679,6 +679,7 @@ export function FeatureEditor() {
             </p>
           )}
           {chosen?.fit?.kind === 'plane' && <Num label="Thickness" testId="extract-thickness" slot="thickness" value={d.thickness} nominal="length" onCommit={(v) => set({ thickness: Math.abs(v) })} hint="A plane becomes a slab this thick, centred on it" />}
+          {shadow && <Num label="Smallest hole" testId="extract-min-hole" slot="minHole" value={d.minHole ?? 0} nominal="length" onCommit={(v) => set({ minHole: Math.max(0, v) })} hint="Holes of less area than a circle this wide are left out — the see-throughs a scan's markers leave. 0 keeps every hole." />}
           <OpFields op={d.op} canCut={targets.length > 0} testPrefix="extract" onOp={(op) => set({ op })} />
         </>
       )

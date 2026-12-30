@@ -6,13 +6,14 @@
 
 import type { Vec2 } from '../../../src/core/flat/types'
 import type { SectionFrame } from '../../../src/core/section/frame'
-import { type ShadowPiece, type ShadowShape, shadowRegions } from '../../../src/core/section/shadow'
+import type { ShadowPiece, ShadowShape } from '../../../src/core/section/shadow'
 import type { Vec3 } from '../../../src/core/types'
 import { dot, sub } from '../../../src/core/vec'
 import type { Primitive } from './features'
 import type { LoopPiece, Profile } from './kernelTypes'
 import { liftPoint } from './profiles'
 import { type AnchorAt, addConstraint, addEntity, arcThrough, emptySketch, type Sketch } from './sketch'
+import { mendedWords, mendShadow, type SheetPiece } from './shadowMend'
 
 /** What a section is to an Extract or a sketch: its kind and, once the
  *  worker has taken it, the shadow's shape. */
@@ -36,27 +37,30 @@ function midOf(p: Exclude<ShadowPiece, { kind: 'circle' }>): Vec2 {
   return [p.center[0] + p.radius * Math.cos(a), p.center[1] + p.radius * Math.sin(a)]
 }
 
-function loopIn(frame: SectionFrame, pieces: readonly ShadowPiece[]): LoopPiece[] {
+function loopIn(frame: SectionFrame, pieces: readonly SheetPiece[]): LoopPiece[] {
   return pieces.map((p): LoopPiece => {
-    if (p.kind === 'circle') return { kind: 'circle', center: liftPoint(frame, p.center), normal: frame.normal, radius: p.radius }
-    if (p.kind === 'line') return { kind: 'line', a: liftPoint(frame, p.from), b: liftPoint(frame, p.to) }
-    return { kind: 'arc', a: liftPoint(frame, p.from), m: liftPoint(frame, midOf(p)), b: liftPoint(frame, p.to) }
+    if (p.kind === 'circle') return { kind: 'circle', center: liftPoint(frame, p.c), normal: frame.normal, radius: p.r }
+    if (p.kind === 'line') return { kind: 'line', a: liftPoint(frame, p.a), b: liftPoint(frame, p.b) }
+    return { kind: 'arc', a: liftPoint(frame, p.a), m: liftPoint(frame, p.m), b: liftPoint(frame, p.b) }
   })
 }
 
 /** The shadow as the solid an Extract makes: each outer loop with its
  *  holes, standing along the normal through the part's thickness — the
- *  block the section draws and writes to STEP — or why there is none. */
-export function shadowPrimitive(sec: ShadowSource | undefined): Primitive | string {
+ *  block the section draws and writes to STEP — or why there is none. The
+ *  loops are mended first (shadowMend.ts), holes of less area than a Ø
+ *  `minHole` mm circle left out, and the prism's notes say what was done. */
+export function shadowPrimitive(sec: ShadowSource | undefined, minHole = 0): Primitive | string {
   if (!sec) return 'The section this body is taken from is gone.'
   if (sec.kind !== 'shadow') return `${sec.name ?? 'That section'} is a cut — only a shadow section stands as a body.`
   const sh = sec.cut?.shadow
   if (!sh) return `${sec.name ?? 'The shadow'} is still being taken — the body is built once it is.`
-  const regions = shadowRegions(sh)
+  const { regions, mended } = mendShadow(sh, minHole)
   if (regions.length === 0) return `${sec.name ?? 'The shadow'} has no outline.`
   if (!(sh.extent.max - sh.extent.min > MIN_THICKNESS_MM)) return `${sec.name ?? 'The shadow'} has no thickness to stand through.`
-  const profiles: Profile[] = regions.map((r) => ({ outer: loopIn(sh.frame, r.outer.pieces), holes: r.holes.map((h) => loopIn(sh.frame, h.pieces)) }))
-  return { kind: 'prism', profiles, dir: sh.frame.normal, from: sh.extent.min, to: sh.extent.max }
+  const profiles: Profile[] = regions.map((r) => ({ outer: loopIn(sh.frame, r.outer), holes: r.holes.map((h) => loopIn(sh.frame, h)) }))
+  const said = mendedWords(sec.name ?? 'The shadow', mended, minHole)
+  return { kind: 'prism', profiles, dir: sh.frame.normal, from: sh.extent.min, to: sh.extent.max, ...(said ? { notes: [said] } : {}) }
 }
 
 function toSheet(frame: SectionFrame, p: Vec3): Vec2 {

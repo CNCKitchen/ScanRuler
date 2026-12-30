@@ -297,7 +297,7 @@ export function resolveFeatures(
       // and one given an assumed Ø is a body that wide.
       // A shadow section stands as the block it draws.
       const element = ctx.elements.find((e) => e.id === f.element)
-      const primitive = f.section !== undefined ? shadowPrimitive(ctx.sections.find((s) => s.id === f.section)) : primitiveOf(element?.fit && drawnFit(element.fit, element.assumed, element.extend), f.thickness)
+      const primitive = f.section !== undefined ? shadowPrimitive(ctx.sections.find((s) => s.id === f.section), f.minHole ?? 0) : primitiveOf(element?.fit && drawnFit(element.fit, element.assumed, element.extend), f.thickness)
       if (typeof primitive === 'string') failed(f, primitive)
       else steps.push({ kind: 'extract', id: f.id, name: f.name, primitive, op: f.op, target: f.target })
       continue
