@@ -2662,7 +2662,7 @@ export class Builder {
             wall ??= this.betweenFragments(fragments, against)
             if (wall.crossed) throw new Error(crossedWords)
             kept = wall.kept
-          } else kept = this.keepFragments(fragments, step, false, within?.wall)
+          } else kept = this.keepFragments(fragments, step, false, within?.wall, against)
         } catch (e) {
           for (const f of fragments) k.release(f)
           if (within) k.release(...within.outer)
@@ -3012,10 +3012,13 @@ export class Builder {
    *  of its faces' sample points within the tolerance of the scan is at
    *  least the overlap — the fragment of a pocket has the pocket's roof
    *  where the scan has its floor, and falls out. */
-  private keepFragments(fragments: readonly Shape[], step: Extract<BuildStep, { kind: 'split' }>, sheet = false, leaveOut?: (p: Vec3) => boolean): Shape[] {
+  private keepFragments(fragments: readonly Shape[], step: Extract<BuildStep, { kind: 'split' }>, sheet = false, leaveOut?: (p: Vec3) => boolean, cutBy?: readonly Shape[]): Shape[] {
     const k = this.kernel
     const scan = this.scan
     if (step.keep === 'scan' && scan) {
+      // A body cut by a skin: the side behind it, read off the cut faces.
+      const behind = !sheet && cutBy && cutBy.length > 0 ? this.behindTheSkin(fragments, cutBy, step.tolerance, leaveOut) : null
+      if (behind) return behind
       const kept: Shape[] = []
       for (const f of fragments) {
         const share = this.onScanShare(f, step.tolerance, { leaveOut })
@@ -3027,6 +3030,106 @@ export class Builder {
     const sizes = fragments.map((f) => (sheet ? k.surfaceArea(f) : k.volume(f)))
     const pick = step.keep === 'smallest' ? sizes.indexOf(Math.min(...sizes)) : sizes.indexOf(Math.max(...sizes))
     return pick >= 0 ? [fragments[pick]] : []
+  }
+
+  /**
+   * keep "scan" for a body split by skins (`tools`): the fragments the
+   * skin's scan faces away from — the material behind a lens, under a
+   * cover's outer skin. Each fragment's cut faces (those lying on a tool,
+   * told by a point in each face) are sampled as onScanShare samples a
+   * shape; where a sample has the scan within `tolerance`, the cut face's
+   * outward normal there is set against the scan's. A fragment whose cut
+   * faces agree with the scan stands behind the skin and is kept. Judged
+   * whole instead, a fragment cut by a skin fitted over part of the body
+   * and carried on to its sides had a small share on the scan on either
+   * side, and the split kept nothing. Null when the cut faces meet no
+   * scan to judge by, or no fragment clearly stands behind them: the
+   * caller judges by the whole fragments then.
+   */
+  private behindTheSkin(fragments: readonly Shape[], tools: readonly Shape[], tolerance: number, leaveOut?: (p: Vec3) => boolean): Shape[] | null {
+    const scan = this.scan
+    if (!scan || fragments.length < 2) return null
+    const k = this.kernel
+    const hit = emptyHit()
+    const facing: number[] = []
+    let judged = 0
+    for (const f of fragments) {
+      const diagonal = diagonalOf(k, f)
+      const hair = Math.max(0.01, 1e-4 * diagonal)
+      const mesh = k.mesh(f, meshDeflection(diagonal) * 4, undefined, { copy: true })
+      const p = mesh.positions
+      const nrm = mesh.normals
+      const tris = mesh.indices.length / 3
+      const areas = new Float64Array(tris)
+      // A point in each face — its largest triangle's centroid — tells
+      // whether the face lies on a tool.
+      const largest = new Map<number, number>()
+      for (let t = 0; t < tris; t++) {
+        const a = mesh.indices[t * 3] * 3, b = mesh.indices[t * 3 + 1] * 3, c = mesh.indices[t * 3 + 2] * 3
+        const n = cross([p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]], [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]])
+        areas[t] = Math.hypot(n[0], n[1], n[2]) / 2
+        const face = mesh.faceHash ? mesh.faceHash[t] : 0
+        const best = largest.get(face)
+        if (best === undefined || areas[t] > areas[best]) largest.set(face, t)
+      }
+      // Each cut face with the sign that turns its mesh normal outward:
+      // the winding of a face the split made can face into the fragment,
+      // so a point a little along the normal is asked of the solid itself
+      // — outside it, the normal is outward.
+      const cut = new Map<number, number>()
+      for (const [face, t] of largest) {
+        const a = mesh.indices[t * 3] * 3, b = mesh.indices[t * 3 + 1] * 3, c = mesh.indices[t * 3 + 2] * 3
+        const centroid: Vec3 = [(p[a] + p[b] + p[c]) / 3, (p[a + 1] + p[b + 1] + p[c + 1]) / 3, (p[a + 2] + p[b + 2] + p[c + 2]) / 3]
+        if (!tools.some((tool) => k.distanceToPoint(tool, centroid) <= hair)) continue
+        const n = normalize([(nrm[a] + nrm[b] + nrm[c]) / 3, (nrm[a + 1] + nrm[b + 1] + nrm[c + 1]) / 3, (nrm[a + 2] + nrm[b + 2] + nrm[c + 2]) / 3])
+        if (!n) continue
+        const step = Math.max(10 * hair, 5e-3 * diagonal)
+        const ahead = k.distanceToPoint(f, addScaled(centroid, n, step))
+        const behind = k.distanceToPoint(f, addScaled(centroid, n, -step))
+        cut.set(face, ahead >= behind ? 1 : -1)
+      }
+      let whole = 0
+      const signOf = (t: number) => cut.get(mesh.faceHash ? mesh.faceHash[t] : 0)
+      for (let t = 0; t < tris; t++) if (signOf(t) !== undefined) whole += areas[t]
+      let agree = 0
+      let on = 0
+      if (whole > 0) {
+        const perArea = SPLIT_SAMPLES / whole
+        let due = 0
+        for (let t = 0; t < tris; t++) {
+          const sign = signOf(t)
+          if (!(areas[t] > 0) || sign === undefined) continue
+          const before = Math.floor(due)
+          due += areas[t] * perArea
+          const count = Math.floor(due) - before
+          const ia = mesh.indices[t * 3], ib = mesh.indices[t * 3 + 1], ic = mesh.indices[t * 3 + 2]
+          for (let i = 0; i < count; i++) {
+            let u = count === 1 ? 1 / 3 : halton(i + 1, 2)
+            let v = count === 1 ? 1 / 3 : halton(i + 1, 3)
+            if (u + v > 1) {
+              u = 1 - u
+              v = 1 - v
+            }
+            const w = 1 - u - v
+            const at = (arr: Float32Array, j: number) => w * arr[ia * 3 + j] + u * arr[ib * 3 + j] + v * arr[ic * 3 + j]
+            const q: Vec3 = [at(p, 0), at(p, 1), at(p, 2)]
+            if (leaveOut?.(q)) continue
+            if (!scan.closest(q[0], q[1], q[2], hit, tolerance)) continue
+            const n = normalize([at(nrm, 0), at(nrm, 1), at(nrm, 2)])
+            if (!n) continue
+            agree += sign * (n[0] * hit.nx + n[1] * hit.ny + n[2] * hit.nz)
+            on++
+          }
+        }
+      }
+      if (on > 0) judged++
+      facing.push(on > 0 ? agree / on : 0)
+    }
+    if (judged === 0) return null
+    // Behind the skin: the cut faces turned the way the scan's are, well
+    // clear of a face that grazes it.
+    const kept = fragments.filter((_, i) => facing[i] > 0.5)
+    return kept.length > 0 && kept.length < fragments.length ? kept : null
   }
 
   /**
