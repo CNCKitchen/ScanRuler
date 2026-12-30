@@ -155,9 +155,9 @@ hand and deleted.
    marking a row of triangles further out or back in, stopping at a sharp
    edge: from the floor of a debossed letter, one **Expand** adds its walls
    and nothing of the face around it. Marked surface turns orange, and
-   what is orange is what goes. The right button rubs out, **Erase** makes the left do the
-   same, and **Esc** or **Navigate** gives the camera its drags back without
-   losing what is marked.
+   what is orange is what goes. Holding **Alt** rubs out, and so does **Erase**; the right
+   button still moves the view, and **Esc** or **Navigate** gives the camera
+   its left-drag back without losing what is marked.
 2. **Delete marked surface…** asks first, with how many points are marked;
    **Delete** (or **Enter**) takes them off the copy, **Keep it** (or
    **Esc**) leaves it as it is.

@@ -911,7 +911,7 @@ export class SceneManager {
 
   /** What lights under the cursor, in order: the layers' and the viewport's
    *  own — the grips, which never light while a marking gesture is armed
-   *  (both plain drags are the brush's then), and a measured element on
+   *  (the plain left-drag is the brush's then), and a measured element on
    *  offer. */
   private hoverSteps(): { covers: boolean; layer?: SceneLayer; hover: (at: { x: number; y: number } | null, covered: boolean) => boolean }[] {
     const steps: { order: number; covers: boolean; layer?: SceneLayer; hover: (at: { x: number; y: number } | null, covered: boolean) => boolean }[] = [

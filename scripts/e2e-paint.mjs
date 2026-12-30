@@ -16,6 +16,7 @@ import {
   canvasRect,
   check,
   click,
+  drag,
   finish,
   launchApp,
   loadScan,
@@ -43,16 +44,18 @@ const markedCount = () =>
 // nothing is marked yet, not that the fit gave up.
 const paintPreviewReady = () => previewReady(page, { tries: 80, watchStatus: false })
 
-/** A short stroke centred on (x, y): press, wiggle, release. The right button
- *  rubs out, the left lays down. */
-async function stroke(x, y, { button = 'left' } = {}) {
+/** A short stroke centred on (x, y): press, wiggle, release. With Alt it
+ *  rubs out; on the right button it is the camera's. */
+async function stroke(x, y, { button = 'left', alt = false } = {}) {
   await page.mouse.move(x - 10, y - 6)
+  if (alt) await page.keyboard.down('Alt')
   await page.mouse.down({ button })
   for (const [dx, dy] of [[-4, -2], [2, 2], [8, 4], [12, -2], [6, -6]]) {
     await page.mouse.move(x + dx, y + dy)
     await sleep(16)
   }
   await page.mouse.up({ button })
+  if (alt) await page.keyboard.up('Alt')
   await sleep(250)
 }
 
@@ -165,13 +168,22 @@ check(
 )
 
 // A second stroke beside the first adds to the marking rather than replacing
-// it, and the right button takes it away again.
+// it, and Alt takes it away again.
 await stroke(hit[0] + 14, hit[1] + 10)
 const afterSecond = await markedCount()
 check(afterSecond > afterFirst, `a second stroke adds to the marking (${afterFirst} → ${afterSecond})`)
-await stroke(hit[0] + 14, hit[1] + 10, { button: 'right' })
+await stroke(hit[0] + 14, hit[1] + 10, { alt: true })
 const afterErase = await markedCount()
-check(afterErase < afterSecond, `right-drag rubs the marking out (${afterSecond} → ${afterErase})`)
+check(afterErase < afterSecond, `Alt-drag rubs the marking out (${afterSecond} → ${afterErase})`)
+
+// The right button is the camera's with the brush in hand: it pans, there and
+// back, and the marking stays as it is.
+const beforePan = await shot()
+await drag(page, hit, [hit[0] + 90, hit[1]], { button: 'right' })
+const panned = await pixelDiff(page, beforePan, await shot())
+check(panned > 1, `right-drag pans with the brush armed (${panned.toFixed(1)}% of the picture)`)
+await drag(page, [hit[0] + 90, hit[1]], hit, { button: 'right' })
+check((await markedCount()) === afterErase, 'and leaves the marking alone')
 
 check(await paintPreviewReady(), 'the fit is still ready after editing the marking')
 
@@ -213,8 +225,8 @@ await clearMarking()
 await line(lineFrom, lineTo, { wander: true })
 check((await markedCount()) === lineCount, 'the way the cursor went between press and release does not count')
 
-await line(lineFrom, lineTo, { button: 'right' })
-check((await markedCount()) === 0, 'the right button rubs the same line out')
+await line(lineFrom, lineTo, { key: 'Alt' })
+check((await markedCount()) === 0, 'Alt rubs the same line out')
 
 await click(page, '[data-test="mark-straight"]')
 await line(lineFrom, lineTo, { key: 'Control', wander: true })

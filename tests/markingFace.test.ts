@@ -26,7 +26,7 @@ function cube(): THREE.BufferGeometry {
 
 /** A marking over the cube, with the triangle a click lands on said outright
  *  — which surface a ray meets is not on trial. */
-function rig(brush: Partial<PaintBrush> = {}) {
+function rig(brush: Partial<PaintBrush> = {}, navigates = false) {
   const listeners: Record<string, (e: PointerEvent) => void> = {}
   const element = () => ({ setAttribute: vi.fn(), append: vi.fn(), remove: vi.fn(), style: { display: '', setProperty: vi.fn() } })
   vi.stubGlobal('document', {
@@ -57,7 +57,7 @@ function rig(brush: Partial<PaintBrush> = {}) {
     invalidate: vi.fn(),
     wake: vi.fn(),
     claimDrag: vi.fn(),
-    navigates: () => false,
+    navigates: () => navigates,
     requestHover: vi.fn(),
     onPaintChange: vi.fn(),
   } as unknown as MarkingContext
@@ -73,6 +73,14 @@ function rig(brush: Partial<PaintBrush> = {}) {
       under = t
       const taken = marking.handlePointerDown(event(more))
       listeners.pointerup(event({ buttons: 0, ...more }))
+      return taken
+    },
+    /** A press on triangle `t` that goes `by` pixels and comes back. */
+    dragRight: (t: number, by: number) => {
+      under = t
+      const taken = marking.handlePointerDown(event({ button: 2, buttons: 2 }))
+      listeners.pointermove(event({ button: -1, buttons: 2, clientX: 5 + by }))
+      listeners.pointerup(event({ button: 2, buttons: 0 }))
       return taken
     },
     marked: () => Array.from(regions.paintedVertices()),
@@ -141,6 +149,17 @@ describe('the Face gesture', () => {
     r.click(6, { button: 2 })
     // y = 1 is gone: what is left is the side across from it.
     expect(r.marked()).toEqual([0, 1, 4, 5])
+  })
+
+  it('shares the right button with the camera: a click rubs out, a drag does not', () => {
+    const r = rig({}, true)
+    r.click(0)
+    expect(r.dragRight(0, 40)).toBe(false)
+    expect(r.marked()).toEqual([0, 1, 2, 3])
+    // Within a click's wobble; the press is still the camera's as well.
+    expect(r.dragRight(0, 3)).toBe(false)
+    expect(r.marked()).toEqual([])
+    expect(r.onPaintChange).toHaveBeenCalledTimes(2)
   })
 
   it('marks nothing off the part', () => {

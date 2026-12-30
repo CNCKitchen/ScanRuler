@@ -53,7 +53,7 @@ function rig(brush: Partial<PaintBrush> = {}, navigates = false) {
     onPaintChange: ctx.onPaintChange,
     press: (x: number, y: number, more?: Partial<PointerEvent>) => marking.handlePointerDown(event(x, y, more)),
     move: (x: number, y: number) => listeners.pointermove(event(x, y)),
-    release: (x: number, y: number) => listeners.pointerup(event(x, y, { buttons: 0 })),
+    release: (x: number, y: number, more?: Partial<PointerEvent>) => listeners.pointerup(event(x, y, { buttons: 0, ...more })),
   }
 }
 
@@ -162,6 +162,26 @@ describe('what the modifiers do to a brush press', () => {
     r.release(60, 80)
     expect(r.dabs).toEqual([])
     expect(r.onPaintChange).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the right button', () => {
+  const right = { button: 2, buttons: 2 }
+
+  it('is the camera\'s where the scheme uses it', () => {
+    for (const gesture of ['brush', 'window', 'lasso'] as const) {
+      const r = rig({ gesture }, true)
+      expect(r.press(20, 30, right)).toBe(false)
+      r.release(20, 30, { button: 2 })
+      expect(r.dabs).toEqual([])
+      expect(r.onPaintChange).not.toHaveBeenCalled()
+    }
+  })
+
+  it('rubs out where the scheme leaves it free', () => {
+    const r = rig()
+    expect(r.press(20, 30, right)).toBe(true)
+    expect(r.dabs).toHaveLength(1)
   })
 })
 

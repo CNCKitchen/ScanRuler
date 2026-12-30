@@ -358,7 +358,7 @@ export class ExtendGrips {
    * the field off its arrow's tip as the view turns. Called every frame;
    * a no-op on the frames the view has not moved.
    */
-  /** Put the grips away while the brush has both plain drags: they could not be
+  /** Put the grips away while the brush has the plain left-drag: they could not be
    *  taken hold of, and nothing should stand in the way of what is being brushed.
    *  Called every frame. */
   putAwayWhile(marking: boolean): void {

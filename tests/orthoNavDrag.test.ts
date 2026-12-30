@@ -12,6 +12,7 @@ type Listener = (e: Partial<PointerEvent> & { preventDefault?: () => void }) => 
 describe('a drag moving the view', () => {
   let on: Record<string, Listener[]>
   let nav: OrthoNavigator
+  let camera: THREE.OrthographicCamera
 
   const fire = (type: string, e: Partial<PointerEvent>) => {
     for (const l of on[type] ?? []) l({ pointerType: 'mouse', shiftKey: false, ctrlKey: false, altKey: false, preventDefault: () => {}, ...e })
@@ -31,7 +32,7 @@ describe('a drag moving the view', () => {
       clientHeight: 600,
       getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
     } as unknown as HTMLCanvasElement
-    const camera = new THREE.OrthographicCamera(-4 / 3, 4 / 3, 1, -1, 0.01, 100)
+    camera = new THREE.OrthographicCamera(-4 / 3, 4 / 3, 1, -1, 0.01, 100)
     camera.position.set(0, 0, 10)
     camera.lookAt(0, 0, 0)
     camera.updateMatrixWorld()
@@ -64,6 +65,45 @@ describe('a drag moving the view', () => {
     fire('pointermove', { buttons: 2, clientX: 410, clientY: 305 })
     expect(nav.navigating()).toBe(true)
     fire('pointerup', { buttons: 0, clientX: 410, clientY: 305 })
+    expect(nav.navigating()).toBe(false)
+  })
+
+  it('is still a pan on the right button while a brush or a grip has the left', () => {
+    nav.setPaintMode(true)
+    fire('pointerdown', { buttons: 1, clientX: 400, clientY: 300 })
+    fire('pointermove', { buttons: 1, clientX: 420, clientY: 300 })
+    expect(nav.navigating()).toBe(false)
+    fire('pointerup', { buttons: 0, clientX: 420, clientY: 300 })
+    fire('pointerdown', { buttons: 2, clientX: 400, clientY: 300 })
+    fire('pointermove', { buttons: 2, clientX: 420, clientY: 300 })
+    expect(nav.navigating()).toBe(true)
+  })
+
+  it('goes on when the brush lets go of the left button, or takes it, part way', () => {
+    // What a brush's ring does: the view moves, the ring goes out, and its
+    // claim with it.
+    for (const drag of [{ buttons: 2 }, { buttons: 1, shiftKey: true }]) {
+      nav.setPaintMode(true)
+      fire('pointerdown', { ...drag, clientX: 400, clientY: 300 })
+      fire('pointermove', { ...drag, clientX: 410, clientY: 300 })
+      nav.setPaintMode(false)
+      expect(nav.navigating()).toBe(true)
+      const at = camera.position.clone()
+      fire('pointermove', { ...drag, clientX: 460, clientY: 300 })
+      expect(camera.position.distanceTo(at)).toBeGreaterThan(0.01)
+      fire('pointerup', { buttons: 0, clientX: 460, clientY: 300 })
+      expect(nav.navigating()).toBe(false)
+    }
+    fire('pointerdown', { buttons: 2, clientX: 400, clientY: 300 })
+    fire('pointermove', { buttons: 2, clientX: 410, clientY: 300 })
+    nav.setPaintMode(true)
+    expect(nav.navigating()).toBe(true)
+  })
+
+  it('ends when something claims the left button it is on', () => {
+    fire('pointerdown', { buttons: 1, clientX: 400, clientY: 300 })
+    fire('pointermove', { buttons: 1, clientX: 420, clientY: 300 })
+    nav.setPaintMode(true)
     expect(nav.navigating()).toBe(false)
   })
 

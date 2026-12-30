@@ -160,13 +160,19 @@ await sleep(200)
 check((await liveGesture()) === 'navigate', 'Escape stands the gesture down')
 check((await marked()) === afterWindow, 'Escape left the marking alone')
 
-// A right-drag over the same ground takes it away again.
+// An Alt-drag over the same ground takes it away again; a right-drag there
+// moves the view and marks nothing.
 await page.click('[data-test=mark-window]')
 await sleep(150)
 await drag([0.3, 0.3], [0.62, 0.6], { button: 'right' })
+check((await marked()) === afterWindow, 'a right-drag leaves the marking alone')
+await drag([0.62, 0.6], [0.3, 0.3], { button: 'right' })
+await page.keyboard.down('Alt')
+await drag([0.3, 0.3], [0.62, 0.6])
+await page.keyboard.up('Alt')
 const afterErase = await marked()
-console.log(`after right-drag: ${afterErase} points`)
-check(afterErase < afterWindow, 'a right-drag window rubs the marking out')
+console.log(`after Alt-drag: ${afterErase} points`)
+check(afterErase < afterWindow, 'an Alt-drag window rubs the marking out')
 
 // ---- brush ----------------------------------------------------------------
 await page.click('[data-test=mark-brush]')

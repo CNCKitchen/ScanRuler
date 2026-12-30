@@ -61,7 +61,7 @@ export default {
   'deviation.local.fitting': 'Feinausrichtung läuft…',
   'deviation.local.stop': 'Ausrichten stoppen',
   'deviation.local.stop.title': 'Die Ausrichtung dort stoppen, wo sie ist — die bisherige Ausrichtung bleibt, die Markierung bleibt, wie sie ist, und nichts wird gemessen. Esc tut dasselbe.',
-  'deviation.local.need': 'Zieh auf dem Scan, um die Fläche zum Ausrichten zu markieren — mindestens {min} Punkte. Rechtsziehen radiert, Shift-Ziehen dreht weiterhin.',
+  'deviation.local.need': 'Zieh auf dem Scan, um die Fläche zum Ausrichten zu markieren — mindestens {min} Punkte. Alt-Ziehen radiert, Shift-Ziehen dreht weiterhin.',
   'deviation.local.done.title': 'Schließt diesen Schritt und löscht die Markierung — Esc tut dasselbe, sobald die Kamera ihre Tasten zurückhat',
   'deviation.mark.putAway': 'Markierwerkzeuge weglegen',
   'deviation.local.revert': 'Zurück zur globalen Ausrichtung',

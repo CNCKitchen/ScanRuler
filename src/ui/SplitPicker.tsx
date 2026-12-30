@@ -125,7 +125,7 @@ function Half({
   }, [markers])
 
   // Armed from the moment the half opens, with no gesture live: the marking
-  // keeps its tint and the camera keeps both plain drags until one of the three
+  // keeps its tint and the camera keeps the plain left-drag until one of the three
   // is picked. Never disarmed from here — that would rub the selection out, and
   // the selection outlives the tool in the user's hand.
   useEffect(() => {

@@ -63,7 +63,7 @@ export default {
   'deviation.local.stop': 'Stop fitting',
   'deviation.local.stop.title': 'Stop the fit where it is — the alignment in hand is kept, the marking stays as it is, and nothing is measured. Esc does the same.',
   /** {min} is the number of marked points a fine fit needs. */
-  'deviation.local.need': 'Drag on the scan to mark the surface to fit on — at least {min} points. Right-drag rubs out, Shift-drag still orbits.',
+  'deviation.local.need': 'Drag on the scan to mark the surface to fit on — at least {min} points. Alt-drag rubs out, Shift-drag still orbits.',
   'deviation.local.done.title': 'Closes this step and clears the marking — Esc does the same, once the camera has its buttons back',
   'deviation.mark.putAway': 'Put the marking tools away',
   'deviation.local.revert': 'Back to the global fit',

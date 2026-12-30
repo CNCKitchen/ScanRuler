@@ -188,9 +188,9 @@ takes what you mark, and nothing else. The tools are the same ones the
 **Brush**, **Lasso**, **Face**, **Smart**, **Expand** and **Contract**, the **Erase**
 switch, *Mark through the part*, **Invert** and *Clear marking* — and they
 behave identically here: nothing is
-armed until you pick a gesture, **left-drag marks and right-drag rubs out**
-while one is, Shift-drag still orbits, and **Navigate** or `Esc` hands the
-plain drags back to the camera without touching what is already marked. A
+armed until you pick a gesture, **left-drag marks and Alt-drag rubs out**
+while one is, the right button still moves the view and Shift-drag still
+orbits, and **Navigate** or `Esc` hands the left-drag back to the camera without touching what is already marked. A
 second `Esc` discards the element — but not the marking: a draft discarded
 with a marked surface on it waits in the panel, under a **Restore** button,
 until the next element is started, so a slip of the key costs one click rather
@@ -720,7 +720,7 @@ in, as far as leaving the element a size at all.
 
 Grips are grabbed with a plain left-drag; the camera steps aside for them the
 way it does for the marking brush, and Shift-drag still orbits. While a marking
-tool is armed both plain drags belong to it, so choose **Navigate** to reach the
+tool is armed the left-drag belongs to it, so choose **Navigate** to reach the
 grips.
 
 **Nothing measured changes.** The extension is carried beside the fit, not in
@@ -1487,8 +1487,9 @@ an export from CAD, to its noise on a scan. There is nothing to set. It is at
 its weakest on freeform surfaces that run into each other without an edge:
 **Face** or the brush does better there.
 
-The five gestures are additive and all undone by the same gesture with the
-right button (or with **Erase** switched on, or with Alt). **Expand** takes
+The five gestures are additive and all undone by the same gesture with Alt
+held (or with **Erase** switched on); with **Face** and **Smart** a
+right-click does it too. **Expand** takes
 the marking one row of triangles further out — every triangle that touches
 it, at an edge or at a corner — and **Contract** one row back in: to reach
 just over an edge a face stopped at, or to pull back from one. A row stops at
@@ -1505,9 +1506,11 @@ that show marked.
 **Invert** swaps
 the marked surface for the bare surface, so a riser can be marked and then
 inverted to keep everything else. A live gesture takes
-both plain drags for as long as it is on, so **Navigate** — or `Esc`, or
-clicking the live tool again — hands them straight back. Shift-drag orbits
-while a gesture is live, and the middle button is untouched throughout.
+the plain left-drag for as long as it is on, so **Navigate** — or `Esc`, or
+clicking the live tool again — hands it straight back. Shift-drag orbits
+while a gesture is live, and the right and middle buttons move the view as
+they always do. In a control scheme that gives the right button nothing to
+do, dragging with it rubs out.
 
 `Esc` backs out one step at a time: the first press stands the gesture down and
 returns the camera, the second closes the local fine fit and clears the

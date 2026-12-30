@@ -29,11 +29,11 @@ export type { MarkGesture }
 interface MarkState {
   /** Which gesture is armed, or null for plain navigation. Null is the state a
    *  session opens in and the one Escape returns to: a marking gesture takes
-   *  both plain mouse drags away from the camera, so it is only ever live
+   *  the plain left-drag away from the camera, so it is only ever live
    *  because the user just asked for it. */
   gesture: MarkGesture | null
-  /** The gesture takes marking away instead of laying it down. The right button
-   *  always does, and Alt inverts either way. */
+  /** The gesture takes marking away instead of laying it down. Alt
+   *  inverts it for one drag. */
   erase: boolean
   /** Each brush drag is a straight line from press to release. The platform's
    *  modifier inverts this for one drag. */

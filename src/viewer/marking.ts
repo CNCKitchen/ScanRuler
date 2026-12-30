@@ -43,14 +43,15 @@ export interface PaintBrush {
   color: string
   /** Width of the brush on the surface, in the scan's own units (mm). */
   diameter: number
-  /** Left-drag rubs the marking out instead of laying it down. Right-drag
-   *  always rubs out, and Alt inverts whichever way the switch is set. */
+  /** Left-drag rubs the marking out instead of laying it down. Alt inverts
+   *  whichever way the switch is set. The right button is the camera's
+   *  wherever the control scheme uses it — see handlePointerDown. */
   erase: boolean
   /** Which gesture marks. Defaults to the brush.
    *
    *  Explicitly null means armed but idle: the marking stays on the part and
    *  keeps its tint, no gesture takes or gives back surface, and the camera
-   *  keeps both plain drags. That is the state both marking sessions — a
+   *  keeps the plain left-drag. That is the state both marking sessions — a
    *  hand-marked element and the local fine fit — open in and return to
    *  between markings; a tool that quietly held the mouse buttons hostage for
    *  as long as its panel was open would be a trap. */
@@ -362,7 +363,7 @@ export interface MarkingContext {
    *  positions are queued for the next frame to land, and a stroke carried
    *  off the canvas wakes nothing there. */
   wake(): void
-  /** Take the plain drags off the camera while a gesture is live. */
+  /** Take the plain left-drag off the camera while a gesture is live. */
   claimDrag(on: boolean): void
   /** Whether a press is a camera gesture under the scheme in force: a modifier
    *  chord the scheme uses stays the camera's. */
@@ -382,12 +383,21 @@ const HELD_DABS_MAX = 4096
  *  is looked for: a sweep across the part asks for none on the way. */
 const PATCH_REST = 60
 
+/** How far, in pixels, a right press may wander and still be a click rather
+ *  than the camera drag it otherwise is — what a pick allows as well. */
+const RIGHT_CLICK_SLOP = 6
+
 export class SurfaceMarking {
   private paint: PaintBrush | null = null
   /** The scheme's colours for the footprint and the marquee — marks drawn on
    *  the bare surface, so they are the theme's to choose, not the marking's. */
   private accents: ViewTheme['accents'] = DEFAULT_THEME.accents
   private painting = false
+  /** The stroke under way was begun with the right button, which rubs out. */
+  private rightStroke = false
+  /** Where a right press the camera has as well went down, for as long as it
+   *  may still turn out a click — see handlePointerDown. */
+  private rightClick: { x: number; y: number } | null = null
   private paintLast: { x: number; y: number } | null = null
   /** The opening dab of a touch stroke, held back until the finger proves it
    *  meant to mark — see handlePointerDown. */
@@ -424,7 +434,7 @@ export class SurfaceMarking {
    *  through those. */
   private scratchD = new THREE.Vector3()
   /** Whether the brush would rub out right now — from the switch, from Alt, or
-   *  from the right button being the one that is down. Drives the ring colour. */
+   *  from a stroke of the right button. Drives the ring colour. */
   private paintErasing = false
   /** Footprint of the brush on the surface: a ring the size of a stroke, laid
    *  flat on the face under the cursor. Rides in the part's group, so it stays
@@ -499,9 +509,12 @@ export class SurfaceMarking {
   }
 
   /**
-   * A pointerdown while a gesture is live. With the brush armed, a plain drag
-   * is a stroke: left lays the marking down, right takes it away — the
-   * navigator has stepped both of those bindings aside for exactly this.
+   * A pointerdown while a gesture is live. With the brush armed, a plain
+   * left-drag is a stroke — the navigator has stepped that binding aside for
+   * exactly this. The right button moves the view as it does with nothing
+   * armed; with face and smart, which mark at a click, a right-click that
+   * moved nothing rubs out. A scheme that leaves the right button free has it
+   * rub out whatever the gesture.
    * Shift still belongs to the camera, being the way to orbit under a live
    * gesture. The platform's modifier turns a brush stroke straight, unless the
    * scheme drives the camera with that chord; with window, lasso and face it is
@@ -515,8 +528,13 @@ export class SurfaceMarking {
     // Clicks add up with every gesture; with smart patches the modifier that
     // adds to a selection elsewhere is let through as well.
     if (mod && ((gesture !== 'brush' && gesture !== 'smart') || this.ctx.navigates(e))) return false
+    if (e.button === 2 && this.ctx.navigates(e)) {
+      if (gesture === 'face' || gesture === 'smart') this.rightClick = { x: e.clientX, y: e.clientY }
+      return false
+    }
     const erase = this.eraseFor(e.button === 2, e.altKey)
     this.painting = true
+    this.rightStroke = e.button === 2
     if (gesture === 'brush' || gesture === 'face' || gesture === 'smart') {
       if (gesture === 'brush' && (this.paint?.straight ?? false) !== mod) {
         this.paintErasing = erase
@@ -554,7 +572,8 @@ export class SurfaceMarking {
    */
   setPaintBrush(brush: PaintBrush | null): void {
     this.paint = brush
-    // Only a live gesture takes the plain drags away from the camera. Idle —
+    this.rightClick = null
+    // Only a live gesture takes the left-drag away from the camera. Idle —
     // and that is the state both marking sessions open in — the camera keeps
     // everything it normally has.
     const gesture = brush && this.gestureOf(brush)
@@ -1128,7 +1147,7 @@ export class SurfaceMarking {
   }
 
   /** Whether the brush takes marking away rather than laying it down: the
-   *  right button always does, the switch says what the left one does, and Alt
+   *  right button does, the switch says what the left one does, and Alt
    *  turns whichever of those applies around. */
   private eraseFor(rightButton: boolean, alt: boolean): boolean {
     if (!this.paint) return false
@@ -1141,7 +1160,10 @@ export class SurfaceMarking {
       this.extendMarquee(e.clientX, e.clientY)
       return
     }
-    const erasing = this.eraseFor((e.buttons & 2) !== 0, e.altKey)
+    const from = this.rightClick
+    // Once it has been a drag it stays one, wherever it ends.
+    if (from && Math.abs(e.clientX - from.x) + Math.abs(e.clientY - from.y) > RIGHT_CLICK_SLOP) this.rightClick = null
+    const erasing = this.eraseFor(this.painting && this.rightStroke, e.altKey)
     if (erasing !== this.paintErasing) {
       this.paintErasing = erasing
       this.updateRingColor()
@@ -1180,6 +1202,15 @@ export class SurfaceMarking {
   }
 
   private onPaintUp = (e: PointerEvent): void => {
+    const click = this.rightClick
+    this.rightClick = null
+    if (click && e.type !== 'pointercancel' && e.button === 2 && !this.painting && this.pointerGesture()) {
+      this.painting = true
+      this.paintLast = null
+      this.stroke(click.x, click.y, true)
+      this.endStroke()
+      return
+    }
     if (!this.painting || (e.button !== 0 && e.button !== 2)) return
     this.endStroke()
   }

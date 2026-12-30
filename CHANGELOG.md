@@ -5,6 +5,89 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## 0.15.14 — 2026-12-30
+
+- **Faster Build solid on freeform parts** (2026-12-30).
+  On closed meshes, the converter can now sew the curved edges directly.
+  If the solid fails its checks or the STEP file fails to reopen, it
+  retries with the original mesh edges.
+
+- **The right button moves the view while marking** (2026-12-30).
+  With a marking tool or a brush in hand, right-drag now pans as it does
+  the rest of the time, or does whatever your control scheme gives it.
+  It used to rub the marking out. Hold **Alt** or switch on **Erase**
+  for that; with **Face** and **Smart** a right-click still does it.
+
+- **Smoother joins in the rebuilt solid preview** (2026-12-30).
+  Outlines follow the displayed face boundaries. Shading uses the CAD
+  surface normals so long, narrow triangles near a curved join no
+  longer exaggerate the crease.
+
+- **Cleaner edges where blends meet cones and cylinders** (2026-12-30).
+  A triangle taken from a blend could make the exported edge double
+  back. The converter now checks the fit of its tip and the direction
+  of the trim on both sides before assigning that triangle.
+
+- **Smoother flute ends on beveled rims** (2026-12-30).
+  Where a cylindrical groove rounds into a cone, the fit follows the
+  groove angle and the distances to the two walls. This keeps the
+  rounded end on a simpler surface and reduces visible creases in STEP.
+
+- **Curved trim ends** (2026-12-30).
+  A curve that overshot its last span could leave a short straight
+  edge and a kink. On cones and cylinders the converter now tries a
+  gentler curve through the same points and checks it against both faces.
+
+- **Complete balls in an assembly** (2026-12-30).
+  A ball without a trimming edge could be exported as thousands of
+  flat faces. When a closed shell fits one sphere, it now exports as
+  a single spherical face, including each ball in a bearing.
+
+- **Extra solids beside a cracked shell** (2026-12-30).
+  A pinched fold could turn into a separate solid when the larger
+  shell had a crack elsewhere. The converter now checks that both
+  sides of the shared edge are present before discarding the fold.
+
+- **Small facets inside spherical faces** (2026-12-29).
+  An isolated sliver could leave a tiny loop that crossed itself on
+  a second STEP import. The sphere now takes back the patch when
+  its vertices lie on the sphere and a flat cut would be much wider.
+
+- **Polygonal shells** (2026-12-29).
+  An even wall thickness across the flats and lid can now identify
+  a polygonal shell. Matching steps and tapers keep their flat panels.
+  A round shell with that thickness between its radii stays round.
+
+- **Assemblies with touching parts** (2026-12-29).
+  Parts that share edges could become one tangled shell. When the
+  file lists the triangles of each solid together, the converter
+  can now use that order to keep the parts separate. It checks that
+  each shell closes and encloses positive volume.
+
+- **Drafted walls beside cones** (2026-12-29).
+  A spline wall can meet a cone along a straight edge that was getting
+  lost in a zigzag of mesh edges. The edge can now be recovered when
+  it spans the draft and the adjoining wall fits the full strip.
+
+- **Intersecting cylindrical walls** (2026-12-29).
+  A short cut across two cylinders with different axis directions
+  could become a circular arc. These edges now keep the shape of the
+  cut even when the mesh has only a few points along it.
+
+- **Short edges between corners** (2026-12-29).
+  When two end faces confirm a short edge between flats, the solid
+  builder first tries a tighter sewing tolerance to keep both corners.
+
+- **Edges where flats meet rounds** (2026-12-29).
+  A flat face could extend one mesh facet too far into a cylindrical
+  round. When the mesh shows the line of tangency and both ends of
+  the strip, the round now extends to that line.
+
+- **Thread edges** (2026-12-29).
+  Where a thread flank meets a cylindrical wall, a short edge can now
+  follow the pitch across the seam. Sparse stretches are filled in on
+  the cylinder so the edge stays on the wall between mesh vertices.
+
 ## 0.15.13 — 2026-12-29
 
 - **Reconstruction quality** (2026-12-29).
