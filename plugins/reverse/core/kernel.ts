@@ -365,7 +365,9 @@ export class ReKernel {
       OcctKernel: { init(options?: { wasm?: WasmSource }): Promise<unknown> }
     }
     const kernel = (await mod.OcctKernel.init(wasm === undefined ? undefined : { wasm })) as OcctLike
-    return new ReKernel(kernel, 'OCCT 8.0.2 via occt-wasm 5.18.6')
+    // The package's own version, put in by vite.config.ts. The OCCT release
+    // inside it is not exposed by the package, so it is not spelled out here.
+    return new ReKernel(kernel, `OCCT via occt-wasm ${__OCCT_WASM_VERSION__}`)
   }
 
   private wire(loop: readonly LoopPiece[]): Shape {
