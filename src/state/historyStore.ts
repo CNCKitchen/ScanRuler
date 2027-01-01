@@ -8,6 +8,8 @@
 // after a step (see useProjectHistory). Nothing steps while something runs
 // or an editor holds work, and a new scan, reference or image starts afresh.
 
+import { msg, wordsOf, type Words } from '../i18n'
+import en from '../locales/en'
 import { create } from 'zustand'
 import { draftHolds, useStore } from './store'
 import { flatDraftHolds, useFlat } from './flatStore'
@@ -63,8 +65,8 @@ export interface HistorySection<T = unknown> {
 export interface HistoryActions {
   store: { getState: () => object; setState: (patch: object) => void }
   names: readonly string[]
-  label: string
-  labels?: Readonly<Record<string, string>>
+  label: Words
+  labels?: Readonly<Record<string, Words>>
 }
 
 /** A history of an editor's own, which undo and redo walk instead of the
@@ -72,7 +74,7 @@ export interface HistoryActions {
 export interface LocalHistory {
   workspace: Workspace
   /** How a step of it is named on the undo keys. */
-  label: string
+  label: Words
   active(): boolean
   canUndo(): boolean
   canRedo(): boolean
@@ -114,16 +116,33 @@ function comparedByIdentity(key: string): boolean {
   return false
 }
 
-interface Entry { before: HistoryPatch; after: HistoryPatch; label: string; workspace: Workspace; group: number }
+interface Entry { before: HistoryPatch; after: HistoryPatch; label: Words; workspace: Workspace; group: number }
 interface HistoryState { past: Entry[]; future: Entry[]; restoring: boolean; importing: boolean; revision: number }
 export const useHistory = create<HistoryState>(() => ({ past: [], future: [], restoring: false, importing: false, revision: 0 }))
 const LIMIT = 64
 /** The most the steps kept may hold of the values sections weigh (see
  *  HistorySection.bytes): a few copies of a large mesh, not 64 of them. */
 export const HISTORY_BYTE_BUDGET = 1024 ** 3
-const actionLabels: Record<string, string> = {
-  commitDraft: 'save element', commitDimension: 'save dimension', commitDim: 'save dimension',
-  commitSection: 'save section', resolveAlign: 'best-fit alignment', addPickPoint: 'add alignment pair',
+/** The app's own store actions that are each one step of the history, by
+ *  the workspace they are made in. Each has its words under
+ *  `history.action.<name>` in src/locales (tests/historyWords.test.ts holds
+ *  that), so that no step reads as a function's name. */
+export const CORE_STEPS = {
+  measure: ['commitDraft', 'pickDraftPoint', 'removeElement', 'unlinkElement', 'toggleElementVisible', 'setAllElementsVisible', 'commitDimension', 'removeDimension', 'toggleDimensionVisible', 'setAllDimensionsVisible', 'commitSection', 'removeSection', 'toggleSectionVisible', 'setAllSectionsVisible'],
+  flat: ['commitDraft', 'deleteElement', 'toggleElementVisible', 'setAllElementsVisible', 'commitDim', 'deleteDimension', 'toggleDimensionVisible', 'setAllDimensionsVisible', 'finishCount', 'deleteCount', 'toggleCountVisible', 'addNote', 'setNoteText', 'moveNote', 'finishNote', 'deleteNote', 'toggleNoteVisible', 'addDatumPick', 'clearDatum', 'turnSheet', 'mirrorSheet', 'applyCalibration', 'applyProfile', 'setSplitAxes', 'setEdgeSensitivity', 'setShowEdges', 'setSnapToEdge', 'setShowGrid'],
+  deviation: ['setSource', 'setTarget', 'flipTargetSide', 'setTargetFacing', 'setMapFacing', 'setShowElement', 'setTargetScope', 'markScope', 'clearScope', 'resolveAlign', 'revertToGlobal', 'clearAlign', 'setLocalMaxDistance', 'setRange', 'setRangeEnds', 'setRangeLinked', 'setMaxDistance', 'setBands', 'setTolerance', 'setShowHistogram', 'setShowNominal', 'setShowScan', 'setShowMap', 'setMapOn', 'setSplit', 'addProbe', 'removeProbe', 'clearProbes', 'addPickPoint', 'undoPair', 'clearPairs'],
+  thickness: ['setMethod', 'setMaxThickness', 'setConeRays', 'setConeAngle', 'setNormalDeviation', 'setLow', 'setHigh', 'setBands', 'setLimit', 'setShowHistogram', 'addProbe', 'removeProbe', 'clearProbes'],
+} as const
+
+/** What an action is called in a step's name: its own words where it was
+ *  given any, the app's for an action of that name, and failing both the
+ *  name itself split into words — which reads in English, and says a key
+ *  is missing. */
+function actionWords(name: string, labels: Readonly<Record<string, Words>> | undefined): Words {
+  const own = labels?.[name]
+  if (own !== undefined) return own
+  const key = `history.action.${name}`
+  return key in en ? { key } : name.replace(/([A-Z])/g, ' $1').toLowerCase()
 }
 let depth = 0
 let group = 0
@@ -157,7 +176,7 @@ export function clearHistory(): void {
 const sameValue = (a: unknown, b: unknown) => a === b ||
   (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, index) => value === b[index]))
 const same = (a: object, b: object) => Object.keys(a).every((k) => sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
-function record(before: HistorySnapshot, after: HistorySnapshot, label: string, workspace: Workspace, generation: number, stepGroup = group) {
+function record(before: HistorySnapshot, after: HistorySnapshot, label: Words, workspace: Workspace, generation: number, stepGroup = group) {
   if (generation !== epoch) return // A source replacement starts another document.
   const keys = Object.keys(before).filter((key) =>
     comparedByIdentity(key) ? before[key] !== after[key] : !same(before[key] as object, after[key] as object))
@@ -196,7 +215,7 @@ function withinBudget(past: Entry[]): Entry[] {
 }
 
 /** Wrap a user command, including nested store actions, as a single step. */
-export function historyAction<T>(label: string, job: () => T): T {
+export function historyAction<T>(label: Words, job: () => T): T {
   if (depth || paused || useHistory.getState().restoring || useStore.getState().busy || hooks.blocked()) return job()
   const before = captureHistory(), workspace = useShell.getState().workspace, generation = epoch
   depth++
@@ -216,7 +235,7 @@ export function withoutHistory<T>(job: () => T): T {
 }
 
 /** Async geometry commands must complete before their after-state is recorded. */
-export async function historyAsync(label: string, job: () => Promise<void>): Promise<void> {
+export async function historyAsync(label: Words, job: () => Promise<void>): Promise<void> {
   if (paused || useHistory.getState().restoring) return job()
   const before = captureHistory(), workspace = useShell.getState().workspace, generation = epoch
   paused++
@@ -299,13 +318,13 @@ async function travel(redo: boolean): Promise<void> {
         : { past: s.past.slice(0, -1), future: [...s.future, entry], revision: s.revision + 1 })
       await hooks.afterRestore(patch, previous)
       for (const p of participants) await p.afterRestore?.(patch, previous)
-      useStore.getState().setStatus(`${redo ? 'Redone' : 'Undone'}: ${entry.label}.`)
+      useStore.getState().setStatus(msg(redo ? 'history.redone' : 'history.undone', { step: entry.label }))
     })
   } catch (error) {
     // A participant that failed after the app's own part may have left the
     // app busy: nothing is running any more.
     useStore.setState({ busy: false })
-    useStore.getState().setError(`History could not be restored — ${error instanceof Error ? error.message : String(error)}`)
+    useStore.getState().setError(msg('history.restoreFailed', { reason: wordsOf(error) }))
   } finally { useHistory.setState({ restoring: false }) }
 }
 export const undo = () => travel(false)
@@ -339,13 +358,13 @@ export const historyWatchers = (): (() => unknown)[] => participants.flatMap((p)
 
 export function installHistory(): () => void {
   const cleanups: (() => void)[] = []
-  function wrap<T extends object>(store: { getState: () => T; setState: (patch: Partial<T>) => void }, names: (keyof T)[], workspace: string, labels: Readonly<Record<string, string>> = actionLabels) {
+  function wrap<T extends object>(store: { getState: () => T; setState: (patch: Partial<T>) => void }, names: readonly (keyof T)[], workspace: Words, labels?: Readonly<Record<string, Words>>) {
     const original = store.getState()
     const patch: Partial<T> = {}
     for (const name of names) {
       const fn = original[name]
       if (typeof fn !== 'function') throw new Error(`Missing history action: ${String(name)}`)
-      const label = `${workspace}: ${labels[String(name)] ?? actionLabels[String(name)] ?? String(name).replace(/([A-Z])/g, ' $1').toLowerCase()}`
+      const label = msg('history.step', { area: workspace, action: actionWords(String(name), labels) })
       const replacement = (...args: unknown[]) => historyAction(label, () => {
         const deviation = useDeviation.getState()
         const targetId = useDeviation.getState().targetId
@@ -378,10 +397,10 @@ export function installHistory(): () => void {
       }
     }
   }
-  wrap(useStore, ['commitDraft', 'pickDraftPoint', 'removeElement', 'unlinkElement', 'toggleElementVisible', 'setAllElementsVisible', 'commitDimension', 'removeDimension', 'toggleDimensionVisible', 'setAllDimensionsVisible', 'commitSection', 'removeSection', 'toggleSectionVisible', 'setAllSectionsVisible'], '3D Measure')
-  wrap(useFlat, ['commitDraft', 'deleteElement', 'toggleElementVisible', 'setAllElementsVisible', 'commitDim', 'deleteDimension', 'toggleDimensionVisible', 'setAllDimensionsVisible', 'finishCount', 'deleteCount', 'toggleCountVisible', 'addNote', 'setNoteText', 'moveNote', 'finishNote', 'deleteNote', 'toggleNoteVisible', 'addDatumPick', 'clearDatum', 'turnSheet', 'mirrorSheet', 'applyCalibration', 'applyProfile', 'setSplitAxes', 'setEdgeSensitivity', 'setShowEdges', 'setSnapToEdge', 'setShowGrid'], '2D Measure')
-  wrap(useDeviation, ['setSource', 'setTarget', 'flipTargetSide', 'setTargetFacing', 'setMapFacing', 'setShowElement', 'setTargetScope', 'markScope', 'clearScope', 'resolveAlign', 'revertToGlobal', 'clearAlign', 'setLocalMaxDistance', 'setRange', 'setRangeEnds', 'setRangeLinked', 'setMaxDistance', 'setBands', 'setTolerance', 'setShowHistogram', 'setShowNominal', 'setShowScan', 'setShowMap', 'setMapOn', 'setSplit', 'addProbe', 'removeProbe', 'clearProbes', 'addPickPoint', 'undoPair', 'clearPairs'], 'Deviation')
-  wrap(useThickness, ['setMethod', 'setMaxThickness', 'setConeRays', 'setConeAngle', 'setNormalDeviation', 'setLow', 'setHigh', 'setBands', 'setLimit', 'setShowHistogram', 'addProbe', 'removeProbe', 'clearProbes'], 'Thickness')
+  wrap(useStore, CORE_STEPS.measure, msg('history.area.measure'))
+  wrap(useFlat, CORE_STEPS.flat, msg('history.area.flat'))
+  wrap(useDeviation, CORE_STEPS.deviation, msg('history.area.deviation'))
+  wrap(useThickness, CORE_STEPS.thickness, msg('history.area.thickness'))
   // The participants' actions: those registered already, and those that
   // register while the history stands.
   const wrapOf = (a: HistoryActions) =>

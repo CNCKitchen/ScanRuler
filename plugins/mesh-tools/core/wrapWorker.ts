@@ -7,6 +7,7 @@
 // core the machine has to spare; stopping this worker stops them too.
 
 import { reply } from '../../../src/core/workerRpc'
+import { MessageError, type Message, type Words } from '../../../src/i18n'
 import { loadSimplifier } from './reduce'
 import { WrapMemo, wrapMesh, type WrapResult, type WrapSettings } from './wrap'
 import { workerPool, type JobWorker, type WrapRunner } from './wrapJobs'
@@ -20,9 +21,10 @@ export interface WrapRequest {
 }
 
 export type WrapResponse =
-  | { type: 'progress'; requestId: number; text: string }
+  | { type: 'progress'; requestId: number; text: Words }
   | { type: 'done'; requestId: number; result: WrapResult }
-  | { type: 'error'; requestId: number; message: string }
+  /** `words` is the error's own, where it has them: what the page shows. */
+  | { type: 'error'; requestId: number; message: string; words?: Message }
 
 /** The most tile workers: each costs about a hundred megabytes — its own
  *  heap, scratch and simplifier — and past this many the wrap is no faster,
@@ -57,6 +59,6 @@ self.onmessage = async (ev: MessageEvent<WrapRequest>) => {
     })
     reply({ type: 'done', requestId, result } satisfies WrapResponse, [result.positions.buffer, result.indices.buffer, result.bridge.buffer])
   } catch (e) {
-    reply({ type: 'error', requestId, message: e instanceof Error ? e.message : String(e) } satisfies WrapResponse)
+    reply({ type: 'error', requestId, message: e instanceof Error ? e.message : String(e), ...(e instanceof MessageError ? { words: e.words } : {}) } satisfies WrapResponse)
   }
 }

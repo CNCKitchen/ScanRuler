@@ -24,6 +24,7 @@ import { rigidApply, rigidFromAxisAngle, rigidRotate, type Rigid } from '../devi
 import type { ElementKind, FitData, Vec3 } from '../types'
 import { addScaled, angleBetween, cross, dot, normalize } from '../vec'
 import { fmtLen, type DisplayUnits } from '../units'
+import { msg, type Message, type Words } from '../../i18n'
 
 export interface SectionFrame {
   origin: Vec3
@@ -82,8 +83,10 @@ export function worldAxisDir(axis: WorldAxis): Vec3 {
 }
 
 /** The coordinate plane across an axis, named as CAD names it: the XY plane
- *  is the one the Z axis stands on. */
+ *  is the one the Z axis stands on. In English, as an agent is answered and
+ *  a file is written; on screen it is msg(`plane.${axis}`). */
 export function worldPlaneName(axis: WorldAxis): string {
+  // i18n-ok: the names an agent's answers and a written file carry; the screen says plane.x, plane.y, plane.z
   return axis === 'x' ? 'YZ plane' : axis === 'y' ? 'XZ plane' : 'XY plane'
 }
 
@@ -107,12 +110,12 @@ export function worldCutAxis(axis: WorldAxis, through: Vec3 = [0, 0, 0]): CutAxi
 export function sectionRefName(
   ref: SectionPlaneRef | null,
   elements: readonly { id: number; name: string }[],
-): string | null {
+): Words | null {
   if (ref === null) return null
-  if (isWorldAxis(ref)) return worldPlaneName(ref)
+  if (isWorldAxis(ref)) return msg(`plane.${ref}`)
   if (isRadialRef(ref)) {
-    const axis = isWorldAxis(ref.axis) ? `the ${ref.axis.toUpperCase()} axis` : elements.find((e) => e.id === ref.axis)?.name
-    return axis ? `${axis}, radial at ${round3(ref.angleDeg)}°` : null
+    const axis: Words | undefined = isWorldAxis(ref.axis) ? msg('section.ref.axis', { axis: ref.axis.toUpperCase() }) : elements.find((e) => e.id === ref.axis)?.name
+    return axis ? msg('section.ref.radial', { axis, angle: round3(ref.angleDeg) }) : null
   }
   return elements.find((e) => e.id === ref)?.name ?? null
 }
@@ -475,10 +478,16 @@ export function frameKey(frame: SectionFrame): string {
  *  A plane turned off its reference by the gizmo says by how much: "along
  *  Plane 1, +2.000 mm, tilted 4.3°". A shadow says it is one, and no offset
  *  — it is drawn in the middle of the part: "shadow onto Plane 1". The
- *  offset is written in `units`. */
-export function describeCut(refName: string | null, offset: number, tilt = 0, kind: 'cut' | 'shadow' = 'cut', units: DisplayUnits = 'mm'): string {
-  const mm = `${offset >= 0 ? '+' : '−'}${fmtLen(Math.abs(offset), units, 3)}`
-  const turned = tilt > 0 ? `, tilted ${tilt.toFixed(1)}°` : ''
-  if (kind === 'shadow') return refName ? `shadow onto ${refName}${turned}` : `shadow onto a deleted element${turned}`
-  return refName ? `along ${refName}, ${mm}${turned}` : `${mm} from a deleted element${turned}`
+ *  offset is written in `units`. A message: said in the language on screen
+ *  where it is shown, in English for a report and an agent. */
+export function describeCut(refName: Words | null, offset: number, tilt = 0, kind: 'cut' | 'shadow' = 'cut', units: DisplayUnits = 'mm'): Message {
+  const at = `${offset >= 0 ? '+' : '−'}${fmtLen(Math.abs(offset), units, 3)}`
+  const turned = tilt > 0
+  const by = tilt.toFixed(1)
+  if (kind === 'shadow') {
+    if (refName) return turned ? msg('section.where.shadow.tilted', { ref: refName, tilt: by }) : msg('section.where.shadow', { ref: refName })
+    return turned ? msg('section.where.shadow.orphan.tilted', { tilt: by }) : msg('section.where.shadow.orphan')
+  }
+  if (refName) return turned ? msg('section.where.cut.tilted', { ref: refName, offset: at, tilt: by }) : msg('section.where.cut', { ref: refName, offset: at })
+  return turned ? msg('section.where.cut.orphan.tilted', { offset: at, tilt: by }) : msg('section.where.cut.orphan', { offset: at })
 }

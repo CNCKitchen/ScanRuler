@@ -6,6 +6,7 @@
 // the way the eye does; picks and marking follow whichever is on screen.
 
 import { useStore } from '../state/store'
+import { useT } from '../i18n/react'
 
 /** A box drawn the way the view is: square-on in parallel, narrowing to
  *  the back in perspective — the icon shows the mode the view is in. */
@@ -25,15 +26,14 @@ export function ProjectionButton() {
   const projection = useStore((s) => s.projection)
   const setProjection = useStore((s) => s.setProjection)
   const perspective = projection === 'perspective'
+  const t = useT()
   return (
     <button
       type="button"
       className="viewfit viewprojection"
       data-test="view-projection"
-      title={perspective
-        ? 'Perspective view — click to draw the view in parallel (orthographic), as measuring wants it'
-        : 'Parallel (orthographic) view — click to draw the view in perspective'}
-      aria-label={perspective ? 'Perspective view' : 'Orthographic view'}
+      title={perspective ? t('shell.projection.perspective.title') : t('shell.projection.orthographic.title')}
+      aria-label={perspective ? t('shell.projection.perspective') : t('shell.projection.orthographic')}
       aria-pressed={perspective}
       onClick={() => setProjection(perspective ? 'orthographic' : 'perspective')}
     >

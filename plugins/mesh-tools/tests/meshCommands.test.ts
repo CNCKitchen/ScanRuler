@@ -117,7 +117,7 @@ describe('cleaning a scan up through the commands', () => {
     expect((await refused('mesh.inspect')).code).toBe('no_scan')
     const mesh = listCommands().filter((c) => c.name.startsWith('mesh.'))
     expect(mesh.map((c) => c.name)).toEqual(
-      expect.arrayContaining(['mesh.parts', 'mesh.inspect', 'mesh.find_patterns', 'mesh.magic_extend', 'mesh.remove_islands', 'mesh.delete_marked', 'mesh.flip_normals', 'mesh.cut', 'mesh.fill_holes', 'mesh.smooth', 'mesh.densify', 'mesh.offset', 'mesh.boolean', 'mesh.shell', 'mesh.wrap', 'mesh.apply_wrap', 'mesh.reduce', 'mesh.trim', 'mesh.use_edited', 'mesh.discard_edited', 'mesh.export']),
+      expect.arrayContaining(['mesh.parts', 'mesh.inspect', 'mesh.find_patterns', 'mesh.magic_extend', 'mesh.remove_islands', 'mesh.delete_marked', 'mesh.flip_normals', 'mesh.cut', 'mesh.fill_holes', 'mesh.find_bores', 'mesh.resize_bore', 'mesh.smooth', 'mesh.densify', 'mesh.offset', 'mesh.boolean', 'mesh.shell', 'mesh.wrap', 'mesh.apply_wrap', 'mesh.reduce', 'mesh.trim', 'mesh.use_edited', 'mesh.discard_edited', 'mesh.export']),
     )
     for (const c of mesh) {
       const w = schemaWeight(c.input)
@@ -223,6 +223,47 @@ describe('cleaning a scan up through the commands', () => {
     expect(dense.mesh.volume).toBeCloseTo(8000, 3)
     expect(useMeshTools.getState().tool).toBe('densify')
     expect(undoLabels()).toEqual(['Agent: densify'])
+  })
+
+  it('finds a plate’s hole, opens it up to a new diameter and refuses one through the plate’s side, one step', async () => {
+    const { default: Module } = await import('manifold-3d')
+    const wasm = await Module()
+    wasm.setup()
+    const solid = wasm.Manifold.cube([40, 20, 6], true).translate([0, 0, 3]).subtract(wasm.Manifold.cylinder(10, 4, 4, 48).translate([0, 0, -2]))
+    const g = solid.getMesh()
+    const soup = new Float32Array(g.triVerts.length * 3)
+    for (let i = 0; i < g.triVerts.length; i++) for (let k = 0; k < 3; k++) soup[i * 3 + k] = g.vertProperties[g.triVerts[i] * g.numProp + k]
+    await open('plate.stl', soup)
+    useHistory.setState({ past: [], future: [] })
+    type Found = { bores: { kind: string; at: Vec3; diameter: number; length: number; sweep: number }[] }
+    const found = await run<Found>('mesh.find_bores')
+    expect(found.bores).toHaveLength(1)
+    expect(found.bores[0]).toMatchObject({ kind: 'hole', diameter: expect.closeTo(8, 4), length: expect.closeTo(6, 4) })
+    const at = found.bores[0].at
+    expect(at[2]).toBeCloseTo(3, 4)
+    const resized = await run<EditAnswer>('mesh.resize_bore', { at, diameter: 9 })
+    expect(resized.edit).toMatchObject({ kind: 'bore', bore: 'hole', from: expect.closeTo(8, 4), to: 9 })
+    expect(resized.edit.text).toMatch(/^Hole Ø8\.00 mm made Ø9\.00 mm$/)
+    expect(resized.mesh).toMatchObject({ working: 'edited copy', open: 0, bad: 0 })
+    // The 48-gon's area grows by its own share of π(R² − r²), through 6 mm.
+    const ngon = (r: number) => 24 * r * r * Math.sin((2 * Math.PI) / 48)
+    expect(resized.mesh.volume).toBeCloseTo(40 * 20 * 6 - ngon(4.5) * 6, 2)
+    const again = await run<Found>('mesh.find_bores')
+    expect(again.bores[0].diameter).toBeCloseTo(9, 4)
+    // 6 mm of wall to the plate's long sides at 8 across: 25 runs through.
+    const through = await refused('mesh.resize_bore', { at, diameter: 25 })
+    expect(through.message).toMatch(/largest it can be made/)
+    expect(useMeshTools.getState().tool).toBe('bore')
+    expect(undoLabels()).toEqual(['Agent: resize a hole'])
+    // The same hole cut out to 10 by a boolean: still a 48-gon, still closed.
+    const cut = await run<EditAnswer>('mesh.resize_bore', { at, diameter: 10, mode: 'boolean' })
+    expect(cut.edit).toMatchObject({ kind: 'bore', bore: 'hole', from: expect.closeTo(9, 4), to: 10, mode: 'boolean' })
+    expect(cut.edit.text).toMatch(/^Hole Ø9\.00 mm made Ø10\.00 mm by a boolean$/)
+    expect(cut.mesh).toMatchObject({ open: 0, bad: 0 })
+    expect(cut.mesh.volume).toBeCloseTo(40 * 20 * 6 - ngon(5) * 6, 2)
+    expect(useMeshTools.getState().boreMode).toBe('boolean')
+    expect((await run<Found>('mesh.find_bores')).bores[0].diameter).toBeCloseTo(10, 4)
+    expect(undoLabels()).toEqual(['Agent: resize a hole', 'Agent: resize a hole'])
   })
 
   it('flips a part inside-out and back, the whole of it and a face, a step each', async () => {
@@ -652,7 +693,7 @@ describe('a region "marked" on screen', () => {
     // A stand-in for the viewport: a marking of three vertices, on whichever
     // mesh is in the scan's place.
     let onCopy = false
-    const scene = { showingEdited: () => onCopy, paintedVertices: () => Uint32Array.of(0, 1, 2) }
+    const scene = { showingEdited: () => onCopy, paintedVertices: () => Uint32Array.of(0, 1, 2), paintedTriangles: () => Uint32Array.of(0, 1, 2) }
     const ref = headless.session.sceneRef as { current: unknown }
     ref.current = scene
     try {

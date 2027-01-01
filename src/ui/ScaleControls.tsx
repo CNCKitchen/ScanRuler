@@ -4,6 +4,7 @@
 // The deviation and thickness panels both show them, wired to their own
 // stores.
 
+import { useT } from '../i18n/react'
 import { BAND_CHOICES } from '../state/deviationStore'
 
 export function ScaleControls({
@@ -20,15 +21,16 @@ export function ScaleControls({
   onShowHistogram: (v: boolean) => void
   histogramTestId: string
 }) {
+  const t = useT()
   return (
     <>
       <label className="field">
-        <span>Bands</span>
+        <span>{t('scale.ramp.bands')}</span>
         <select value={bands ?? 0} onChange={(e) => onBands(Number(e.target.value) || null)}>
-          <option value={0}>Continuous</option>
+          <option value={0}>{t('scale.ramp.continuous')}</option>
           {BAND_CHOICES.map((b) => (
             <option key={b} value={b}>
-              {b} bands
+              {t('scale.ramp.count', { n: b })}
             </option>
           ))}
         </select>
@@ -40,7 +42,7 @@ export function ScaleControls({
           checked={showHistogram}
           onChange={(e) => onShowHistogram(e.target.checked)}
         />
-        <span>Histogram beside the scale</span>
+        <span>{t('scale.ramp.histogram')}</span>
       </label>
     </>
   )

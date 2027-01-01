@@ -4,6 +4,7 @@
 // shows the image's own pixels, turned and mirrored as the sheet is,
 // because at that magnification the pixels are the measurement.
 
+import { useT } from '../i18n/react'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { SheetPose } from '../core/flat/datum'
 import type { Vec2 } from '../core/flat/types'
@@ -100,6 +101,7 @@ export function FlatViewer({
     active: boolean
   }
 }) {
+  const t = useT()
   const containerRef = useRef<HTMLDivElement>(null)
   const loupeRef = useRef<HTMLCanvasElement>(null)
   const pickRef = useRef(onPick)
@@ -258,12 +260,8 @@ export function FlatViewer({
       />
       {webglError !== null && (
         <div className="webgl-missing" role="alert">
-          <b>The 2D view could not be started.</b>
-          <p>
-            This tool draws everything with WebGL, and your browser refused to create a WebGL
-            context. Usually that means hardware acceleration is switched off or the graphics
-            driver is blocklisted.
-          </p>
+          <b>{t('flat.viewer.failed')}</b>
+          <p>{t('flat.viewer.webgl')}</p>
           <p className="webgl-missing-detail">{webglError}</p>
         </div>
       )}

@@ -32,7 +32,7 @@ import { ThreadIcon } from './ThreadIcon'
 import { bodyFeatureReading, FEATURE_ICONS, keyParameter } from './featureReading'
 import { PlaybackBar, PlaybackKey } from './Playback'
 import { KeyIcon } from './reIcons'
-import { StepFileKey } from './featureFields'
+import { StepFileKey, trimJoinText } from './featureFields'
 import { PlaneSelect } from './PlaneSelect'
 import { ExtrudeEditor } from './ExtrudeEditor'
 import { ExportMeshButton } from '../../../src/ui/ExportMeshButton'
@@ -96,19 +96,15 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
   const bodyStyles = useReverse((s) => s.bodyStyles)
   const building = useReverse((s) => s.building)
   const buildError = useReverse((s) => s.buildError)
-  const sketchDraft = useReverse((s) => s.sketchDraft)
-  const extrudeDraft = useReverse((s) => s.extrudeDraft)
-  const revolveDraft = useReverse((s) => s.revolveDraft)
-  const featureDraft = useReverse((s) => s.featureDraft)
   const len = useLength()
   const re = useReverse
   // Draw the rows again when a number is marked fitted or forgotten.
   useFitMarks((s) => s.version)
-  const editorOpen = reEditorOpen({ sketchDraft, extrudeDraft, revolveDraft, featureDraft })
+  const editorOpen = useReverse(reEditorOpen)
   const scope = useReverse((s) => s.parameterTable.scope)
   /** The feature reopened for editing: the rows after it are drawn set
    *  aside, as the part is built without them while the box is open. */
-  const editingId = editingFeatureId({ sketchDraft, extrudeDraft, revolveDraft, featureDraft })
+  const editingId = useReverse(editingFeatureId)
   const editingAt = editingId === null ? -1 : features.findIndex((f) => f.id === editingId)
   // The box opens above the list, where a row edited from the bottom of a
   // long list cannot see it: the panel scrolls up to it.
@@ -262,7 +258,7 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
           {kernelStatus === 'idle' && 'CAD kernel: waiting.'}
           {kernelStatus === 'loading' && (
             <>
-              <span className="spinner" /> Loading the CAD kernel (Open CASCADE, about 5 MB)…
+              <span className="spinner" />Loading the CAD kernel (Open CASCADE, about 5 MB)…
             </>
           )}
           {kernelStatus === 'ready' && `CAD kernel ready — ${kernelVersion}.`}
@@ -332,7 +328,7 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
               <Icon name="draft" />
               <span>Draft</span>
             </button>
-            <button data-test="feature-move-face" disabled={!hasBody} title="Offset faces of the body by a distance — a flat face along its normal, a round face in radius; several picked together grow or shrink as a whole, a cylinder's wall and its ends. One face can be snapped onto the scan instead: pick it, take Snap to scan, and click the scan where it should lie" onClick={() => re.getState().startFeature('moveFace')}>
+            <button data-test="feature-move-face" disabled={!hasBody} title="Offset faces of the body by a distance — a cylinder in radius, any other face along its outward normal; several picked together grow or shrink as a whole, a cylinder's wall and its ends. One face can be snapped onto the scan instead: pick it, take Snap to scan, and click the scan where it should lie" onClick={() => re.getState().startFeature('moveFace')}>
               <Icon name="moveFace" />
               <span>Move face</span>
             </button>
@@ -435,7 +431,7 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
             </span>
             {building && (
               <span className="working">
-                <span className="spinner" /> building
+                <span className="spinner" />building
               </span>
             )}
             {!playback && <PlaybackKey />}
@@ -465,7 +461,8 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
                   ? `${resultText(f, r)} · ${keyParameter(f, len.units)}${exprNote(f)} · ${f.kind === 'extrude' && f.face ? `pulls a face of ${bodyNames(f.face.body)}` : `${f.regions.length} profile${f.regions.length === 1 ? '' : 's'} of ${features.find((g) => g.id === f.sketchId)?.name ?? 'a sketch'}`}`
                   : (() => {
                       const b = bodyFeatureReading(f, bodyNames, { sections, elements }, len.units)
-                      const extra = r?.surface ? ` · σ ${len.fmt(r.surface.rms, 3)}` : r?.trim ? (r.trim.closed ? ` · solid, ${r.trim.kept} of ${r.trim.faces} faces` : ` · open, ${r.trim.openEdges.length} open edge${r.trim.openEdges.length === 1 ? '' : 's'}`) : ''
+                      const trimIssues = r?.trim && !r.trim.closed ? trimJoinText(r.trim) : ''
+                      const extra = r?.surface ? ` · σ ${len.fmt(r.surface.rms, 3)}` : r?.trim ? (r.trim.closed ? ` · solid, ${r.trim.kept} of ${r.trim.faces} faces` : ` · surface${trimIssues ? `, ${trimIssues}` : ''}`) : ''
                       return `${b.text}${extra} — ${b.title}`
                     })()
             // A number an agent had fitted to the scan: said so, with how well.
@@ -480,7 +477,7 @@ export function ReversePanel({ onOpenScan, onExportStep, onExportMesh, onCompare
                 </b>
               ) : r?.trim && !r.trim.closed ? (
                 <b className="warn" title={about}>
-                  ⚠ open
+                  ⚠ surface
                 </b>
               ) : warned ? (
                 <b className="warn" data-test="feature-warned" title={`Built, with ${r.stepsBetween?.length ? `${r.stepsBetween.length} step${r.stepsBetween.length === 1 ? '' : 's'} between features` : 'a warning'} — open it (✎) to see ${r.stepsBetween?.length === 1 || !r.stepsBetween?.length ? 'it' : 'them'}`}>

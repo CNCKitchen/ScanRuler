@@ -25,6 +25,7 @@ import { EXTENT_MARGIN, refAxis, refPoint, type AxisRef } from './elements/refs'
 import { orthoBasis } from './fit/linalg'
 import { minimumZone, type ZoneShape } from './fit/minZone'
 import { fmtLen, type DisplayUnits } from './units'
+import { msg, type Message } from '../i18n'
 import {
   acuteAngle,
   addScaled,
@@ -43,96 +44,96 @@ export const TOLERANCE_TYPES: readonly DimensionTypeInfo[] = [
     id: 'form-flatness',
     family: 'tolerance',
     group: 'form',
-    label: 'Flatness',
-    stem: 'Flatness',
+    label: msg('tol.type.form-flatness'),
+    stem: msg('tol.type.form-flatness'),
     unit: 'mm', // units-ok: the value's kind, an id — printed through unitWord
-    hint: 'How far the measured face strays from a perfect plane: the distance between the two closest parallel planes that hold its points.',
-    slots: [{ roles: ['plane'], label: 'Plane' }],
+    hint: msg('tol.type.form-flatness.hint'),
+    slots: [{ roles: ['plane'], label: msg('kind.plane') }],
   },
   {
     id: 'form-cylindricity',
     family: 'tolerance',
     group: 'form',
-    label: 'Cylindricity',
-    stem: 'Cylindricity',
+    label: msg('tol.type.form-cylindricity'),
+    stem: msg('tol.type.form-cylindricity'),
     unit: 'mm', // units-ok: the value's kind, an id — printed through unitWord
-    hint: 'How far the measured wall strays from a perfect cylinder: the difference in radius of the two closest coaxial cylinders that hold its points.',
-    slots: [{ roles: ['axis'], kinds: ['cylinder'], label: 'Cylinder' }],
+    hint: msg('tol.type.form-cylindricity.hint'),
+    slots: [{ roles: ['axis'], kinds: ['cylinder'], label: msg('kind.cylinder') }],
   },
   {
     id: 'form-circularity',
     family: 'tolerance',
     group: 'form',
-    label: 'Circularity',
-    stem: 'Circularity',
+    label: msg('tol.type.form-circularity'),
+    stem: msg('tol.type.form-circularity'),
     unit: 'mm', // units-ok: the value's kind, an id — printed through unitWord
-    hint: 'How far the picked points stray from a perfect circle, radially, peak to peak.',
-    slots: [{ roles: ['point'], kinds: ['circle'], label: 'Circle' }],
+    hint: msg('tol.type.form-circularity.hint'),
+    slots: [{ roles: ['point'], kinds: ['circle'], label: msg('kind.circle') }],
   },
   {
     id: 'form-sphericity',
     family: 'tolerance',
     group: 'form',
-    label: 'Sphericity',
-    stem: 'Sphericity',
+    label: msg('tol.type.form-sphericity'),
+    stem: msg('tol.type.form-sphericity'),
     unit: 'mm', // units-ok: the value's kind, an id — printed through unitWord
-    hint: 'How far the measured surface strays from a perfect sphere: the difference in radius of the two closest concentric spheres that hold its points.',
-    slots: [{ roles: ['point'], kinds: ['sphere'], label: 'Sphere' }],
+    hint: msg('tol.type.form-sphericity.hint'),
+    slots: [{ roles: ['point'], kinds: ['sphere'], label: msg('kind.sphere') }],
   },
   {
     id: 'orient-parallelism',
     family: 'tolerance',
     group: 'orientation',
-    label: 'Parallelism',
-    stem: 'Parallelism',
+    label: msg('tol.type.orient-parallelism'),
+    stem: msg('tol.type.orient-parallelism'),
     unit: 'mm', // units-ok: the value's kind, an id — printed through unitWord
-    hint: 'The width of the narrowest zone parallel to the datum that holds the feature — a face by its measured surface, a cylinder by its axis.',
+    hint: msg('tol.type.orient-parallelism.hint'),
     slots: [
-      { roles: ['plane', 'axis'], label: 'Feature' },
-      { roles: ['plane', 'axis'], label: 'Datum' },
+      { roles: ['plane', 'axis'], label: msg('dim.slot.feature') },
+      { roles: ['plane', 'axis'], label: msg('dim.slot.datum') },
     ],
   },
   {
     id: 'orient-perpendicularity',
     family: 'tolerance',
     group: 'orientation',
-    label: 'Perpendicularity',
-    stem: 'Perpendicularity',
+    label: msg('tol.type.orient-perpendicularity'),
+    stem: msg('tol.type.orient-perpendicularity'),
     unit: 'mm', // units-ok: the value's kind, an id — printed through unitWord
-    hint: 'The width of the narrowest zone square to the datum that holds the feature — a face by its measured surface, a cylinder by its axis.',
+    hint: msg('tol.type.orient-perpendicularity.hint'),
     slots: [
-      { roles: ['plane', 'axis'], label: 'Feature' },
-      { roles: ['plane', 'axis'], label: 'Datum' },
+      { roles: ['plane', 'axis'], label: msg('dim.slot.feature') },
+      { roles: ['plane', 'axis'], label: msg('dim.slot.datum') },
     ],
   },
   {
     id: 'orient-angularity',
     family: 'tolerance',
     group: 'orientation',
-    label: 'Angularity',
-    stem: 'Angularity',
+    label: msg('tol.type.orient-angularity'),
+    stem: msg('tol.type.orient-angularity'),
     unit: 'mm', // units-ok: the value's kind, an id — printed through unitWord
-    hint: 'The width of the narrowest zone at the basic angle to the datum that holds the feature — a face by its measured surface, a cylinder by its axis.',
+    hint: msg('tol.type.orient-angularity.hint'),
     slots: [
-      { roles: ['plane', 'axis'], label: 'Feature' },
-      { roles: ['plane', 'axis'], label: 'Datum' },
+      { roles: ['plane', 'axis'], label: msg('dim.slot.feature') },
+      { roles: ['plane', 'axis'], label: msg('dim.slot.datum') },
     ],
   },
   {
     id: 'loc-coaxiality',
     family: 'tolerance',
     group: 'location',
-    label: 'Coaxiality',
-    stem: 'Coaxiality',
+    label: msg('tol.type.loc-coaxiality'),
+    stem: msg('tol.type.loc-coaxiality'),
     unit: 'mm', // units-ok: the value's kind, an id — printed through unitWord
-    hint: 'The diameter of the narrowest zone about the datum axis that holds the feature axis — or, for a sphere or a circle, its centre: twice the furthest it strays.',
+    hint: msg('tol.type.loc-coaxiality.hint'),
     slots: [
       {
         roles: ['axis', 'point'],
         kinds: ['cylinder', 'cone', 'line', 'sphere', 'circle'],
-        label: 'Feature',
+        label: msg('dim.slot.feature'),
       },
-      { roles: ['axis'], label: 'Datum axis' },
+      { roles: ['axis'], label: msg('dim.slot.datumAxis') },
     ],
   },
 ]
@@ -157,7 +158,13 @@ const WEAK_ARC_DEG = 90
 
 const lengthIn = (units: DisplayUnits) => (v: number): string => fmtLen(v, units, 3)
 const deg = (v: number): string => `${v.toFixed(3)}°`
-const invalid = (label: string, why: string): DimensionValue => ({ label, invalid: why })
+const invalid = (label: Message, why: Message): DimensionValue => ({ label, invalid: why })
+
+/** Several caveats as one: sentence after sentence, each its own entry.
+ *  Undefined for none. */
+export function sentences(parts: readonly Message[]): Message | undefined {
+  return parts.length ? parts.reduce((a, b) => msg('dim.join.sentences', { a, b })) : undefined
+}
 
 /** Rodrigues: `v` turned by `angle` about the unit axis `k`. */
 function rotate(v: Vec3, k: Vec3, angle: number): Vec3 {
@@ -197,17 +204,20 @@ function axisEnds(axis: AxisRef): [Vec3, Vec3] {
 }
 
 /** The arc warning for a fitted axis that rests on too little wall. */
-function weakArc(fit: FitData, what: string): string | undefined {
+function weakArc(fit: FitData, what: 'feature' | 'datum'): Message | undefined {
   if ((fit.kind === 'cylinder' || fit.kind === 'cone') && fit.coverage < WEAK_ARC_DEG)
-    return `The ${what} rests on only ${Math.round(fit.coverage)}° of arc, so its axis is weakly placed.`
+    return msg(`tol.warn.weakArc.${what}`, { deg: Math.round(fit.coverage) })
   return undefined
 }
 
-const FORM_KIND: Record<string, ElementKind> = {
-  Flatness: 'plane',
-  Cylindricity: 'cylinder',
-  Circularity: 'circle',
-  Sphericity: 'sphere',
+type FormType = 'form-flatness' | 'form-cylindricity' | 'form-circularity' | 'form-sphericity'
+
+/** The kind of element each form tolerance is a property of. */
+const FORM_KIND: Record<FormType, ElementKind> = {
+  'form-flatness': 'plane',
+  'form-cylindricity': 'cylinder',
+  'form-circularity': 'circle',
+  'form-sphericity': 'sphere',
 }
 
 /** The shape a form tolerance's zone is built round, from the fit. */
@@ -234,19 +244,15 @@ function zoneWidth(fit: FitData, surface: Float32Array): number | null {
 }
 
 function formValue(
-  label: string,
+  type: FormType,
   fit: FitData | undefined,
   units: DisplayUnits,
   surface: Float32Array | null | undefined,
 ): DimensionValue {
-  if (!fit) return invalid(label, 'A reference is missing.')
-  if (fit.kind !== FORM_KIND[label])
-    return invalid(label, `${label} is a property of a ${FORM_KIND[label]}.`)
-  if (fit.formError === undefined)
-    return invalid(
-      label,
-      'The element carries no form error: it was constructed, not measured on the scan.',
-    )
+  const label = msg(`tol.type.${type}`)
+  if (!fit) return invalid(label, msg('dim.invalid.missing'))
+  if (fit.kind !== FORM_KIND[type]) return invalid(label, msg(`tol.invalid.kind.${type}`))
+  if (fit.formError === undefined) return invalid(label, msg('tol.invalid.noFormError'))
   // Off the points the fit kept on the scan; else as the fit took it, for
   // one that keeps no points (picked, or off a section's sheet).
   const fromSurface = surface ? zoneWidth(fit, surface) : null
@@ -258,7 +264,7 @@ function formValue(
       value: fmtLen(width, units, 3),
       raw: width,
       anchor: fit.center,
-      detail: `Minimum zone · ${points.toLocaleString('en-US')} points · ${fmtLen(fit.formError, units, 3)} peak to peak about the best fit`,
+      detail: msg('tol.detail.minZone', { n: points, peak: fmtLen(fit.formError, units, 3) }),
     }
   }
   return {
@@ -266,7 +272,7 @@ function formValue(
     value: fmtLen(fit.formError, units, 3),
     raw: fit.formError,
     anchor: fit.center,
-    detail: `Peak to peak about the best fit · ${fit.usedPoints.toLocaleString('en-US')} points`,
+    detail: msg('tol.detail.peak', { n: fit.usedPoints }),
   }
 }
 
@@ -295,15 +301,16 @@ function orientedOf(fit: FitData | undefined): Oriented | null {
  * basic angle is folded the same way: 150° is 30°.
  */
 function orientation(
-  label: string,
+  type: 'orient-parallelism' | 'orient-perpendicularity' | 'orient-angularity',
   basic: number,
   fits: readonly FitData[],
   surfaces: ToleranceOptions['surfaces'],
   units: DisplayUnits,
 ): DimensionValue {
+  const label = msg(`tol.type.${type}`)
   const feature = orientedOf(fits[0])
   const datum = orientedOf(fits[1])
-  if (!feature || !datum) return invalid(label, 'A reference is missing.')
+  if (!feature || !datum) return invalid(label, msg('dim.invalid.missing'))
 
   const f = dot(feature.dir, datum.dir) < 0 ? scale(feature.dir, -1) : feature.dir
   // Directions folded onto one side lie within 90° of each other: so does
@@ -323,13 +330,13 @@ function orientation(
   const off = acuteAngle(f, ideal)
 
   let raw: number
-  const warnings: string[] = []
+  const warnings: Message[] = []
   if (feature.kind === 'plane') {
     const surface = surfaces?.[0]
     if (surface && surface.length >= 3) raw = extentAlong(surface, zoneNormal)
     else {
       raw = extentOfPatch(feature.plane, zoneNormal)
-      warnings.push('Read off the corners of the drawn patch — the feature has no measured surface.')
+      warnings.push(msg('tol.warn.patchCorners'))
     }
   } else {
     const [a, b] = axisEnds(feature.axis)
@@ -341,18 +348,18 @@ function orientation(
   if (weakDatum) warnings.push(weakDatum)
 
   const detail =
-    label === 'Parallelism'
-      ? `${deg(off)} off parallel`
-      : label === 'Perpendicularity'
-        ? `${deg(off)} off square`
-        : `${deg(off)} off the basic ${basic.toFixed(2)}°`
+    type === 'orient-parallelism'
+      ? msg('tol.detail.offParallel', { angle: deg(off) })
+      : type === 'orient-perpendicularity'
+        ? msg('tol.detail.offSquare', { angle: deg(off) })
+        : msg('tol.detail.offBasic', { angle: deg(off), basic: basic.toFixed(2) })
   return {
     label,
     value: fmtLen(raw, units, 3),
     raw,
     anchor: feature.kind === 'plane' ? feature.plane.center : feature.axis.origin,
     detail,
-    warning: warnings.length ? warnings.join(' ') : undefined,
+    warning: sentences(warnings),
   }
 }
 
@@ -363,14 +370,14 @@ function coaxiality(fits: readonly FitData[], units: DisplayUnits): DimensionVal
   const mm = lengthIn(units)
   const feature = fits[0]
   const datum = fits[1] ? refAxis(fits[1]) : null
-  if (!feature || !datum) return invalid('Coaxiality', 'A reference is missing.')
+  if (!feature || !datum) return invalid(msg('tol.type.loc-coaxiality'), msg('dim.invalid.missing'))
   const centre =
     feature.kind === 'sphere' || feature.kind === 'circle' || feature.kind === 'point'
       ? refPoint(feature)
       : null
   const axis = centre ? null : refAxis(feature)
-  if (!centre && !axis) return invalid('Coaxiality', 'The feature has neither an axis nor a centre.')
-  const label = centre ? 'Concentricity' : 'Coaxiality'
+  if (!centre && !axis) return invalid(msg('tol.type.loc-coaxiality'), msg('tol.invalid.noAxisOrCentre'))
+  const label = centre ? msg('tol.label.concentricity') : msg('tol.type.loc-coaxiality')
   const probes = centre ? [centre] : axisEnds(axis!)
 
   let worst = -1
@@ -388,8 +395,8 @@ function coaxiality(fits: readonly FitData[], units: DisplayUnits): DimensionVal
       beyond = true
   }
   const raw = 2 * worst
-  const warnings: string[] = []
-  if (beyond) warnings.push('The feature reaches beyond the measured section of the datum axis.')
+  const warnings: Message[] = []
+  if (beyond) warnings.push(msg('tol.warn.beyondDatum'))
   const weakFeature = weakArc(feature, 'feature')
   const weakDatum = weakArc(fits[1], 'datum')
   if (weakFeature) warnings.push(weakFeature)
@@ -400,9 +407,9 @@ function coaxiality(fits: readonly FitData[], units: DisplayUnits): DimensionVal
     raw,
     anchor: at,
     detail: centre
-      ? `Centre ${mm(offsets[0])} off the datum axis`
-      : `Axis ends ${mm(offsets[0])} and ${mm(offsets[1])} off the datum axis`,
-    warning: warnings.length ? warnings.join(' ') : undefined,
+      ? msg('tol.detail.centreOff', { offset: mm(offsets[0]) })
+      : msg('tol.detail.axisEndsOff', { a: mm(offsets[0]), b: mm(offsets[1]) }),
+    warning: sentences(warnings),
   }
 }
 
@@ -416,24 +423,21 @@ export function evaluateTolerance(
   const units = opts.units ?? 'mm' // units-ok: the default units, an id
   switch (type) {
     case 'form-flatness':
-      return formValue('Flatness', fits[0], units, opts.surfaces?.[0])
     case 'form-cylindricity':
-      return formValue('Cylindricity', fits[0], units, opts.surfaces?.[0])
     case 'form-circularity':
-      return formValue('Circularity', fits[0], units, opts.surfaces?.[0])
     case 'form-sphericity':
-      return formValue('Sphericity', fits[0], units, opts.surfaces?.[0])
+      return formValue(type, fits[0], units, opts.surfaces?.[0])
     case 'orient-parallelism':
-      return orientation('Parallelism', 0, fits, opts.surfaces, units)
+      return orientation(type, 0, fits, opts.surfaces, units)
     case 'orient-perpendicularity':
-      return orientation('Perpendicularity', 90, fits, opts.surfaces, units)
+      return orientation(type, 90, fits, opts.surfaces, units)
     case 'orient-angularity':
       if (opts.basic === undefined || !Number.isFinite(opts.basic))
-        return invalid('Angularity', 'Type the basic angle the feature is drawn at.')
-      return orientation('Angularity', opts.basic, fits, opts.surfaces, units)
+        return invalid(msg('tol.type.orient-angularity'), msg('tol.invalid.basic'))
+      return orientation(type, opts.basic, fits, opts.surfaces, units)
     case 'loc-coaxiality':
       return coaxiality(fits, units)
     default:
-      return invalid('Tolerance', `Unknown tolerance type "${type}".`)
+      return invalid(msg('tol.label.tolerance'), msg('tol.invalid.unknownType', { type }))
   }
 }

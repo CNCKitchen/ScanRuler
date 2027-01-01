@@ -8,6 +8,7 @@
 // The manifest is deliberately a plain data description of the stores, not
 // the stores themselves — drafts, busy flags and readouts never enter it.
 
+import { MessageError, msg } from '../../i18n'
 import type { MeshUnits } from '../meshUnits'
 import type { ScanScale } from '../scanScale'
 import type { Element, Section, SelectMode } from '../../state/store'
@@ -24,7 +25,7 @@ import type { FlatDimension } from '../flat/dimensions'
 import type { FlatDatum } from '../flat/datum'
 import type { PixelsPerMm } from '../flat/image'
 import type { Vec2 } from '../flat/types'
-import { NEWER_PROJECT, validateProjectParts } from './validation'
+import { validateProjectParts } from './validation'
 
 export const PROJECT_APP = 'ScanRuler'
 /** The version a project is saved as. A build refuses a higher one, so it
@@ -321,16 +322,16 @@ export interface ProjectManifest {
 export function validateManifest(raw: unknown): ProjectManifest {
   const m = raw as Partial<ProjectManifest> | null
   if (!m || typeof m !== 'object' || m.app !== PROJECT_APP || typeof m.schemaVersion !== 'number') {
-    throw new Error('Not a ScanRuler project file.')
+    throw new MessageError(msg('project.notProject'))
   }
-  if (!Number.isInteger(m.schemaVersion) || m.schemaVersion < 1) throw new Error('Unsupported project schema version.')
+  if (!Number.isInteger(m.schemaVersion) || m.schemaVersion < 1) throw new MessageError(msg('project.schema'))
   if (m.schemaVersion > PROJECT_SCHEMA) {
-    throw new Error(NEWER_PROJECT)
+    throw new MessageError(msg('project.newer'))
   }
   if (m.scan !== null && (typeof m.scan !== 'object' || typeof m.scan.fileName !== 'string')) {
-    throw new Error('Malformed project: scan entry.')
+    throw new MessageError(msg('project.malformed', { what: 'scan entry' }))
   }
-  if (!m.deviation || !m.thickness || !m.flat) throw new Error('Malformed project: missing parts.')
+  if (!m.deviation || !m.thickness || !m.flat) throw new MessageError(msg('project.malformed', { what: 'missing parts' }))
   validateProjectParts(m)
   return m as ProjectManifest
 }

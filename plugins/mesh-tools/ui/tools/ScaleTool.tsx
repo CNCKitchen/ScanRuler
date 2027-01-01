@@ -11,19 +11,9 @@ import { NumberField, NumberInput, useFieldUnits } from '../../../../src/ui/Numb
 import { AXIS_COLORS } from '../../../../src/viewer/axisGizmo'
 import type { GrowSide } from '../../core/smartScale'
 import { factorText, useMeshTools } from '../../state/meshStore'
+import { useT } from '../../useT'
 
-const SIDES: { id: GrowSide; label: string; title: string }[] = [
-  {
-    id: 'hidden',
-    label: 'Keep the outside',
-    title: 'A wall grows on the face that is more hidden — the inside of a hollow body, the back of a panel — so the part looks from outside as it did, only smaller',
-  },
-  {
-    id: 'both',
-    label: 'Both sides',
-    title: 'A wall grows half on each face, the middle of it where it was',
-  },
-]
+const SIDES: GrowSide[] = ['hidden', 'both']
 
 const AXES = ['X', 'Y', 'Z'] as const
 /** Each axis in the colour the view's axis cross draws it in. */
@@ -46,6 +36,7 @@ export function ScaleTool({ ready, busy, onScale }: { ready: boolean; busy: bool
       setScaleGrow: s.setScaleGrow,
     })),
   )
+  const t = useT()
   const len = useLength()
   const u = useFieldUnits('length', undefined)
   const size = m.scaleSize
@@ -53,37 +44,17 @@ export function ScaleTool({ ready, busy, onScale }: { ready: boolean; busy: bool
   return (
     <div className="group" data-test="scale-tool">
       <div className="sec-head">
-        Smart scale
-        <InfoDot title="Scaling a part, its walls kept printable">
-          <p>
-            A model drawn at one scale printed at another: a 1:10 model at 1:40 is a quarter the size,
-            and so is every wall of it — a sheet that printed well at {len.fmt(1.2, 1)} comes out a
-            quarter as thick, too thin for any nozzle. Smart scale scales the part and then thickens
-            what the scale took under a limit back to the limit, and nothing else.
-          </p>
-          <p>
-            Each wall is measured across each triangle of the part as scaled. It ends as the scale left
-            it if that is thick enough; at the limit if the scale took it under. A wall that was{' '}
-            <b>thinner than the limit before the scale</b> — a fine detail, drawn so — is not made
-            thicker than it was: it keeps its thickness.
-          </p>
-          <p>
-            The <b>wall</b> limit holds across a wall that stands, the <b>top/bottom</b> limit across
-            one that lies — a slicer prints the one as perimeters and the other as layers; across a
-            slope, the limit is between the two.
-          </p>
-          <p>
-            <b>Keep the outside</b> grows each wall on its more hidden face — the inside of a hollow
-            body, the back of a panel — so the part looks from outside as it did. Where both faces are
-            as much in view, each takes half. <b>Both sides</b> always grows half each way. A wall never
-            grows into more than about half the gap in front of it, so two walls do not run together and
-            a slot stays open. The part must be closed. <b>Ctrl+Z</b> puts it back.
-          </p>
+        {t('mesh.scale.title')}
+        <InfoDot title={t('mesh.scale.info.title')}>
+          <p>{t('mesh.scale.info.what', { wall: len.fmt(1.2, 1) })}</p>
+          <p>{t.rich('mesh.scale.info.walls')}</p>
+          <p>{t.rich('mesh.scale.info.limits')}</p>
+          <p>{t.rich('mesh.scale.info.sides')}</p>
         </InfoDot>
       </div>
 
       <NumberField
-        label="Scale"
+        label={t('mesh.scale.factor')}
         testId="scale-factor"
         value={Number(m.scaleFactor.toPrecision(6))}
         step={0.05}
@@ -91,18 +62,18 @@ export function ScaleTool({ ready, busy, onScale }: { ready: boolean; busy: bool
         unit="×"
         disabled={busy}
         onCommit={m.setScaleFactor}
-        hint="The factor the part is scaled by, the same in every direction — 0.25 takes a 1:10 model to 1:40."
+        hint={t('mesh.scale.factor.hint')}
       />
       <div className="field">
         <span>
-          Size, {len.word()}
-          <InfoDot title="Size">
-            <p>The part's size along X, Y and Z once scaled. Type one and the other two follow: the part is scaled the same in every direction.</p>
+          {t('mesh.scale.size', { unit: len.word() })}
+          <InfoDot title={t('mesh.scale.size.info.title')}>
+            <p>{t('mesh.scale.size.info.what')}</p>
           </InfoDot>
         </span>
         <span className="scale-xyz">
           {AXES.map((axis, k) => (
-            <span key={axis} className="scale-axis" style={{ borderColor: AXIS_INK[k] }} title={`Size along ${axis}`}>
+            <span key={axis} className="scale-axis" style={{ borderColor: AXIS_INK[k] }} title={t('mesh.scale.size.axis', { axis })}>
               <b style={{ color: AXIS_INK[k] }}>{axis}</b>
               <NumberInput
                 value={size ? Number((size[k] * m.scaleFactor).toPrecision(6)) : null}
@@ -123,7 +94,7 @@ export function ScaleTool({ ready, busy, onScale }: { ready: boolean; busy: bool
       </div>
 
       <NumberField
-        label="Thinnest wall"
+        label={t('mesh.scale.minWall')}
         testId="scale-min-wall"
         value={m.scaleMinWall}
         step={0.1}
@@ -131,10 +102,10 @@ export function ScaleTool({ ready, busy, onScale }: { ready: boolean; busy: bool
         kind="length"
         disabled={busy}
         onCommit={m.setScaleMinWall}
-        hint={`The thinnest a standing wall ends, as printed — two lines of a ${len.fmt(0.4, 1)} nozzle are ${len.fmt(0.8, 1)}. 0 thickens no wall.`}
+        hint={t('mesh.scale.minWall.hint', { nozzle: len.fmt(0.4, 1), lines: len.fmt(0.8, 1) })}
       />
       <NumberField
-        label="Thinnest top/bottom"
+        label={t('mesh.scale.minTopBottom')}
         testId="scale-min-top-bottom"
         value={m.scaleMinTopBottom}
         step={0.1}
@@ -142,22 +113,22 @@ export function ScaleTool({ ready, busy, onScale }: { ready: boolean; busy: bool
         kind="length"
         disabled={busy}
         onCommit={m.setScaleMinTopBottom}
-        hint={`The thinnest a lying wall — a top, a bottom, a floor — ends: three layers of ${len.fmt(0.2, 1)} are ${len.fmt(0.6, 1)}.`}
+        hint={t('mesh.scale.minTopBottom.hint', { layer: len.fmt(0.2, 1), layers: len.fmt(0.6, 1) })}
       />
 
-      <div className="moderow scale-sides" role="radiogroup" aria-label="Which face of a wall grows">
-        {SIDES.map((x) => (
+      <div className="moderow scale-sides" role="radiogroup" aria-label={t('mesh.scale.grow.label')}>
+        {SIDES.map((side) => (
           <button
-            key={x.id}
+            key={side}
             role="radio"
-            aria-checked={m.scaleGrow === x.id}
-            className={m.scaleGrow === x.id ? 'on' : undefined}
-            data-test={`scale-grow-${x.id}`}
+            aria-checked={m.scaleGrow === side}
+            className={m.scaleGrow === side ? 'on' : undefined}
+            data-test={`scale-grow-${side}`}
             disabled={busy}
-            onClick={() => m.setScaleGrow(x.id)}
-            title={x.title}
+            onClick={() => m.setScaleGrow(side)}
+            title={t(`mesh.scale.grow.${side}.title`)}
           >
-            {x.label}
+            {t(`mesh.scale.grow.${side}`)}
           </button>
         ))}
       </div>
@@ -166,10 +137,10 @@ export function ScaleTool({ ready, busy, onScale }: { ready: boolean; busy: bool
         {m.editing ? (
           <>
             <span className="spinner" />
-            Scaling…
+            {t('mesh.scale.running')}
           </>
         ) : (
-          `Scale ${factorText(m.scaleFactor)}`
+          t('mesh.scale.run', { factor: factorText(m.scaleFactor) })
         )}
       </button>
     </div>

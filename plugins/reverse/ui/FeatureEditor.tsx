@@ -22,21 +22,40 @@ import { symmetryPlaneRef } from '../core/symmetryPlane'
 import { chamferRadius, faceAgainstThread, maxThreadOffset, minorDiameter, sizeForFace, sizeOf, THREAD_STANDARDS, threadDepth, threadDesignation, threadName, threadProblem, threadSizes, threadsPerInch, type ThreadStandard } from '../core/thread'
 import { describeEdgeIn, describeFaceIn } from '../core/topo'
 import { DEFAULT_SPLIT_TOLERANCE_MM } from '../state/reDrafts'
-import { DEFAULT_WALL_MM, type FeatureDraft, type FeatureDraftKind, featureDraftReady, filletModeSwitch, historyEditOf, snapDraftOf, snapPlanOf, trimToleranceFor, useReverse } from '../state/reStore'
+import { nameFor } from '../state/reFeatureHelpers'
+import { DEFAULT_WALL_MM, type FeatureDraft, type FeatureDraftKind, featureDraftReady, filletModeSwitch, historyEditOf, snapDraftOf, snapPlanOf, useFeatureDraftInputs, useReverse } from '../state/reStore'
 import { AnalysisRow, BuildSays, ClearPicks, Num, OpFields, PreviewLine, StepFileKey, XyzField } from './featureFields'
 import { fileSize } from './featureReading'
 import { lenBare, lenShort } from './reLength'
 import { PlaneSelect } from './PlaneSelect'
 import { SweepFields } from './SweepFields'
+import { isTrimElement } from '../state/reDrafts'
 import { NetworkFields } from './NetworkEditor'
 import type { ReactElement } from 'react'
+
+/** The head of the box and the feature's name. Its own component, reading
+ *  the name itself: the editor below reads the draft without it
+ *  (useFeatureDraftInputs), so a name being typed draws this again and
+ *  nothing else. */
+function FeatureEditorHeading({ title, kind, editing, testKind }: { title: string; kind: FeatureDraftKind; editing: boolean; testKind: string }) {
+  const name = useReverse((s) => s.featureDraft?.name)
+  // The name a new feature gets when none is typed, greyed in the field.
+  const nextName = useReverse((s) => nameFor(s, kind).name)
+  const heading = kind === 'import' || kind === 'moveBody' ? title : `New ${title.toLowerCase()}`
+  return (
+    <>
+      <div className="sec-head">{editing ? `Edit ${name ?? title}` : heading}</div>
+      <NameField value={name ?? ''} testId={`${testKind}-name`} fallback={editing ? undefined : nextName} onChange={(name) => useReverse.getState().setFeatureDraft({ name })} />
+    </>
+  )
+}
 
 /** The box of a feature on a body, or of a body from an element: one
  *  component for the eight kinds, since each is a body, a pick or a
  *  reference, and a number — with the ghost, the map and the grips the
  *  extrude has. */
 export function FeatureEditor() {
-  const d = useReverse((s) => s.featureDraft)
+  const d = useFeatureDraftInputs()
   const bodies = useReverse((s) => s.bodies)
   const features = useReverse((s) => s.features)
   const preview = useReverse((s) => s.preview)
@@ -339,7 +358,7 @@ export function FeatureEditor() {
           <div className="field">
             <span>{several ? 'Faces' : 'Face'}</span>
             <span className="picked" data-test="move-face-face">
-              {d.faces.length === 0 ? 'Click the faces of the body to move — flat or round ones' : one ? describeFace(one.fingerprint) : `${d.faces.length} faces picked`}
+              {d.faces.length === 0 ? 'Click the faces of the body to move' : one ? describeFace(one.fingerprint) : `${d.faces.length} faces picked`}
               {d.faces.length > 0 && <ClearPicks kind={d.kind} />}
             </span>
           </div>
@@ -364,10 +383,10 @@ export function FeatureEditor() {
             onCommit={(v) => set({ offset: v, reading: null })}
             hint={
               several
-                ? 'How far every picked face moves: a flat face along its outward normal — out adds to the body, in cuts into it — a round face in radius, a boss and a bore alike. A cylinder’s wall and its two ends together make it longer and wider at once.'
+                ? 'How far every picked face moves: a cylinder in radius, a boss and a bore alike, any other face along its outward normal — out adds to the body, in cuts into it. A cylinder’s wall and its two ends together make it longer and wider at once.'
                 : round
                   ? 'The change of the round face’s radius, the axis kept: a hole bored out or sleeved, a boss built up or turned down. Typed, dragged by the arrow, or read off a cylinder fitted where the scan was clicked.'
-                  : 'How far along the face’s outward normal: out adds to the body, in cuts into it, the walls round the face running on as they stand. Typed, dragged by the arrow, or read off a plane fitted where the scan was clicked.'
+                  : 'How far along the face’s outward normal: out adds to the body, in cuts into it, the faces round it running on or cut back to meet it. Typed, dragged by the arrow, or — for a flat face — read off a plane fitted where the scan was clicked.'
             }
           />
           {radius !== undefined && (
@@ -379,7 +398,7 @@ export function FeatureEditor() {
             {d.error && `⚠ ${d.error}`}
             {!d.error && d.fitting && (
               <>
-                <span className="spinner" /> Fitting the scan where you clicked…
+                <span className="spinner" />Fitting the scan where you clicked…
               </>
             )}
             {!d.error && !d.fitting && d.faces.length === 0 && 'Click the faces to move — one, or several to offset them together: a cylinder’s wall and both its ends, every face of a block. Shift+drag a window takes many at once.'}
@@ -412,7 +431,7 @@ export function FeatureEditor() {
             <p className="hint" data-test="move-face-plan">
               {edit
                 ? `Create edits ${edit.text} — no Move face is added. Everything built after it — rounds, shells, cuts — builds again on the moved ${several ? 'faces' : 'face'}; Ctrl+Z takes it back.`
-                : `A Move face on the body: the walls round ${several ? 'each face' : 'the face'} must stand square to it, and rounds on ${several ? 'their rims' : 'its rim'} do not follow${plan.route === 'direct' ? ` — what made ${several ? 'them' : 'it'} cannot be changed instead, since ${plan.why}.` : ` — tick the box to change ${plan.text.split(':')[0]} instead, and they do.`}`}
+                : `A Move face on the body: the faces round ${several ? 'them' : 'it'} run on or are cut back to meet ${several ? 'them' : 'it'}, and a round on ${several ? 'their rims' : 'its rim'} stays where it is${plan.route === 'direct' ? ` — what made ${several ? 'them' : 'it'} cannot be changed instead, since ${plan.why}.` : ` — tick the box to change ${plan.text.split(':')[0]} instead, and they do.`}`}
               {leaning && lean && ` Then a Draft leans the moved face ${lean.angleDeg.toFixed(2)}° onto the scan's plane, about the line across its middle — one Ctrl+Z takes both back.`}
             </p>
           )}
@@ -690,7 +709,7 @@ export function FeatureEditor() {
           </label>
           {d.symmetry.status === 'working' && (
             <p className="hint" data-test="mirror-symmetry">
-              <span className="spinner" /> Looking for the scan's own symmetry plane…
+              <span className="spinner" />Looking for the scan's own symmetry plane…
             </p>
           )}
           {d.symmetry.status === 'found' && (
@@ -1147,12 +1166,14 @@ export function FeatureEditor() {
       break
     case 'trim': {
       const has = (t: TrimTool) => d.tools.some((x) => x.kind === t.kind && x.id === t.id)
-      const toggle = (t: TrimTool) => {
-        const tools = has(t) ? d.tools.filter((x) => !(x.kind === t.kind && x.id === t.id)) : [...d.tools, t]
-        set({ tools, ...(d.toleranceTyped ? {} : { tolerance: trimToleranceFor(tools, results) }) })
-      }
+      const select = re.getState().setTrimTools
       const surfaces = bodies.filter((b) => b.id !== d.featureId)
-      const solids = elements.filter((e) => e.fit && (e.fit.kind === 'plane' || e.fit.kind === 'cylinder' || e.fit.kind === 'cone' || e.fit.kind === 'sphere' || e.fit.kind === 'torus'))
+      const solids = elements.filter((e) => isTrimElement(e.fit))
+      const tools: TrimTool[] = [
+        ...surfaces.map((b) => ({ kind: 'body' as const, id: b.id })),
+        ...solids.map((e) => ({ kind: 'element' as const, id: e.id })),
+      ]
+      const selected = tools.filter(has).length
       fields = (
         <>
           <div className="field">
@@ -1173,13 +1194,18 @@ export function FeatureEditor() {
               </InfoDot>
             </span>
             <b data-test="trim-count" style={{ fontSize: 12 }}>
-              {d.tools.length} of {surfaces.length + solids.length}
+              {selected} of {tools.length}
             </b>
           </div>
+          <div className="toolrow">
+            <button type="button" data-test="trim-select-all" disabled={selected === tools.length} onClick={() => select(tools)}>Select all</button>
+            <button type="button" data-test="trim-deselect-all" disabled={d.tools.length === 0} onClick={() => select([])}>Deselect all</button>
+          </div>
+          <p className="hint">Click a surface in the viewport or use the checklist to change the selection.</p>
           <div className="checklist" data-test="trim-tools">
             {surfaces.map((b) => (
               <label key={`b${b.id}`} className="checkrow">
-                <input type="checkbox" data-test={`trim-tool-body-${b.id}`} checked={has({ kind: 'body', id: b.id })} onChange={() => toggle({ kind: 'body', id: b.id })} />
+                <input type="checkbox" data-test={`trim-tool-body-${b.id}`} checked={has({ kind: 'body', id: b.id })} onChange={() => select({ kind: 'body', id: b.id })} />
                 <span>
                   {b.name}
                   {results[b.id]?.surface ? ` · σ ${len.fmt(results[b.id]!.surface!.rms, 3)}` : b.surface ? '' : ' · solid'}
@@ -1188,7 +1214,7 @@ export function FeatureEditor() {
             ))}
             {solids.map((e) => (
               <label key={`e${e.id}`} className="checkrow">
-                <input type="checkbox" data-test={`trim-tool-element-${e.id}`} checked={has({ kind: 'element', id: e.id })} onChange={() => toggle({ kind: 'element', id: e.id })} />
+                <input type="checkbox" data-test={`trim-tool-element-${e.id}`} checked={has({ kind: 'element', id: e.id })} onChange={() => select({ kind: 'element', id: e.id })} />
                 <span>
                   {e.name} · {e.fit!.kind}
                 </span>
@@ -1209,8 +1235,12 @@ export function FeatureEditor() {
   const bodyNamed = 'body' in d && d.body !== null ? (bodies.find((b) => b.id === d.body)?.name ?? features.find((f) => f.id === d.body)?.name) : null
   return (
     <div className="draftbox" data-test={`${testKind}-editor`}>
-      <div className="sec-head">{d.featureId !== undefined ? `Edit ${d.name ?? title[d.kind]}` : d.kind === 'import' || d.kind === 'moveBody' ? title[d.kind] : `New ${title[d.kind].toLowerCase()}`}</div>
-      {d.featureId !== undefined && <NameField value={d.name ?? ''} testId={`${testKind}-name`} onChange={(name) => set({ name })} />}
+      <FeatureEditorHeading
+        title={title[d.kind]}
+        kind={d.kind}
+        editing={d.featureId !== undefined}
+        testKind={testKind}
+      />
       <BuildSays featureId={d.featureId} />
       {fields}
       {!planned && !leaning && <PreviewLine preview={ready ? preview : { status: 'idle' }} testPrefix={testKind} />}

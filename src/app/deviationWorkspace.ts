@@ -6,7 +6,7 @@
 // too. The panel and the deviation.* commands both work through these.
 import type { RefObject } from 'react'
 import { isStepFile } from '../core/formats'
-import { unitsLabel, type MeshUnits } from '../core/meshUnits'
+import type { MeshUnits } from '../core/meshUnits'
 import { meshUnitsFor } from '../state/unitsPromptStore'
 import type { ImportQueue } from './importQueue'
 import { prepareNominal, runImport, type PreparedNominal } from './imports'
@@ -34,11 +34,11 @@ import { runExport, saveBuilt } from './exports'
 import { StaleScan } from '../core/workerClient'
 import { BufferAttribute, BufferGeometry } from 'three'
 import { usePreDeformPreview } from '../state/preDeformPreviewStore'
+import { MessageError, msg, sentences, wordsOf, type Message } from '../i18n'
 
 /** What the status strip says the moment the marking tools come out — the
  *  same tools, and so the same instruction, whichever workspace offered them. */
-export const PICK_MARK_TOOL_STATUS =
-  'Pick a marking tool in the panel — Window, Brush or Lasso — then drag on the scan.'
+export const PICK_MARK_TOOL_STATUS = msg('status.pickMarkTool')
 
 /** How a reference comes in. `fromSession`: the app made it from the
  *  session's own work rather than the person choosing a file — another
@@ -109,7 +109,7 @@ export function deviationWorkspace({
     const read = units ?? (await meshUnitsFor(file.name))
     if (!read) return
     await runImport(imports,
-    isStepFile(file.name) ? 'Reading STEP file — tessellating the CAD surfaces…' : 'Reading reference geometry…',
+    msg(isStepFile(file.name) ? 'deviation.status.reading.step' : 'deviation.status.reading'),
     async () => {
       const client = clientRef.current!
       const prepared = await prepareNominal(client, sceneRef.current, file, read)
@@ -124,18 +124,17 @@ export function deviationWorkspace({
         // clean one just says what it cost.
         const step = mesh.step
         const len = boundLength(usePrefs.getState().units)
-        const converted = step
-          ? ` Tessellated from STEP at ${lengthInputText(step.surfaceDeviation, len.units)} ${len.word()} chord tolerance${
-              step.units && step.units !== 'mm' ? `, converted from ${step.units}` : ''
-            }.`
+        const tolerance = step ? `${lengthInputText(step.surfaceDeviation, len.units)} ${len.word()}` : ''
+        const converted: Message[] = step
+          ? [step.units && step.units !== 'mm'
+              ? msg('deviation.status.loaded.step.converted', { tolerance, units: step.units })
+              : msg('deviation.status.loaded.step', { tolerance })]
           : read !== 'mm'
-            ? ` Read in ${unitsLabel(read).toLowerCase()} and converted to millimetres.`
-            : ''
+            ? [msg('status.loaded.units', { units: read })]
+            : []
         useStore
           .getState()
-          .setStatus(
-            `Reference loaded — ${mesh.triangleCount.toLocaleString('en-US')} triangles.${converted} Check it is the right part, then align the scan to it.`,
-          )
+          .setStatus(sentences([msg('deviation.status.loaded', { n: mesh.triangleCount }), ...converted, msg('deviation.status.loaded.check')]))
         if (step?.warning) {
           if (step.unsound) useStore.getState().setError(step.warning)
           else useStore.getState().setStatus(step.warning)
@@ -160,14 +159,14 @@ export function deviationWorkspace({
       deviationRgb.current = null
       fieldDirections.set(result.values, result.directions)
       useDeviation.getState().resolveMap(result.suggestedRange, result.suggestedMaxDistance)
-      useStore.getState().setStatus('Deviation measured.')
+      useStore.getState().setStatus(msg('deviation.status.measured'))
       // Read on the reference, the reference's map is measured with it.
       if (useDeviation.getState().mapOn === 'reference') await runReferenceMap()
     } catch (e) {
       if (!current()) return
       // The alignment the map was measured under is still good — only the
       // measurement refused.
-      useDeviation.getState().failMap(e instanceof Error ? e.message : String(e))
+      useDeviation.getState().failMap(wordsOf(e))
       useStore.getState().setStatus('')
     }
   }
@@ -206,10 +205,10 @@ export function deviationWorkspace({
       referenceMap.current = result
       referenceRgb.current = null
       useDeviation.getState().resolveReferenceMap()
-      useStore.getState().setStatus('Deviation measured on the reference.')
+      useStore.getState().setStatus(msg('deviation.status.measured.reference'))
     } catch (e) {
       if (!current()) return
-      useDeviation.getState().failReferenceMap(e instanceof Error ? e.message : String(e))
+      useDeviation.getState().failReferenceMap(wordsOf(e))
       useStore.getState().setStatus('')
     }
   }
@@ -231,10 +230,10 @@ export function deviationWorkspace({
       const volume = await client.deviateVolume(align.transform, tolerance, { cell: options.cell, within: options.within })
       if (!current()) return
       useDeviation.getState().resolveVolume({ ...volume, tolerance })
-      useStore.getState().setStatus(`Volume error measured in ${(volume.timings.total / 1000).toFixed(1)} s.`)
+      useStore.getState().setStatus(msg('deviation.status.volume', { seconds: (volume.timings.total / 1000).toFixed(1) }))
     } catch (e) {
       if (!current()) return
-      useDeviation.getState().failVolume(e instanceof Error ? e.message : String(e))
+      useDeviation.getState().failVolume(wordsOf(e))
       useStore.getState().setStatus('')
     }
   }
@@ -253,8 +252,8 @@ export function deviationWorkspace({
     const dev = useDeviation.getState()
     const values = deviation.current
     const directions = values ? fieldDirections.get(values) : undefined
-    if (dev.source !== 'reference') return { why: 'The pre-deformed export needs a map against a reference part.' }
-    if (!dev.align || !values || !directions || dev.mapStatus !== 'ready') return { why: 'Fit the scan onto the reference and measure the deviation first.' }
+    if (dev.source !== 'reference') return { why: msg('deviation.pre.error.needsReference') }
+    if (!dev.align || !values || !directions || dev.mapStatus !== 'ready') return { why: msg('deviation.pre.error.needsMap') }
     return { dev, values, directions, align: dev.align }
   }
 
@@ -271,7 +270,7 @@ export function deviationWorkspace({
     const scene = sceneRef.current
     const input = preDeformInputs()
     if (!client || !scene) throw new Error('There is no scan on the viewport.')
-    if ('why' in input) throw new Error(input.why)
+    if (input.why) throw new MessageError(input.why)
     const { dev, values, directions, align } = input
     const scale = options.scale ?? dev.preScale
     const maxEdge = options.maxEdge ?? preDeformEdge()
@@ -303,18 +302,20 @@ export function deviationWorkspace({
   const buildPreDeform = async (options: { scale?: number; maxEdge?: number; smoothing?: number } = {}) => {
     const { out, scale, maxEdge, nominalName, basis } = await workPreDeform(options)
     const stem = (nominalName ?? 'reference').replace(/\.[^.]+$/, '')
+    // i18n-ok: the STL file's own header line
     const file = buildMeshFile('stl', [{ name: stem, positions: out.positions, indices: out.indices }], null, 'ScanRuler pre-deformed model')
     if (!file) throw new Error('The reference has no triangles to write.')
     const len = boundLength(usePrefs.getState().units)
     const shown = (mm: number) => `${lengthInputText(Number(mm.toPrecision(3)), len.units)} ${len.word()}`
     const label = `${Number(scale.toPrecision(3))}x`
-    const edge = out.capped ? ` — cut no finer than ${shown(out.longest)}, the triangle limit` : ''
-    const left = out.unmoved > 0 ? ` ${out.unmoved.toLocaleString('en-US')} vertices beyond the scan stayed where they were.` : ''
+    const exported = out.capped
+      ? msg('deviation.status.pre.exported.capped', { n: file.triangles, longest: shown(out.longest), move: shown(out.maxMove), scale: label })
+      : msg('deviation.status.pre.exported', { n: file.triangles, move: shown(out.maxMove), scale: label })
     return {
       name: `${stem}-predeformed-${label}.stl`,
       mimeType: file.mimeType,
       bytes: file.bytes,
-      status: `Pre-deformed model exported — ${file.triangles.toLocaleString('en-US')} triangles${edge}, moved by up to ${shown(out.maxMove)} against the deformation at ${label}.${left}`,
+      status: out.unmoved > 0 ? sentences([exported, msg('deviation.status.pre.unmoved', { n: out.unmoved })]) : exported,
       triangles: file.triangles,
       scale,
       maxEdge,
@@ -348,7 +349,7 @@ export function deviationWorkspace({
       usePreDeformPreview.getState().fail()
       // A scan moved under it: whatever moved it does not always ask again,
       // but the person can, and a toast for that would be noise.
-      if (!(e instanceof StaleScan)) useStore.getState().setError(e instanceof Error ? e.message : String(e))
+      if (!(e instanceof StaleScan)) useStore.getState().setError(wordsOf(e))
     }
   }
 
@@ -408,7 +409,7 @@ export function deviationWorkspace({
     useDeviation.getState().setMapFacing(deg)
     const dev = useDeviation.getState()
     if (dev.mapFacingDeg === before || dev.mapStatus !== 'ready') return
-    useStore.getState().setStatus('Re-measuring the deviation under the new facing limit…')
+    useStore.getState().setStatus(msg('deviation.status.remeasuring.facing'))
     void runDeviation()
   }
 
@@ -431,7 +432,7 @@ export function deviationWorkspace({
     if (dev.alignStatus !== 'running' || dev.alignStopping) return
     dev.stoppingAlign()
     clientRef.current?.abortAlign()
-    useStore.getState().setStatus('Stopping the alignment…')
+    useStore.getState().setStatus(msg('deviation.status.stopping'))
   }
 
   /** What a stopped fit leaves behind: the part back where it was, the message,
@@ -439,7 +440,7 @@ export function deviationWorkspace({
   const alignStopped = () => {
     restoreAlignment()
     useDeviation.getState().alignStopped()
-    useStore.getState().setStatus('Alignment stopped — nothing was changed.')
+    useStore.getState().setStatus(msg('deviation.status.stopped'))
   }
 
   /**
@@ -490,15 +491,12 @@ export function deviationWorkspace({
       sceneRef.current?.setFieldColors(null)
       useStore
         .getState()
-        .setStatus(
-          `Aligned — ${boundLength(usePrefs.getState().units).fmt(result.rms, 4)} RMS over ${result.matched.toLocaleString('en-US')} points. Measure the deviation next.`,
-        )
+        .setStatus(msg('deviation.status.aligned', { rms: boundLength(usePrefs.getState().units).fmt(result.rms, 4), n: result.matched }))
       await runDeviation()
     } catch (e) {
       if (!current()) return
-      const message = e instanceof Error ? e.message : String(e)
       restoreAlignment()
-      useDeviation.getState().failAlign(message)
+      useDeviation.getState().failAlign(wordsOf(e))
       useStore.getState().setStatus('')
     }
   }
@@ -557,17 +555,14 @@ export function deviationWorkspace({
       sceneRef.current?.setFieldColors(null)
       useStore
         .getState()
-        .setStatus(
-          `Fine fitted — ${boundLength(usePrefs.getState().units).fmt(result.rms, 4)} RMS over ${result.matched.toLocaleString('en-US')} marked points. Re-measuring the deviation.`,
-        )
+        .setStatus(msg('deviation.status.fineFitted', { rms: boundLength(usePrefs.getState().units).fmt(result.rms, 4), n: result.matched }))
       await runDeviation()
     } catch (e) {
       if (!current()) return
-      const message = e instanceof Error ? e.message : String(e)
       // The fit that was in hand is still the fit that is in hand: a refusal
       // here must not throw away a good global alignment, or the map measured
       // under it.
-      useDeviation.getState().failLocal(message)
+      useDeviation.getState().failLocal(wordsOf(e))
       useStore.getState().setStatus('')
     }
   }
@@ -577,7 +572,7 @@ export function deviationWorkspace({
     deviation.current = null
     dropReferenceMap()
     sceneRef.current?.setFieldColors(null)
-    useStore.getState().setStatus('Back to the global best fit — re-measuring the deviation.')
+    useStore.getState().setStatus(msg('deviation.status.backToGlobal'))
     void runDeviation()
   }
 
@@ -603,8 +598,8 @@ export function deviationWorkspace({
         ? detectMaterialSide(target, positions, normals, dev.maxDistance)
         : 1,
     )
-    const name = useStore.getState().elements.find((e) => e.id === id)?.name ?? 'element'
-    useStore.getState().setStatus(`Deviation measured against ${name}.`)
+    const name = useStore.getState().elements.find((e) => e.id === id)?.name ?? msg('kind.element.noun')
+    useStore.getState().setStatus(msg('deviation.status.measured.element', { name }))
   }
 
   /** The report the panel copies, on the figures given — the legend's, by

@@ -6,6 +6,7 @@
 import { dimensionTypeInfo, evaluateDimensions } from '../../core/dimensions'
 import { roundTo } from '../../core/round'
 import { combineReferences, factorProblem, type CombinedScale, type ScaleReference } from '../../core/scanScale'
+import { english } from '../../i18n'
 import type { Vec3 } from '../../core/types'
 import { useStore } from '../../state/store'
 import { dimensionRefsOf } from '../../state/sectionModel'
@@ -41,7 +42,7 @@ function referenceOf(r: ReferenceIn): ScaleReference {
   const s = useStore.getState()
   const [row] = evaluateDimensions([dim], dimensionRefsOf(s.elements, s.sections))
   const measured = row.value.raw
-  if (measured === undefined || !(measured > 0)) throw new CommandError('invalid_state', `${dim.name} has no value to scale from${row.value.invalid ? ` — ${row.value.invalid}` : ''}.`)
+  if (measured === undefined || !(measured > 0)) throw new CommandError('invalid_state', `${dim.name} has no value to scale from${row.value.invalid ? ` — ${english(row.value.invalid)}` : ''}.`)
   return { label: dim.name, measured, true: r.true }
 }
 
@@ -82,13 +83,13 @@ export const scale: Command<{ factor?: number; references?: ReferenceIn[]; dryRu
     const combined = references ? combineReferences(references.map(referenceOf)) : null
     const k = combined?.factor ?? factor!
     const problem = factorProblem(k)
-    if (problem) throw new CommandError('invalid_input', problem)
+    if (problem) throw new CommandError('invalid_input', english(problem))
     const before = 2 * useStore.getState().modelSize
     const out = { factor: roundTo(k, 6), ...(combined ? combinedOut(combined) : {}) }
     if (dryRun) return { ...out, dryRun: true, size: { before: roundTo(before, 3), after: roundTo(before * k, 3) } }
     const { session } = commandHost()
     const refusal = session.scale.refusal()
-    if (refusal) throw new CommandError('invalid_state', refusal)
+    if (refusal) throw new CommandError('invalid_state', english(refusal))
     showWorkspace('elements')
     if (!(await session.scale.applyScale(k, combined?.references.map(({ label, measured, true: t }) => ({ label, measured, true: t })) ?? []))) {
       throw new CommandError('failed', lastError('The scan could not be scaled.'))

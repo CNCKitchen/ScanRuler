@@ -13,11 +13,16 @@ import { progressPhaseText, useTaskActivity } from '../state/taskActivity'
 import { useDeviation } from '../state/deviationStore'
 import { useThickness } from '../state/thicknessStore'
 import { useFlat } from '../state/flatStore'
+import { useT } from '../i18n/react'
 
 export function StatusStrip() {
   const busy = useStore((s) => s.busy)
-  const errorText = useStore((s) => s.errorText)
-  const statusText = useStore((s) => s.statusText)
+  // What the tool has to say comes as words to be said in the language on
+  // screen.
+  const t = useT()
+  const errorWords = useStore((s) => s.errorText)
+  const errorText = errorWords === null ? null : t.words(errorWords)
+  const statusText = t.words(useStore((s) => s.statusText))
   const elements = useStore((s) => s.elements)
   const draft = useStore((s) => s.draft)
   const openImprint = useStore((s) => s.openImprint)
@@ -28,8 +33,15 @@ export function StatusStrip() {
   const taskList = Object.values(tasks)
   const task = taskList.find((t) => t.percent !== null) ?? taskList[0]
   const progress = useStore((s) => s.progress)
-  const working = useStore((s) => s.working)
-  const pluginWork = useSyncExternalStore(watchSession, pluginBusy, pluginBusy)
+  const workingWords = useStore((s) => s.working)
+  const working = workingWords === null ? null : t.words(workingWords)
+  // Said here, so that the snapshot is text: a message made anew on every
+  // look would never compare equal.
+  const pluginSaid = () => {
+    const work = pluginBusy()
+    return work === null ? null : t.words(work)
+  }
+  const pluginWork = useSyncExternalStore(watchSession, pluginSaid, pluginSaid)
   const nominalBusy = useDeviation((s) => s.nominalBusy)
   const aligning = useDeviation((s) => s.alignStatus === 'running')
   const mapping = useDeviation((s) => s.mapStatus === 'running' || s.referenceStatus === 'running' || s.elementStatus === 'running')
@@ -39,16 +51,16 @@ export function StatusStrip() {
   const edges = useFlat((s) => s.edgeStatus === 'running')
 
   const fitting = draft?.status === 'fitting' || elements.some((e) => e.status === 'fitting')
-  const activity = working ?? (nominalBusy ? 'Loading reference' : imageBusy ? 'Loading image' : fitting ? 'Fitting elements'
-    : aligning ? 'Aligning scan' : mapping ? 'Measuring deviation' : volume ? 'Finding volume errors'
-      : measuring ? 'Measuring wall thickness' : edges ? 'Detecting image edges' : pluginWork)
+  const activity = working ?? (nominalBusy ? t('shell.strip.loadingReference') : imageBusy ? t('shell.strip.loadingImage') : fitting ? t('shell.strip.fitting')
+    : aligning ? t('shell.strip.aligning') : mapping ? t('shell.strip.mapping') : volume ? t('shell.strip.volume')
+      : measuring ? t('shell.strip.thickness') : edges ? t('shell.strip.edges') : pluginWork)
   const active = Boolean(busy || agent || activity || task)
-  const lamp = errorText ? 'lamp err' : active ? 'lamp busy' : 'lamp'
-  const state = errorText ? 'ERROR' : active ? 'WORKING' : 'READY'
+  const lamp = errorText ? 'lamp err' : active ? 'lamp busy' : 'lamp' // i18n-ok: class names
+  const state = errorText ? 'error' : active ? 'working' : 'ready'
   const fraction = (busy || working || aligning || mapping || volume || measuring) && progress !== null && Number.isFinite(progress)
     ? Math.round(Math.max(0, Math.min(100, progress * 100))) : null
   const percent = task ? task.percent : fraction
-  const note = task?.text ?? (busy || working ? statusText || activity : activity) ?? statusText
+  const note = (task ? t.words(task.text) : null) ?? (busy || working ? statusText || activity : activity) ?? statusText
   const phase = progressPhaseText(note, percent)
 
   const done = elements.filter((e) => e.fit)
@@ -57,13 +69,14 @@ export function StatusStrip() {
   return (
     <footer className="strip">
       <div data-test="app-activity-state" role="status">
-        <span className={lamp} /> {state}{state === 'WORKING' && percent !== null ? ` ${percent}%` : ''}
+        <span className={lamp} />{' '}
+        {state === 'working' && percent !== null ? t('shell.strip.working.percent', { percent }) : t(`shell.strip.${state}`)}
       </div>
       {elements.length > 0 && (
         <div>
-          ELEMENTS <b>{done.length}</b>
-          {done.length !== elements.length && ` of ${elements.length}`} · DIM{' '}
-          <b>{dimensions.length}</b>
+          {done.length !== elements.length
+            ? t.rich('shell.strip.tally.partial', { done: done.length, total: elements.length, dims: dimensions.length })
+            : t.rich('shell.strip.tally', { done: done.length, dims: dimensions.length })}
         </div>
       )}
       <div className="msg grow">
@@ -83,20 +96,12 @@ export function StatusStrip() {
       <button
         className="stripimprint"
         onClick={() => openImprint(true)}
-        title="Impressum & Datenschutzerklärung"
+        title={t('shell.strip.imprint.title')}
       >
-        § <span className="btxt">IMPRINT</span>
+        § <span className="btxt">{t('shell.strip.imprint')}</span>
       </button>
       <a href="https://www.cnckitchen.com" target="_blank" rel="noreferrer" data-test="local-note">
-        {agentConnected ? (
-          <>
-            AGENT CONNECTED<span className="ltxt"> · WHAT IT READS GOES TO ITS AI MODEL</span>
-          </>
-        ) : (
-          <>
-            LOCAL ONLY<span className="ltxt"> · FILES NEVER LEAVE YOUR BROWSER</span>
-          </>
-        )}
+        {t.rich(agentConnected ? 'shell.strip.agent' : 'shell.strip.local', undefined, { l: (c) => <span className="ltxt">{c}</span> })}
       </a>
     </footer>
   )

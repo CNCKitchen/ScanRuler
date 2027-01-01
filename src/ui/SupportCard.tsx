@@ -29,6 +29,8 @@ import { usePrefs } from '../state/prefsStore'
 import { useStore } from '../state/store'
 import { ASK_OFF_MS, useSupportAsk } from '../state/supportAskStore'
 import { useModal } from './modalFocus'
+import type { Translate } from '../i18n'
+import { useT } from '../i18n/react'
 
 let closedThisLoad = false
 
@@ -36,24 +38,24 @@ const LINKS = [
   {
     kind: 'store',
     icon: '🛒',
-    label: 'Visit CNCKitchen.STORE',
+    label: 'support.link.store',
     href: 'https://geni.us/CNCStoreScan',
   },
   {
     kind: 'paypal',
     icon: '💙',
-    label: 'Send a tip on PayPal',
+    label: 'support.link.paypal',
     href: 'https://www.paypal.me/CNCKitchen',
   },
   {
     kind: 'kofi',
     icon: '☕',
-    label: 'Send a tip on Ko-fi',
+    label: 'support.link.kofi',
     href: 'https://ko-fi.com/cnckitchen',
   },
 ] as const
 
-const supportLinks = (onOpen?: () => void) =>
+const supportLinks = (t: Translate, onOpen?: () => void) =>
   LINKS.map((l) => (
     <a
       key={l.kind}
@@ -66,13 +68,14 @@ const supportLinks = (onOpen?: () => void) =>
       <span className="sc-icon" aria-hidden="true">
         {l.icon}
       </span>
-      {l.label}
+      {t(l.label)}
     </a>
   ))
 
 export function SupportCard() {
   const [closed, setClosed] = useState(closedThisLoad)
   const shown = usePrefs((s) => s.supportCard)
+  const t = useT()
   if (closed || !shown) return null
   const close = () => {
     closedThisLoad = true
@@ -81,16 +84,13 @@ export function SupportCard() {
   return (
     <aside className="supportcard" data-test="support-card">
       <div className="sc-head">
-        <b>Thanks for using ScanRuler!</b>
-        <button className="sc-x" onClick={close} title="Close" aria-label="Close">
+        <b>{t('support.thanks')}</b>
+        <button className="sc-x" onClick={close} title={t('common.close')} aria-label={t('common.close')}>
           ×
         </button>
       </div>
-      <p>
-        This tool is provided <b>completely free</b> by CNC Kitchen. Once you have finished
-        measuring, why not have a look at the store that keeps us making things like this?
-      </p>
-      {supportLinks()}
+      <p>{t.rich('support.card')}</p>
+      {supportLinks(t)}
     </aside>
   )
 }
@@ -101,6 +101,7 @@ export function SupportAsk() {
   const errorText = useStore((s) => s.errorText)
   const setSupportAskOffUntil = usePrefs((s) => s.setSupportAskOffUntil)
   const [offForAWeek, setOffForAWeek] = useState(false)
+  const t = useT()
 
   const close = () => {
     if (offForAWeek) setSupportAskOffUntil(Date.now() + ASK_OFF_MS)
@@ -149,16 +150,17 @@ export function SupportAsk() {
         aria-labelledby="support-ask-title"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 id="support-ask-title">Thanks for using ScanRuler by CNC Kitchen!</h2>
+        <h2 id="support-ask-title">{t('support.ask.title')}</h2>
         <p>
-          This tool is provided <b>completely free</b> by CNC Kitchen. Your file is on its way —
-          why not check out the{' '}
-          <a href={store.href} target="_blank" rel="noopener noreferrer" onClick={close}>
-            store
-          </a>{' '}
-          that helps us keep making things like this?
+          {t.rich('support.ask', undefined, {
+            store: (c) => (
+              <a href={store.href} target="_blank" rel="noopener noreferrer" onClick={close}>
+                {c}
+              </a>
+            ),
+          })}
         </p>
-        {supportLinks(close)}
+        {supportLinks(t, close)}
         <label className="supportask-off">
           <input
             type="checkbox"
@@ -166,11 +168,11 @@ export function SupportAsk() {
             checked={offForAWeek}
             onChange={(e) => setOffForAWeek(e.target.checked)}
           />
-          Don't show this again for a week
+          {t('support.ask.off')}
         </label>
         <div className="supportask-foot">
           <button data-test="support-ask-close" data-autofocus onClick={close}>
-            Close &amp; Continue
+            {t('support.ask.close')}
           </button>
         </div>
       </div>

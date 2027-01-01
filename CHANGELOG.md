@@ -20,6 +20,549 @@ saves carry the same number as `appVersion`. How a release is cut is in
   export, which has no paraboloid surface. Projects without paraboloids open
   as before.
 
+## 0.15.14 — 2026-12-30
+
+- **Faster Build solid on freeform parts** (2026-12-30).
+  On closed meshes, the converter can now sew the curved edges directly.
+  If the solid fails its checks or the STEP file fails to reopen, it
+  retries with the original mesh edges.
+
+- **The right button moves the view while marking** (2026-12-30).
+  With a marking tool or a brush in hand, right-drag now pans as it does
+  the rest of the time, or does whatever your control scheme gives it.
+  It used to rub the marking out. Hold **Alt** or switch on **Erase**
+  for that; with **Face** and **Smart** a right-click still does it.
+
+- **Smoother joins in the rebuilt solid preview** (2026-12-30).
+  Outlines follow the displayed face boundaries. Shading uses the CAD
+  surface normals so long, narrow triangles near a curved join no
+  longer exaggerate the crease.
+
+- **Cleaner edges where blends meet cones and cylinders** (2026-12-30).
+  A triangle taken from a blend could make the exported edge double
+  back. The converter now checks the fit of its tip and the direction
+  of the trim on both sides before assigning that triangle.
+
+- **Smoother flute ends on beveled rims** (2026-12-30).
+  Where a cylindrical groove rounds into a cone, the fit follows the
+  groove angle and the distances to the two walls. This keeps the
+  rounded end on a simpler surface and reduces visible creases in STEP.
+
+- **Curved trim ends** (2026-12-30).
+  A curve that overshot its last span could leave a short straight
+  edge and a kink. On cones and cylinders the converter now tries a
+  gentler curve through the same points and checks it against both faces.
+
+- **Complete balls in an assembly** (2026-12-30).
+  A ball without a trimming edge could be exported as thousands of
+  flat faces. When a closed shell fits one sphere, it now exports as
+  a single spherical face, including each ball in a bearing.
+
+- **Extra solids beside a cracked shell** (2026-12-30).
+  A pinched fold could turn into a separate solid when the larger
+  shell had a crack elsewhere. The converter now checks that both
+  sides of the shared edge are present before discarding the fold.
+
+- **Small facets inside spherical faces** (2026-12-29).
+  An isolated sliver could leave a tiny loop that crossed itself on
+  a second STEP import. The sphere now takes back the patch when
+  its vertices lie on the sphere and a flat cut would be much wider.
+
+- **Polygonal shells** (2026-12-29).
+  An even wall thickness across the flats and lid can now identify
+  a polygonal shell. Matching steps and tapers keep their flat panels.
+  A round shell with that thickness between its radii stays round.
+
+- **Assemblies with touching parts** (2026-12-29).
+  Parts that share edges could become one tangled shell. When the
+  file lists the triangles of each solid together, the converter
+  can now use that order to keep the parts separate. It checks that
+  each shell closes and encloses positive volume.
+
+- **Drafted walls beside cones** (2026-12-29).
+  A spline wall can meet a cone along a straight edge that was getting
+  lost in a zigzag of mesh edges. The edge can now be recovered when
+  it spans the draft and the adjoining wall fits the full strip.
+
+- **Intersecting cylindrical walls** (2026-12-29).
+  A short cut across two cylinders with different axis directions
+  could become a circular arc. These edges now keep the shape of the
+  cut even when the mesh has only a few points along it.
+
+- **Short edges between corners** (2026-12-29).
+  When two end faces confirm a short edge between flats, the solid
+  builder first tries a tighter sewing tolerance to keep both corners.
+
+- **Edges where flats meet rounds** (2026-12-29).
+  A flat face could extend one mesh facet too far into a cylindrical
+  round. When the mesh shows the line of tangency and both ends of
+  the strip, the round now extends to that line.
+
+- **Thread edges** (2026-12-29).
+  Where a thread flank meets a cylindrical wall, a short edge can now
+  follow the pitch across the seam. Sparse stretches are filled in on
+  the cylinder so the edge stays on the wall between mesh vertices.
+
+## 0.15.13 — 2026-12-29
+
+- **Reconstruction quality** (2026-12-29).
+  Reopened solids now show a quality rating and the reason for it.
+  Select affected faces to inspect fitted surfaces, ambiguous profiles,
+  deviations or triangles kept from the mesh.
+  A recovered surface of revolution now uses its generating curve
+  for a faster preview and a more accurate deviation map at its poles.
+
+- **Simpler fitted surfaces** (2026-12-29).
+  The STEP builder can remove redundant spline knots within a small
+  fraction of the existing fit tolerance.
+
+- **Fillet recovery** (2026-12-29).
+  Matching cylindrical rounds can identify a spherical corner.
+  A round between perpendicular planes can follow a smoothly varying
+  radius while remaining tangent to both planes.
+
+- **Freeform joins** (2026-12-29).
+  A rebuilt edge can follow the intersection or tangent contact
+  between a fitted patch and an adjoining analytic face.
+
+- **Smooth turned shapes** (2026-12-29).
+  A single curved profile around an axis can replace rows of narrow
+  cones when the rings or the seam and the other vertices confirm it.
+  Freeform fitting also checks for ripples between mesh vertices.
+
+- **Inspect possible faceting** (2026-12-29).
+  After building a solid, select runs of flat strips or curved bands
+  that may have come from a coarsely meshed round. The check leaves
+  the shape alone so intentional polygons keep their corners.
+
+- **Cleaner freeform borders and thread edges** (2026-12-29).
+  A seam that zigzags across a smooth join can now follow a single
+  curve. Thread flanks can recover curved edges even when the first
+  attempt to close a solid needed straight segments.
+
+- **Smoother cut edges in exported solids** (2026-12-29).
+  Tilted cuts across cylinders and cones can now have elliptical
+  edges. Even a short edge between just two mesh vertices can follow
+  the intersection of its two surfaces.
+
+- **Clearer solid reconstruction results** (2026-12-29).
+  The result says whether any triangles had to be kept. The area
+  reconstructed includes fitted freeform faces, and the panel points
+  these out for inspection. A closed solid alone cannot establish
+  how closely it matches the original CAD.
+
+## 0.15.12 — 2026-12-29
+
+- **Smart, a new way to mark surface** (2026-12-25).
+  Point at the part and the surface under the cursor lights up: the whole
+  plane, cylinder, cone, sphere, torus or smooth freeform patch that
+  spot lies on, and it stays the same as you move over it. Click to mark
+  it, and click again elsewhere to add more. A fillet ends where the flat
+  beside it begins, which the Face tool cannot tell. Smart sits with Window, Brush, Lasso and Face wherever
+  surface is marked by hand, and works on scans as well as on meshes
+  from CAD.
+
+- **Files can be picked on an iPad and iPhone** (2026-12-25).
+  The file picker there greyed out STL files and other models. It now
+  lets every file be picked, and the app says so if it cannot open one.
+
+## 0.15.11 — 2026-12-22
+
+- **More reliable thread and chamfer recovery** (2026-12-22).
+  When reconstructing a solid from a coarse mesh, the converter can
+  keep both sides of a thread and the narrow wall between them.
+  Changing the order of the triangles is less likely to split a
+  chamfer or a thread into separate faces.
+
+- **Smoother panels and finer face edits** (2026-12-22).
+  Shallow curves and narrow strips of triangles can now return as
+  one smooth face. The editing brush starts smaller on long triangles
+  and adjusts to the size of the selected face.
+
+- **A workspace as a tool of its own** (2026-12-20).
+  The app can be built as one workspace and nothing else, to sit in a
+  frame on another page: no tabs, no project and no agent connection, the
+  tool's own name in the top bar, and, where the page around it promises
+  that, nothing kept in the browser. A plugin keeps such a build in
+  `plugins/<id>/embed/`; `npm run build` builds it after the app.
+
+- **Flat walls stay flat beside rounded corners** (2026-12-20).
+  When a mesh uses just two triangles per wall, the converter can now
+  use the adjoining corner to keep a crisp bend between the walls.
+
+- **Smoother spherical corners in reconstructed solids** (2026-12-20).
+  A slightly uneven rim could leave a rounded corner split into many
+  triangles. The converter now uses the vertices inside the rim to
+  recover a single spherical face when they closely follow a sphere.
+
+## 0.15.10 — 2026-12-19
+
+- **Cleaner chamfered holes in reconstructed solids** (2026-12-19).
+  Optional workspaces can recover a circular bore from a faceted opening
+  when the flats and chamfer agree. Narrow walls are less likely to bow
+  between their ends, and coarse chamfers retain more of their edges.
+- **Thread recovery and face editing** (2026-12-18).
+  Workspaces that reconstruct solids can recognise threads from helical
+  edges and preserve fitted surfaces through face edits. Agents can
+  inspect faces and review build diagnostics through MCP.
+
+## 0.15.9 — 2026-12-18
+
+- **Cleaner rounded walls in optional workspaces** (2026-12-18).
+  Workspaces that reconstruct solids from meshes can now keep more
+  cylindrical walls and tapered corners as single faces. A ledge
+  between a straight rim and a tapered wall stays distinct.
+
+## 0.15.8 — 2026-12-18
+
+- **Another workspace can hand the Reverse engineer a STEP file**
+  (2026-12-18). A workspace that makes a solid can send it straight to
+  the Reverse engineer. It opens there as an Import box, as if the file
+  had been chosen with Import STEP, ready to check and save. A sketch or
+  feature already open there is not thrown away: the hand-over is
+  refused, with the reason. A workspace takes files in through
+  `registerStepIntake` (`src/app/stepIntake.ts`).
+- **An imported body no longer takes the STEP writer's name**
+  (2026-12-18). A file written by Open CASCADE without part names calls
+  its part "Open CASCADE STEP translator" and a version number. The
+  Reverse engineer read that as the part's name; such a body now gets the
+  usual name for an unnamed body.
+
+## 0.15.7 — 2026-12-18
+
+- **Faster fits for cylinders, cones and tori** (2026-12-18). The fitters
+  reuse working memory as they refine a surface. Fitting a torus also
+  calculates the directions perpendicular to its axis just once per
+  iteration. The fitting tolerances and calculations are unchanged.
+
+## 0.15.6 — 2026-12-17
+
+- **A long job shows in the viewport, the same way in every workspace**
+  (2026-12-17). The card in the middle of the viewport that said the app
+  was loading, fitting or aligning now also says what a workspace is
+  working on: the Reverse engineer loading its kernel or building the
+  part (it was a chip at the top of the viewport), and Mesh Tools
+  reducing, wrapping or trimming the scan, or making an edit (an edit
+  said "Loading" there, with what it did in small type beneath). A job
+  over in less than a third of a second shows no card, so a quick edit
+  does not flash one. A workspace has its card through
+  `WorkspaceTab.useBusy` (`src/plugins/api.ts`). On a key, the spinner
+  stands clear of its words, and is white on a blue key, where the blue
+  arc was lost against the blue. A key held down while its job runs keeps
+  most of its colour, and the spinner's ring shows on the dark theme.
+
+## 0.15.5 — 2026-12-16
+
+- **Two bodies that touch stay two** (2026-12-16). Where two bodies of
+  one file meet face to face, each meshed its own way (the two halves of a
+  part in one STEP file, opened through meshStep), a triangle of each lies
+  in that face on each edge of it, the two a hair apart round the edge.
+  They were taken for a wedge of material between them, and the two
+  bodies for one open shell. They are now taken as lying at one angle, so
+  each body keeps its own triangles and stays closed.
+
+## 0.15.4 — 2026-12-16
+
+- **No change to the open-source app** (2026-12-16). This release brings
+  fixes to a workspace of the hosted app that is still in beta; the app
+  itself, the Reverse engineer and Mesh Tools are as in 0.15.3.
+
+## 0.15.3 — 2026-12-15
+
+- **Faster fits** (2026-12-15). Fitting a circle, a cylinder, a cone or a
+  torus to points takes less time: the refinement no longer makes a small
+  array for every point on every pass, and a median is found by selection
+  where it was found by sorting. The arithmetic is the same, in the same
+  order, so every fit comes out as it did.
+
+## 0.15.2 — 2026-12-14
+
+- **Hole size, in Mesh Tools** (2026-12-13). A new tool makes a round hole
+  or a boss another diameter: a hole printed too tight for its bolt, a pin
+  too loose for its socket. It finds every round hole and boss in the
+  mesh, draws them green on the part, and shows the diameter of the one
+  clicked; type the new one and it is made that size. It reads a faceted
+  CAD hole by the circle its corners lie on, so an OpenSCAD heptagon for a
+  3 mm hole reads 3 mm, and fits a scan's hole through its scatter. The wall moves
+  straight out from its axis, or in, and the surface round it follows,
+  stopping short of any other wall: a counterbore's floor keeps clear of
+  the counterbore's wall. No triangle is added or taken, so the mesh stays
+  as closed as it was. The result is checked for triangles turned over or
+  cut through, and a size that does not fit is refused with the largest or
+  smallest that does. A second way, **Add / cut**, leaves the surface
+  round the hole as it is and cuts a ring out to the new diameter, or adds
+  one, by a boolean: a chamfer is cut back to the new wall, a blind hole is
+  not deepened, a boss is not made taller, and a CAD hole keeps its
+  polygon. The ring ends where the hole's wall does all the way round, so a
+  hole that runs out into a slanting or curved face is made smaller without
+  material standing out of that face, and a hole a slot runs into gets
+  material only where its wall is. It needs the mesh closed. For agents:
+  `mesh.find_bores` lists them and `mesh.resize_bore` resizes one, its
+  `mode` choosing `move` or `boolean`.
+
+## 0.15.1 — 2026-12-13
+
+- **German across the app** (2026-12-12). With **Deutsch** chosen in
+  Settings, the rest of the app now reads in German as well: the top bar,
+  the view bar, the status line and the undo keys, Settings, the units
+  question and the imprint, opening, saving and exporting, and the
+  workspaces **2D Measure**, **Deviation** (with the volume comparison),
+  **Wall thickness** and **Mesh Tools** with every one of its tools. Undo
+  steps are named in the language on screen, and so is what the app says
+  while it works and why a file would not open. Still English: the Reverse
+  engineer, the reports that are copied out or written to a file, and
+  everything an agent reads and writes. German stays marked as partial, so
+  it is chosen in Settings or with `?lang=de` and never from the browser's
+  language. In English, three things changed with it. The 2D dimension
+  group no longer says "Create at least two elements first…", as in 3D
+  Measure. The status line after a scan loads names the setting as it is
+  called, **Always sharp**. And two tooltips that were pieced together
+  read as sentences: "Fold Elements away" on a group's heading and
+  "Scan: how it is drawn" on a part key's caret. For plugins: a plugin
+  keeps its own words beside its code, in `plugins/<id>/locales/`, and what
+  it hands the app to show — its tab, its start page, the names of its undo
+  steps — can be a message said in the language on screen
+  (`docs/translating.md`, "A plugin's words").
+- **The mesh drawn on the part stays dark where the triangles are small**
+  (2026-12-12). Where the triangle edges of **Mesh** would cover much of
+  the surface — a dense patch, or the long thin triangles a part out of CAD
+  is made of — they were drawn fainter, and read as a grey wash over the
+  part rather than as edges. The lines are finer everywhere now — one
+  pixel of the display, from 1.2 pixels of the page — and as dark where
+  the triangles are small as anywhere else; only from far enough off do
+  they turn fainter. Edges a workspace draws over the mesh stand out from
+  it again: the two had come out about as heavy. A long thin
+  triangle counts by its length, so its edges no longer fade beside a
+  broad one's, and a slanted line is as wide as an upright one: it was up
+  to a third narrower.
+
+## 0.15.0 — 2026-12-12
+
+- **Marking: take a face at a click, and a row of triangles more or less**
+  (2026-12-12). The marking tools have a fourth gesture, **Face**: a click
+  marks the surface round the spot clicked that faces the same way, up to
+  where it has turned away by more than the **Face angle** (30° to start) —
+  a flat up to its edges — and a drag takes every face the cursor passes
+  over. The face is read off the triangles, with nothing fitted, against
+  the surface at the click and not the one triangle under it, so a rough
+  scan does not throw it. **Follow curved surfaces** measures the angle
+  from each triangle to the next instead, for a mesh with crisp edges: the
+  face goes all the way round a bore or a fillet and ends at the first edge
+  sharper than the angle. **Expand** and **Contract** take whatever is
+  marked one row of triangles further out — every triangle that touches the
+  marking, at an edge or at a corner — or back in. A marking is now kept
+  apart on the two sides of a sharp edge (one past the **Sharp edges**
+  angle, 30° to start), so a row stops there: from the floor of a debossed
+  letter, Expand takes its walls, whole, and nothing of the face the letter
+  is sunk into, and Contract leaves the floor again. Before, a triangle of
+  that face showed marked as soon as its corners all lay on a marked rim —
+  and **Delete marked** and **Flip normals** took it too; they now take
+  exactly the triangles that show marked. Marked surface also ends on the
+  triangles' edges at any zoom: seen close, a long triangle beside the
+  marking — a mesh out of CAD — wore a band of its colour along the shared
+  edge, and an element's tint did the same. Being the shared
+  tools, they are everywhere surface is marked: a hand-marked element, the
+  local fine fit and the point picker's selection, Delete marked, Flip
+  normals, Smooth, Shrink/expand and Trim to scan in Mesh Tools, and a
+  surface's region in Reverse engineer.
+- **The mesh drawn on the part reads, and Mesh Tools opens with it**
+  (2026-12-12). The triangle edges of **Mesh** (the Scan key's menu) were a
+  fraction of a pixel wide — half that again on a high-density display —
+  and faded out altogether once the triangles were a few pixels across.
+  They are now a good pixel wide on any display, and where they would cover
+  too much of the surface they are drawn fainter instead of not at all: the
+  lines stay lines for as long as there is room between them, and from
+  further off run together into an even shade over the part. Mesh Tools
+  opens with the mesh on, since the triangles are what its tools work on;
+  switched off there it stays off for the next visit, and the other
+  workspaces keep their own setting.
+- **ⓘ cards: a ✕ to close them, and the i in the middle of its circle**
+  (2026-12-12). Every ⓘ card has a ✕ beside its heading that puts it away,
+  next to Esc, a click anywhere else and the ⓘ itself; the heading and the
+  ✕ stay at the top of a card that scrolls. The i is drawn now, upright
+  and exactly in the middle of its circle: the italic letter it was sat
+  wherever its font put it, left of centre and low.
+- **Clips in the ⓘ cards** (2026-12-12). An ⓘ card can open on a few
+  seconds of the thing it explains being done, silent and looping, with a
+  line under it saying what is shown (`clip` on `InfoDot`, drawn by
+  `src/ui/InfoClip.tsx`). A clip is a file of its own, not part of the
+  bundle, and nothing fetches it until the cursor reaches its ⓘ: it loads
+  on the way to the click, so the card opens on it playing, and a card
+  opened again loads nothing. Where the system asks for less motion the
+  clip waits on its first frame, with the keys to play it. A card too tall
+  for a low window now scrolls. `scripts/make-clip.swift` makes a clip
+  from a screen recording, on a Mac (`docs/development.md`, "Clips in the
+  ⓘ cards"). No card of the open-source app carries one yet.
+- **Languages, starting with German in 3D Measure** (2026-12-12). Settings
+  has a **Language** choice. German is the first one after English, and it
+  is partial: the 3D Measure workspace is in German (the panel, creating
+  and editing elements, dimensions, tolerances, alignment, scan scale,
+  sections, and the hints and status lines that go with them), everything
+  else stays English until it is moved over. A partial language is never
+  picked from the browser's language, only in Settings or with `?lang=de`
+  in the address. Numbers keep the decimal point in every language, so a
+  value copied out of ScanRuler reads the same anywhere. What an agent
+  reads and writes stays English. How to add a language or improve one is
+  in `docs/translating.md`: each language is a folder of plain files under
+  `src/locales/`, and the tests say which entries one is missing.
+- **The recovery bar holds still** (2026-12-12). The checkpoint list in the
+  bar that offers a local checkpoint has a set width, so **Restore** and the
+  keys after it stay where they are whatever the file is called. A long name
+  gives up its middle to fit and keeps its start and extension; the whole
+  name shows when the cursor rests on the list.
+
+## 0.14.2 — 2026-12-12
+
+- **Trim: pick its surfaces on the part, and see where it fails to close**
+  (2026-12-12, pull request 139, Reverse engineer). With the Trim box
+  open, a click on a sheet, a body or a fitted element in the viewport
+  ticks or unticks it in the list; what is ticked stays highlighted, and
+  **Select all** and **Deselect all** set the whole list. The suggested
+  tolerance follows the selection until one is typed. A face the tools cut
+  is now kept only where the scan runs along it, whichever way the scan's
+  triangles are wound: a floor close by no longer counts for the piece of
+  wall under it. Where a cut splits a fitted flat wall, the part of it
+  inside the region the wall was fitted on can be kept all the same. The
+  tolerance decides which faces are kept; they are sewn at the kernel's
+  own precision. Faces that do not close into a solid are kept as a
+  surface body, with open edges and edges shared by more than two faces
+  drawn red. Thanks to dmzio for it.
+
+## 0.14.1 — 2026-12-12
+
+- **Saved projects are numbered** (2026-12-12, pull request 137). Save
+  Project suggests `Part-001.scanruler`, then `-002` and so on, so a save
+  no longer takes the name of the one before. An opened project carries on
+  from its own file name (`Part-9` is followed by `Part-010`), renaming
+  the project starts at 001 again, and the numbers run on past 999. The
+  status line names the file saved. Only the name is read: no folder is
+  looked into, so a higher number saved elsewhere is not seen, and the
+  browser still decides where the file goes. **Settings → Files → Number
+  saved projects** switches it off, and every save suggests the project's
+  own name as before. Thanks to Myuavbug66 for it.
+- **Pin several notes for the agent, one after another** (2026-12-12,
+  pull request 157, Reverse engineer). With **keep open** ticked in the
+  note box, Pin note keeps the note and leaves the box ready for the next
+  click on the part. The box has a close button; with a note half written
+  it asks whether to save it, delete it or go back to it. Thanks to
+  PockyBum522 for it.
+- **Name anything as you make it** (2026-12-12, issue 154, pull requests
+  155 and 156). The box a thing is made in has the **Name** field from the
+  start, not only when it is opened again: elements, sections, dimensions
+  and tolerances in 3D Measure, elements and dimensions in 2D Measure, and
+  every feature of the Reverse engineer, sketches included. The field is
+  empty and shows greyed the name the thing gets if nothing is typed
+  ("Plane 3"), so the numbering goes on as before. Enter in the field
+  confirms the box, as Enter does elsewhere. In the Reverse engineer a
+  name being typed starts no preview or fit again, and a name given to a
+  Fit surface or to a Thicken that makes a new body goes to the body as
+  well: "Bracket face" makes the body "Bracket face Shell", a thickened
+  "Outer wall" the solid "Outer wall". Thanks to PockyBum522 for the
+  request, and for the two pull requests this was built on.
+
+## 0.14.0 — 2026-12-12
+
+- **A plugin can stop the mesh worker in the middle of a request**
+  (2026-12-11, plugins). `MeshWorkerClient.stop()` shuts the worker down
+  and starts it again with the scan, the reference and every plugin's
+  `onRestore` put back; a request it cut short rejects with
+  `WorkerStopped`, which is not reported as a failure. For a plugin's long
+  computation, which the worker cannot hear a stop message during.
+- **Move face moves any face, and the faces round it meet it**
+  (2026-12-11, Reverse engineer). Move face now uses the kernel's own
+  offset of faces. A flat face was moved by joining or cutting a prism of
+  its outline, so the faces round it had to stand square to it: a drafted
+  wall left a step under a raised top. Now the faces round a moved face run
+  on or are cut back to meet it, a drafted wall keeping its draft. Cones,
+  spheres, freeform faces and a fillet's part of a cylinder can be moved
+  too, each along its outward normal; a cylinder still changes its radius
+  by the distance, a boss's and a bore's alike. A move is 1.5 to 10 times
+  faster. The kernel moves a face's tangent neighbours with it: a round
+  beside the face, and the wall past the round. Where that would move a
+  face that was not picked, a flat face or a whole cylinder is moved alone
+  as before, the round left where it was, and any other face is refused
+  with the faces that would have gone along, by name, so they can be
+  picked too. A move that leaves nothing of the body is refused in the
+  kernel's words, and so is a bore or a boss shrunk past nothing, which the
+  kernel would turn inside out.
+- **Kernel updated: occt-wasm 5.18.6 → 5.27.0** (2026-12-11, Reverse
+  engineer). A fillet or a chamfer whose result the kernel finds broken is
+  refused, where before the broken body went on to the next step. So is a
+  shell, an offset or a thickening that goes so far in that no solid is left
+  or the body comes back as it was, and one outward whose result is not a
+  valid solid; before, these came back as an empty or broken body. Inputs to
+  a sweep that crashed the kernel are refused as well. To tell those cases,
+  the kernel now measures the volume of each shell and offset it makes: on a
+  saved project with a shell on a freeform scanned body, that step takes
+  11.3 s instead of 8.0 s. The other steps take as long as they did, and
+  the seeded test parts and both saved projects build as before.
+
+## 0.13.0 — 2026-12-09
+
+- **A cone fits a chamfer** (2026-12-07). Fitting a cone found the centre of
+  its circles first and the taper after, putting one circle through rings of
+  different radii: on a short arc of a chamfer the centre went far off, and
+  the fit with it. On coarse meshes a third of the cones came out off their
+  own points. The centre, radius and taper are now solved together, and a
+  chamfer meshed as one strip between its two edges is fitted through its
+  two rings.
+- **An extrusion between two planes keeps what lies between them**
+  (2026-12-06, Reverse engineer, issue 153). With the extent *Between two
+  planes*, each plane cut away what lay past it as seen from the sketch. That
+  only works with the sketch between the two: a sketch drawn on one of them,
+  which is the usual case, kept the right side or ran off the other way
+  without end, depending on which way that plane faced, and with both planes
+  to one side of the sketch the body ran from the nearer one back past the
+  sketch. Each plane now trims as seen from midway between the two, with a
+  taper as well. Two planes that meet the extrusion at the same place are
+  refused as having no length. Thanks to tomfarnham for following up.
+- **A sheet gets a face for every piece of its sketch** (2026-12-04). In the
+  Reverse engineer, pieces that did not follow on from the ones before them
+  in the order the sketch stores them (an arc refitted or retyped, say) were
+  left out without a word, and the sheet still said ok: a side profile of
+  nine pieces came out with four faces. The pieces are now run end to end
+  before the sheet is made. Pieces apart from each other, or branching, each
+  make faces of their own on the one sheet. Any profile whose pieces do not
+  meet end to end is now refused, naming the pieces.
+- **A shell that would open nothing is refused** (2026-12-04). When every
+  face pick was optional and none named a face, the shell came out closed
+  and hollow, and the next cut took the whole body away. Now the shell is
+  refused when it is added, and fails with the reason when its picks stop
+  naming a face after an edit further up the list. A cut that takes the
+  whole of a body now says so.
+- **A long shallow curve fits as the arcs asked for** (2026-12-04).
+  `arcs: 1` was refused for a curve sweeping under 6°, such as an R3063 side
+  of a moulding over 131 mm. When the number of arcs is given, the fit now
+  takes them. Fitted from typed points without `arcs`, the same curve came
+  out as two lines 90 mm off the points, because the first line was laid
+  along the 0.7 mm end of the box round them; a line's end is now only held
+  on its point there. A chain of typed points whose pieces miss a point by
+  more than ten times the tolerance now carries a warning.
+- **A failed shell names the creases and slivers first** (2026-12-04). A
+  wall's offset fails most often where two faces meet a few degrees off
+  tangent, at an edge far shorter than the wall, or on a face far narrower
+  than it. The kernel's check passes all of them. A housing's shell failed
+  six times while its diagnosis blamed thin spots; the cause was a 0.09 mm
+  edge the rounds left where a round met an arc joined but not tangent. The
+  diagnosis now reads these off the body before trying any shell: faces
+  meeting at 0.02° to 5°, edges under a tenth of the wall, faces under a
+  tenth of it wide. It names them first, outlined red on the part, with the
+  repair, and then what the shell's tries found.
+- **A sketch's answer names joins a hair off tangent** (2026-12-04). Joins
+  that turn a little were said (`kinks`) only from 0.2°. Two arcs fitted
+  apart meet at whatever angle their fits left, often a tenth of a degree,
+  and a round there leaves the short edge a shell fails at. Joins where an
+  arc meets are now said from 0.01°, and two lines from 0.06°, where
+  `collinearPieces` leaves off. Under a degree the fix says to hold the join
+  tangent first.
+- **A change's answer lists 40 faces and 40 edges in all** (2026-12-04). It
+  used to list 20 of each per body, so an extrude of six solids listed every
+  face and edge of each. Bodies past the limit are counted only.
+- **scanruler-mcp: a report can be written beside a saved project**
+  (2026-12-04). `scanruler_write` now writes into the folder `project_save`
+  saved into, as its description said, and not only into folders a scan or
+  project was opened from.
+
 ## 0.12.3 — 2026-12-03
 
 - **Known Ø on a cylinder, plain scan under the elements, grips that stand

@@ -7,6 +7,7 @@
 // past its edges.
 
 import type { FitSettings, MeshGraph, Plane, PlaneFit, Vec3 } from '../types'
+import { msg } from '../../i18n'
 import { FitError } from './errors'
 import { orthoBasis } from './linalg'
 import { fitPlaneClipped, ransacPlane } from './plane'
@@ -194,9 +195,7 @@ export function fitPlaneFromSeed(
     },
   })
   if (fit) return fit
-  throw new FitError(
-    "Couldn't fit a plane at this point — try clicking in the middle of a flat surface, away from edges.",
-  )
+  throw new FitError(msg('fit.plane.atPoint'))
 }
 
 /** Best-fit plane on a hand-painted selection: steps 4 and 5 of the pipeline
@@ -211,14 +210,12 @@ export function fitPlaneOnSelection(
   requireSelection(selection, 'surface')
   const fin = fitPlaneClipped(g.positions, selection, settings.sigma)
   if (!fin) {
-    throw new FitError(
-      "Couldn't fit a plane to the marked surface — the points lie along a line rather than spanning an area.",
-    )
+    throw new FitError(msg('fit.plane.marked.line'))
   }
   const plane = orientToSurface(fin.plane, g.normals, selection)
   const ext = patchExtents(g.positions, selection, plane)
   if (!ext) {
-    throw new FitError("Couldn't measure the extent of the marked surface — try marking a wider patch.")
+    throw new FitError(msg('fit.plane.marked.extent'))
   }
   return {
     kind: 'plane',

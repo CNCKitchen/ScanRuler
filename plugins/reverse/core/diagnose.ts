@@ -15,6 +15,7 @@ import type { RawEdge, ReKernel, Shape } from './kernel'
 import { isTrap, KernelTrap } from './kernelOps'
 import { type FaceOffsetLimit, largestSize, largestSizeWhile } from './kernelShell'
 import { onOneSurface, splitEdges, tangentChain } from './topo'
+import { offsetSuspects, type Suspect } from './offsetSuspects'
 import { edgeShares } from './edgeLines'
 import { SMALL_FACE_SIZES } from './trapEdges'
 
@@ -884,7 +885,8 @@ class Budget {
 /**
  * Why a shell the kernel refused could not be made, within a budget of
  * twice the step's own time (`limit`, from shellDiagnosisBudget; none
- * given, no limit). What is read off the body comes first, no shell tried: the outside rounds no larger
+ * given, no limit). First, said ahead of the rest: the kinks, short edges
+ * and narrow faces of the body (offsetSuspects). What is read off the body comes next, no shell tried: the outside rounds no larger
  * than the wall, named, and the places thinner than two walls. Then, as
  * far as the budget goes: whether the wall fits with no face opened, the
  * faces offset by the wall one at a time, the largest wall by halving, and
@@ -892,6 +894,50 @@ class Budget {
  * "not bisected: over budget" — with what was found.
  */
 export function diagnoseShell(kernel: ReKernel, builder: Builder, step: Extract<BuildStep, { kind: 'shell' }>, body: Body, limit?: { ms: number; perTry: number }, crashed = false): Diagnosis | null {
+  const edges = kernel.edges(body.shape, meshDeflection(diagonalOf(kernel, body.shape)))
+  // Read off the body before any shell is tried, and said first: what a
+  // wall's offset is likeliest to fail at (offsetSuspects.ts). What the
+  // tries find follows — a thin spot named with a kink beside it is
+  // likelier the kink's.
+  let suspects: Suspect[] = []
+  try {
+    suspects = offsetSuspects(kernel, body.shape, edges, step.thickness)
+  } catch (e) {
+    if (isTrap(e) || kernel.trapped !== null) throw e
+  }
+  const tried = shellTried(kernel, builder, step, body, edges, limit, crashed)
+  if (suspects.length === 0) return tried
+  const said = suspectsWords(suspects, step.thickness, faceNamer(kernel, builder, body))
+  return { message: tried ? `${said} What the shell's tries found: ${tried.message}` : said, where: [...suspects.flatMap((s) => s.where), ...(tried?.where ?? [])] }
+}
+
+/** How many suspects of each kind a diagnosis names. */
+const SUSPECTS_NAMED = 3
+
+/** The suspects of a body for a wall of `t`, as a diagnosis leads with
+ *  them: each kind's first few, by place and the faces either side, how
+ *  many more, and the repair. */
+function suspectsWords(suspects: readonly Suspect[], t: number, faceOf: (h: number) => string): string {
+  const fine = (v: number) => (v >= 0.1 ? `${Math.round(v * 100) / 100}` : `${Number(v.toPrecision(2))}`)
+  const of = (kind: Suspect['kind']) => suspects.filter((s) => s.kind === kind)
+  const listed = (list: readonly Suspect[], one: (s: Suspect) => string) => `${list.slice(0, SUSPECTS_NAMED).map(one).join('; ')}${list.length > SUSPECTS_NAMED ? `; and ${list.length - SUSPECTS_NAMED} more` : ''}`
+  const parts: string[] = []
+  const kinks = of('kink')
+  if (kinks.length > 0)
+    parts.push(`${kinks.length === 1 ? 'two faces meet' : `${kinks.length} times two faces meet`} at a few degrees where they would run on tangent — ${listed(kinks, (s) => `${faceOf(s.faces[0])} and ${faceOf(s.faces[1])} at ${fine(s.off)}° at ${point(s.at)}`)}: pieces of a profile joined but not held tangent, as a refit leaves them. Hold them tangent in the sketch (its answer lists them under kinks), and the crease goes, and with it the short edge a round leaves there`)
+  const short = of('shortEdge')
+  if (short.length > 0)
+    // units-ok: a diagnosis, for the agent — in millimetres always.
+    parts.push(`${short.length === 1 ? 'an edge is' : `${short.length} edges are`} under a tenth of the wall — ${listed(short, (s) => `${fine(s.off)} mm at ${point(s.at)}${s.faces.length === 2 ? ` between ${faceOf(s.faces[0])} and ${faceOf(s.faces[1])}` : ''}`)}: what a round leaves where it runs into a crease, or a sliver of a boolean — the wall's faces meet in a knot there`)
+  const narrow = of('narrowFace')
+  if (narrow.length > 0)
+    // units-ok: a diagnosis, for the agent — in millimetres always.
+    parts.push(`${narrow.length === 1 ? 'a face is' : `${narrow.length} faces are`} under a tenth of the wall wide — ${listed(narrow, (s) => `${faceOf(s.faces[0])}, ${fine(s.off)} mm wide at ${point(s.at)}`)}: a round's run-out or a boolean's sliver, which the wall's offset loses — take it out where it was made, or round less`)
+  return `Read off the body before any shell was tried — outlined red on the part — where a wall of ${mm(t)} is likeliest to fail: ${parts.join('; and ')}.`
+}
+
+/** diagnoseShell's tries, on the body's edges read once. */
+function shellTried(kernel: ReKernel, builder: Builder, step: Extract<BuildStep, { kind: 'shell' }>, body: Body, edges: readonly RawEdge[], limit?: { ms: number; perTry: number }, crashed = false): Diagnosis | null {
   const k = kernel
   const found = builder.findFaces(step.body, step.faces, step.id, { asked: step.facesWhere, quiet: true })
   if ('lost' in found) return null
@@ -925,7 +971,6 @@ export function diagnoseShell(kernel: ReKernel, builder: Builder, step: Extract<
       }
     })
   const halved = (faces: readonly number[]) => largestSizeWhile(t, (at) => attempt(faces, at), () => budget.affords())
-  const edges = k.edges(body.shape, meshDeflection(diagonalOf(kernel, body.shape)))
   const outlines = (faces: readonly number[]) => edges.filter((e) => e.faceHashes.some((h) => faces.includes(h)) && e.polyline.length >= 6).map((e) => e.polyline)
   const m = found.hashes.length
   // Read off the body, no shell tried: an outside round no larger than the

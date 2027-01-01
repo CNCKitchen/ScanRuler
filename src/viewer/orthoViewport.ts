@@ -13,6 +13,7 @@ import { spreadLabels } from './labelSpread'
 import { placeCallouts } from './pinCallout'
 import type { LinkedView } from './cameraLink'
 import { FrameLoop } from './frameLoop'
+import { setWirePixelRatio } from './surfaceModes'
 import type { ControlScheme } from './navSchemes'
 import { OrthoNavigator, type ClipSphere } from './orthoNav'
 import {
@@ -475,6 +476,7 @@ export class OrthoViewport {
     this.keyLight.target.position.copy(this.controls.target)
     this.renderer.setViewport(0, 0, w, h)
     const view = this.view
+    setWirePixelRatio(this.renderer.getPixelRatio())
     this.renderer.render(this.scene, view)
     this.opts.onAfterRender?.(w, h)
     this.labelRenderer.render(this.scene, view)
@@ -981,6 +983,7 @@ export class OrthoViewport {
     this.keyLight.intensity = key * PICTURE_KEY_SHARE
     this.ambientLight.intensity = fill + PICTURE_FILL_MORE
     this.renderer.setViewport(0, 0, width, height)
+    setWirePixelRatio(1)
     this.renderer.render(this.scene, this.view)
     this.opts.onAfterRender?.(width, height)
     const blob = new Promise<Blob>((resolve, reject) =>

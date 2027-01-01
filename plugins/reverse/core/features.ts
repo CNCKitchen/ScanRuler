@@ -24,7 +24,7 @@ import { type ThreadStandard } from './thread'
 import type { SketchImage } from './sketchImage'
 import type { SweepRoute } from './sweepRoute'
 import { type ResolveContext } from './buildSteps'
-export { farReach, frameMap, liftPoint, liftRegions, loftProfile, moveProfiles, pickedProfiles, profileMiddle, profilesMeetAxis, profileSpan, routeSweepGeometry, sideOf, sketchPieces, sweepPath } from './profiles'
+export { farReach, frameMap, liftPoint, liftRegions, loftProfile, moveProfiles, pickedProfiles, profileMiddle, profilesMeetAxis, profileSpan, routeSweepGeometry, sideOf, sketchChains, sweepPath } from './profiles'
 export { type BuildStep, type PlaneGeometry, type ResolveContext, type SketchOnFace, SURFACE_MIN_REGION } from './buildSteps'
 
 /** A face or an edge of a body as a feature stores its pick: a
@@ -1085,7 +1085,11 @@ export interface TrimFeature extends FeatureFlags {
 /** A measured element as a trim tool, resolved: a plane by its frame,
  *  the others as the primitives Extract makes, which the builder oversizes
  *  to reach past the part. */
-export type TrimPrimitive = { kind: 'plane'; origin: Vec3; normal: Vec3; basisU: Vec3; basisV: Vec3 } | Exclude<Primitive, { kind: 'slab' | 'prism' }>
+export type TrimPrimitive = {
+  kind: 'plane'; origin: Vec3; normal: Vec3; basisU: Vec3; basisV: Vec3
+  /** Convex outline of the marked region projected onto a fitted plane. */
+  footprint?: Vec3[]
+} | Exclude<Primitive, { kind: 'slab' | 'prism' }>
 
 export type BodyFeature = ShellFeature | FilletFeature | ChamferFeature | HoleFeature | ThreadFeature | CutPlaneFeature | MirrorFeature | BooleanFeature | SplitFeature | PatternFeature | DraftFeature | MoveFaceFeature | DeleteFaceFeature | OffsetBodyFeature
 export type Feature = SketchFeature | ExtrudeFeature | RevolveFeature | ExtractFeature | SheetFeature | LoftFeature | SweepFeature | ThickenFeature | SurfaceFeature | NetworkFeature | TrimFeature | ImportFeature | MoveBodyFeature | BodyFeature
@@ -1108,14 +1112,6 @@ export type Primitive =
 export function frameOnFace(face: FaceFingerprint): SectionFrame | null {
   if (face.kind !== 'plane') return null
   return sketchFrameOn({ origin: face.centroid, normal: face.dir })
-}
-
-/** Whether Move face takes a face: a flat one, or a round one with a
- *  radius to change. That a round face goes the whole way round is the
- *  kernel's to tell — the fingerprint does not say; a face read off a
- *  build does (partialRound). */
-export function movableFace(face: FaceFingerprint): boolean {
-  return face.kind === 'plane' || face.kind === 'cylinder'
 }
 
 /** Whether a face of a build is a round one known to stop short of a full

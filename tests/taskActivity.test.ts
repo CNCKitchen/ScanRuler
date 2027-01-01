@@ -3,6 +3,7 @@ import { afterEach, expect, it } from 'vitest'
 import { useStore } from '../src/state/store'
 import { progressPhaseText, useTaskActivity } from '../src/state/taskActivity'
 import { runExport } from '../src/app/exports'
+import { english } from '../src/i18n'
 
 const initial = useStore.getState()
 afterEach(() => {
@@ -36,11 +37,13 @@ it('shows exports while pending and clears activity after success, failure or ca
   for (const error of [null, new Error('test export failure'), new DOMException('Cancelled', 'AbortError')]) {
     useStore.setState({ errorText: null })
     await runExport(async () => {
-      expect(Object.values(useTaskActivity.getState().tasks)).toEqual([{ text: 'Preparing or saving export...', percent: null }])
+      const tasks = Object.values(useTaskActivity.getState().tasks)
+      expect(tasks.map((task) => ({ ...task, text: english(task.text) }))).toEqual([{ text: 'Preparing or saving export...', percent: null }])
       if (error) throw error
     })
     expect(useTaskActivity.getState().tasks).toEqual({})
-    if (error) expect(useStore.getState().errorText).toContain(error.message)
-    else expect(useStore.getState().errorText).toBeNull()
+    const said = useStore.getState().errorText
+    if (error) expect(said && english(said)).toContain(error.message)
+    else expect(said).toBeNull()
   }
 })

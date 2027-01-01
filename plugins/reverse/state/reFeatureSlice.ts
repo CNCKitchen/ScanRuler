@@ -6,7 +6,7 @@
 import type { StoreApi } from 'zustand'
 import { len, sub } from '../../../src/core/vec'
 import type { Vec3 } from '../../../src/core/types'
-import { movableFace, partialRound, type SketchFeature, toolsOf, type TrimTool, withKeptQueries } from '../core/features'
+import { partialRound, type SketchFeature, toolsOf, type TrimTool, withKeptQueries } from '../core/features'
 import { findRegions } from '../core/regions'
 import { DEFAULT_SURFACE_FIT } from '../core/surfaceFit'
 import { emptyNetworkDraft, networkDraftOf } from './reNetworkDraft'
@@ -54,7 +54,7 @@ function withVarying(d: Extract<FeatureDraft, { kind: 'fillet' }>, varying: read
 type StoreSet = StoreApi<ReState>['setState']
 type StoreGet = StoreApi<ReState>['getState']
 
-export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featureDraft' | 'startFeature' | 'editFeature' | 'setFeatureDraft' | 'cancelFeature' | 'commitFeature' | 'addToRegion' | 'setRegion' | 'toggleDraftFace' | 'addDraftEdges' | 'addDraftFaces' | 'toggleDraftEdge' | 'clearDraftPicks' | 'setMoveBodies' | 'editNetwork'> => ({
+export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featureDraft' | 'startFeature' | 'editFeature' | 'setFeatureDraft' | 'setTrimTools' | 'cancelFeature' | 'commitFeature' | 'addToRegion' | 'setRegion' | 'toggleDraftFace' | 'addDraftEdges' | 'addDraftFaces' | 'toggleDraftEdge' | 'clearDraftPicks' | 'setMoveBodies' | 'editNetwork'> => ({
 
   featureDraft: null,
   startFeature: (kind, init) =>
@@ -257,6 +257,19 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
     }),
   setFeatureDraft: (patch) =>
     set((s) => (s.featureDraft ? { featureDraft: { ...s.featureDraft, ...(patch as object) } as FeatureDraft } : {})),
+  setTrimTools: (selection) =>
+    set((s) => {
+      const d = s.featureDraft
+      if (d?.kind !== 'trim') return {}
+      let tools: TrimTool[]
+      if (Array.isArray(selection)) {
+        tools = selection
+      } else {
+        const index = d.tools.findIndex((t) => t.kind === selection.kind && t.id === selection.id)
+        tools = index < 0 ? [...d.tools, selection] : d.tools.filter((_, i) => i !== index)
+      }
+      return { featureDraft: { ...d, tools, tolerance: d.toleranceTyped ? d.tolerance : trimToleranceFor(tools, s.results) } }
+    }),
   cancelFeature: () => set((s) => ({ featureDraft: null, preview: { status: 'idle' }, gripField: null, bodyPick: null, hint: null, ...(s.featureDraft?.featureId !== undefined ? { buildVersion: s.buildVersion + 1 } : {}) })),
   commitFeature: () => {
     const s = get()
@@ -294,11 +307,20 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
     }
     const id = s.nextFeatureId
     const { name, nextOfKind } = nameFor(s, d.kind)
-    const next = withExprs(featureOfDraft(d, id, d.name?.trim() || name), d.exprs)
+    const typed = d.name?.trim()
+    const next = withExprs(featureOfDraft(d, id, typed || name), d.exprs)
     if (!next) return null
+    // A name typed for a fitted surface or a thickened sheet is meant for
+    // the thing made as much as for the step: the surface's body takes it
+    // with "Shell" after it, the new solid of a Thicken as it is. A name
+    // left alone leaves the body its count (nameBodies).
+    let bodyName: string | undefined
+    if (typed && next.kind === 'surface') bodyName = `${typed} Shell`
+    if (typed && next.kind === 'thicken' && next.op === 'new') bodyName = typed
     set({
       ...remember(s),
       ...leanAfterSnap({ nextFeatureId: id + 1, nextOfKind }, [...hideSketches(s.features, sketchesUsedBy(next)), next], d),
+      ...(bodyName ? { bodyStyles: { ...s.bodyStyles, [id]: { ...s.bodyStyles[id], name: bodyName } } } : {}),
       featureDraft: null,
       preview: { status: 'idle' },
       gripField: null,
@@ -381,8 +403,6 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
       }
       if (d.kind === 'moveBody') return { featureDraft: withMoveBodies(d, d.bodies.includes(bodyId) ? d.bodies.filter((b) => b !== bodyId) : [...d.bodies, bodyId], s.bodies) }
       if (d.kind === 'moveFace') {
-        if (!movableFace(face.fingerprint)) return { featureDraft: { ...d, error: 'Only a flat or a cylindrical face can be moved.' } }
-        if (partialRound(face)) return { featureDraft: { ...d, error: 'A round face is resized whole — this one stops short of a full turn, as a fillet’s does.' } }
         const faces = d.body === bodyId ? d.faces : []
         const has = faces.some((f) => f.hash === face.hash)
         // A reading off the scan was for the one face there was.
@@ -408,7 +428,7 @@ export const featureSlice = (set: StoreSet, get: StoreGet): Pick<ReState, 'featu
       const d = s.featureDraft
       if (!d || (d.kind !== 'shell' && d.kind !== 'draft' && d.kind !== 'moveFace' && d.kind !== 'deleteFace') || added.length === 0) return {}
       const faces = d.body === bodyId ? d.faces : []
-      const fresh = added.filter((f) => !faces.some((x) => x.hash === f.hash) && (d.kind !== 'moveFace' || (movableFace(f.fingerprint) && !partialRound(f))))
+      const fresh = added.filter((f) => !faces.some((x) => x.hash === f.hash))
       if (fresh.length === 0) return {}
       if (d.kind === 'moveFace') return { featureDraft: { ...d, body: bodyId, faces: [...faces, ...fresh], snap: false, reading: null, lean: false, error: null } }
       return { featureDraft: { ...d, body: bodyId, faces: [...faces, ...fresh] } }

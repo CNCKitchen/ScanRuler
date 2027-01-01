@@ -40,6 +40,7 @@ import { decoder, encode, type Message } from './framing'
 import { sceneOf } from './host'
 import { listCommands, runCommand } from './registry'
 import { CommandError } from './types'
+import { english } from '../i18n'
 
 /** The close codes the server turns a page away with (mcp/src/link.js). */
 const REFUSED = new Set([4001, 4003, 4008, 4009])
@@ -135,7 +136,7 @@ export function startBridge({ port, token, socket = (url) => new WebSocket(url),
     const progress = (text: string) => reply({ event: 'progress', id, text })
     // What the status line says while the command runs, the agent hears too.
     const quiet = useStore.subscribe((s, prev) => {
-      if (s.statusText && s.statusText !== prev.statusText) progress(s.statusText)
+      if (s.statusText && s.statusText !== prev.statusText) progress(english(s.statusText))
     })
     try {
       const job = typeof message.job === 'string' && message.job ? message.job : undefined

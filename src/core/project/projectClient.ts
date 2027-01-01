@@ -13,7 +13,7 @@ import type { ProjectWorkerRequest, ProjectWorkerResponse } from './projectWorke
 /** Main-thread handle on the project worker: one request in flight at a time
  *  is all the UI ever asks for, but the ids keep it honest regardless. */
 export class ProjectClient {
-  private rpc = new WorkerRpc(() => new Worker(new URL('./projectWorker.ts', import.meta.url), { type: 'module' }), 'Project worker')
+  private rpc = new WorkerRpc(() => new Worker(new URL('./projectWorker.ts', import.meta.url), { type: 'module' }), 'Project worker') // i18n-ok: the worker's name in a fault's message
   private nextId = 1
   get dead(): boolean { return this.rpc.dead }
 

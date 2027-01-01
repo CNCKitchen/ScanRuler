@@ -8,7 +8,7 @@
 // and core's other random sampling repeatable.
 
 import type { Sphere } from '../types'
-import { solveLinear } from './linalg'
+import { solveLinear, kthSmallest } from './linalg'
 import { fitSphereClipped } from './sphere'
 import { extentOfIndexed } from '../geometry/bounds'
 
@@ -69,13 +69,19 @@ export function ransacConsensus<M>(
   for (let i = 0; i < scoreN; i++) subset[i] = patch[Math.floor(i * stride)]
 
   // One scratch buffer serves every candidate: the residuals are not needed
-  // after the median is read, so it can be sorted in place instead of copied.
+  // after the median is read, so it is found in place instead of in a copy —
+  // and without sorting them all, where every one is a number (a NaN sorts
+  // last, as the sort puts it).
   const resid = new Float64Array(scoreN)
   const medianResidual = (m: M): number => {
+    let numbers = true
     for (let i = 0; i < scoreN; i++) {
       const j = subset[i] * 3
-      resid[i] = Math.abs(residual(m, positions[j], positions[j + 1], positions[j + 2]))
+      const e = Math.abs(residual(m, positions[j], positions[j + 1], positions[j + 2]))
+      resid[i] = e
+      if (e !== e) numbers = false
     }
+    if (numbers) return kthSmallest(resid, scoreN >> 1)
     resid.sort()
     return resid[scoreN >> 1]
   }

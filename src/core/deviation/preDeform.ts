@@ -16,6 +16,7 @@
 // a slicer is going to care about, where cutting each triangle on its own
 // leaves T-junctions that a moved vertex then opens into cracks.
 
+import { MessageError, msg } from '../../i18n'
 import { niceFloor } from '../field/stats'
 import { deflectionField, type DeflectionOptions } from './deflection'
 import { rigidApply, rigidInvert, rigidRotate, type Rigid } from './rigid'
@@ -216,7 +217,7 @@ export interface PreDeformed extends RefinedMesh {
  */
 export function preDeform(values: Float32Array, directions: Int8Array, o: PreDeformOptions): PreDeformed {
   const field = deflectionField(values, directions, { ...o, positions: o.scanPositions })
-  if (!field) throw new Error('The map has no measured points to deform by.')
+  if (!field) throw new MessageError(msg('deviation.pre.error.noPoints'))
   const cut = o.refined ?? refineMesh(o.model.positions, o.model.indices, o.maxEdge)
   const toScan = rigidInvert(o.transform)
   const at = new Float64Array(3)

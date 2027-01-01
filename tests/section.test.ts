@@ -32,6 +32,7 @@ import {
 import { rigidFromAxisAngle } from '../src/core/deviation/rigid'
 import type { CylinderFit, PlaneFit, Vec3 } from '../src/core/types'
 import { boxMesh, cylinderMesh } from './helpers'
+import { english } from '../src/i18n'
 
 const quiet = () => {}
 
@@ -269,11 +270,11 @@ describe('the section frame', () => {
     const c = frameKey(sectionFrameFrom(plane, 1.1)!)
     expect(a).toBe(b)
     expect(a).not.toBe(c)
-    expect(describeCut('Plane 1', 2)).toBe('along Plane 1, +2.000 mm')
-    expect(describeCut('Plane 1', -0.5)).toBe('along Plane 1, −0.500 mm')
-    expect(describeCut(null, 3)).toMatch(/deleted element/)
-    expect(describeCut('Plane 1', 2, 4.25)).toBe('along Plane 1, +2.000 mm, tilted 4.3°')
-    expect(describeCut(null, 3, 10)).toBe('+3.000 mm from a deleted element, tilted 10.0°')
+    expect(english(describeCut('Plane 1', 2))).toBe('along Plane 1, +2.000 mm')
+    expect(english(describeCut('Plane 1', -0.5))).toBe('along Plane 1, −0.500 mm')
+    expect(english(describeCut(null, 3))).toMatch(/deleted element/)
+    expect(english(describeCut('Plane 1', 2, 4.25))).toBe('along Plane 1, +2.000 mm, tilted 4.3°')
+    expect(english(describeCut(null, 3, 10))).toBe('+3.000 mm from a deleted element, tilted 10.0°')
   })
 })
 
@@ -304,7 +305,7 @@ describe('the coordinate planes', () => {
     const elements = [{ id: 7, name: 'Plane 1' }]
     expect(sectionRefName(7, elements)).toBe('Plane 1')
     expect(sectionRefName(8, elements)).toBeNull()
-    expect(sectionRefName('y', elements)).toBe('XZ plane')
+    expect(english(sectionRefName('y', elements)!)).toBe('XZ plane')
     expect(sectionRefName(null, elements)).toBeNull()
   })
 })

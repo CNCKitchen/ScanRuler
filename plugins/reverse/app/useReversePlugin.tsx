@@ -11,6 +11,7 @@ import type { PluginHost, PluginRuntime } from '../../../src/plugins/api'
 import { useStore } from '../../../src/state/store'
 import { dimensionKind } from '../core/parameters'
 import { isDimension } from '../core/sketch'
+import { isTrimElement } from '../state/reDrafts'
 import { gripSlotPath } from '../state/reStore'
 import { useShell } from '../../../src/state/shellStore'
 import { useMark } from '../../../src/state/markStore'
@@ -41,13 +42,13 @@ import { liveMapScale } from '../core/liveMap'
 import { snapFitKind, snapReading } from '../core/snapFace'
 import { ReversePanel } from '../ui/ReversePanel'
 import { PlaybackCaption } from '../ui/Playback'
-import { BuildChip } from '../ui/BuildChip'
 import { stopPlayback } from './playback'
 import { SketchViewer } from '../ui/SketchViewer'
 import type { FlatScene } from '../../../src/viewer/FlatScene'
 import { useNotes } from '../state/noteStore'
 import { pinNoteOnBody, useNotePins, useNotesOn } from './useNotePins'
 import { useNetworkLayer } from './useNetworkLayer'
+import { english } from '../../../src/i18n'
 import { readField } from '../ui/reLength'
 
 /** A scale held per millimetre — a deviation in millimetres, a curvature
@@ -139,7 +140,7 @@ export function useReversePlugin(host: PluginHost): PluginRuntime {
    *  for — and the map is measured at once. */
   const compareInDeviation = async (bodyIds?: number[]) => {
     const made = await reverse.compareReference(bodyIds)
-    if (!made) throw new Error(useStore.getState().errorText ?? 'There is nothing to compare.')
+    if (!made) throw new Error(english(useStore.getState().errorText ?? 'There is nothing to compare.'))
     const { file, mapMesh } = made
     const nominalVersion = clientRef.current!.nominalVersion
     // Built here, in millimetres: no units to ask about. Made from the
@@ -228,6 +229,10 @@ export function useReversePlugin(host: PluginHost): PluginRuntime {
     const el = store.elements.find((e) => e.id === id)
     if (!el?.fit) return
     const re = useReverse.getState()
+    if (re.featureDraft?.kind === 'trim') {
+      if (isTrimElement(el.fit)) re.setTrimTools({ kind: 'element', id })
+      return
+    }
     // A hole takes an element with an axis; an extract takes one with a
     // volume.
     if (re.featureDraft?.kind === 'hole') {
@@ -313,7 +318,9 @@ export function useReversePlugin(host: PluginHost): PluginRuntime {
     reSceneOf(scene).onBodyFacePick = (hit, x, y, additive) => {
       const re = useReverse.getState()
       if (useNotes.getState().placing) pinNoteOnBody(scene, { type: 'face', ...hit }, x, y)
-      else if (re.featureDraft) {
+      else if (re.featureDraft?.kind === 'trim') {
+        if (hit.bodyId !== re.featureDraft.featureId) re.setTrimTools({ kind: 'body', id: hit.bodyId })
+      } else if (re.featureDraft) {
         // A Delete face takes the whole round, hole or boss clicked.
         const d = re.featureDraft
         re.toggleDraftFace(hit.bodyId, hit.face, d.kind === 'deleteFace' ? reverseSession()?.deleteFacesAt(hit.bodyId, hit.face.hash, d.tangent) : undefined)
@@ -766,7 +773,6 @@ export function useReversePlugin(host: PluginHost): PluginRuntime {
           />
         )}
         {!sketchStage && <PlaybackCaption />}
-        {!sketchStage && <BuildChip />}
         {!sketchStage && fileName && featureCount === 0 && (
           <div className="hintchip" data-test="reverse-ready-chip">
             Part loaded — choose a plane in the panel to sketch on

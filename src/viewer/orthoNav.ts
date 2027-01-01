@@ -72,7 +72,7 @@ export class OrthoNavigator {
    *  brush while the user is painting a surface (see setPaintMode). */
   private bindings: NavBinding[] = SCHEMES[0].bindings
   private paintMode = false
-  /** Paint mode taking the claimed buttons whole, Shift and all — see
+  /** Paint mode taking the left button whole, Shift and all — see
    *  setPaintMode. */
   private paintWhole = false
   /** A flat document has no third dimension to turn into: every orbit binding
@@ -187,19 +187,16 @@ export class OrthoNavigator {
   }
 
   /**
-   * Hand both plain left-drag and plain right-drag to the caller (the surface
-   * brush, which marks with one and rubs out with the other) for as long as it
-   * is painting.
+   * Hand the plain left-drag to the caller (the surface brush, a grip) for as
+   * long as it wants it.
    *
-   * Most schemes drive the camera with at least one of those buttons, and a
-   * brush that fought it would be unusable. Rather than taking the gesture
-   * away, the binding moves out of the way one notch: where left-drag orbits,
-   * Shift+left-drag orbits instead, and the same for the right button. Middle-
-   * button bindings — pan in most schemes, orbit in several — are untouched
-   * either way, so there is always a route to the camera that needs no
-   * modifier at all.
+   * Several schemes orbit with that button, and a brush that fought it would
+   * be unusable. Rather than taking the gesture away, the binding moves out
+   * of the way one notch: where left-drag orbits, Shift+left-drag orbits
+   * instead. The right and middle buttons keep what the scheme gives them, so
+   * there is always a route to the camera that needs no modifier at all.
    *
-   * `whole` takes the claimed buttons with Shift too, and the plain binding
+   * `whole` takes the left button with Shift too, and the plain binding
    * goes instead of moving: for a sheet's selection box, which Shift adds to
    * the selection, as Shift does a click.
    */
@@ -208,6 +205,12 @@ export class OrthoNavigator {
     this.paintMode = on
     this.paintWhole = on && whole
     this.rebuildBindings()
+    // A mouse drag already moving the camera goes on to its release. What is
+    // lit under the cursor goes out as soon as the view moves, and the claim
+    // a brush's ring or a grip made goes with it: ending the drag there would
+    // stop every pan and orbit begun over one after a few pixels. Only a
+    // claim on the left button ends a drag that is on that button.
+    if (this.action && this.touches.size === 0 && !(on && this.mask === LMB)) return
     this.cancelGesture()
   }
 
@@ -250,21 +253,13 @@ export class OrthoNavigator {
       this.bindings = [...base, ...planarExtra]
       return
     }
-    // Only the brush in 3D rubs out with the right button; the 2D region
-    // tool claims the left alone, so the right stays the camera's there.
-    const claimed = this.planar ? [LMB] : [LMB, RMB]
     if (this.paintWhole) {
-      this.bindings = [...base.filter((b) => !(claimed.includes(b.buttons) && !b.ctrl && !b.alt)), ...planarExtra]
+      this.bindings = [...base.filter((b) => !(b.buttons === LMB && !b.ctrl && !b.alt)), ...planarExtra]
       return
     }
     const moved = base.map((b) =>
-      claimed.includes(b.buttons) && !b.shift && !b.ctrl && !b.alt ? { ...b, shift: true } : b,
+      b.buttons === LMB && !b.shift && !b.ctrl && !b.alt ? { ...b, shift: true } : b,
     )
-    // A scheme that already used Shift with that button now has two bindings
-    // for the same chord (Rhino's Shift+right pan behind its right-drag orbit,
-    // say). First match wins, which puts the gesture that was plain — the one
-    // the user reaches for without thinking — in front of the one that already
-    // asked for a modifier.
     this.bindings = [...moved, ...planarExtra]
   }
 

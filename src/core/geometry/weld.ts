@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { msg, type Words } from '../../i18n'
+
 /** Merge duplicated vertices of an STL triangle soup into an indexed mesh.
  *  Vertices are matched on exact float bit patterns via an open-addressing
  *  hash table (binary STL repeats vertices bit-identically). */
 export function weldTriangleSoup(
   soup: Float32Array,
-  onProgress?: (text: string) => void,
+  onProgress?: (text: Words) => void,
 ): { positions: Float32Array; indices: Uint32Array } {
   const vertCount = soup.length / 3
   const bits = new Uint32Array(soup.buffer, soup.byteOffset, soup.length)
@@ -49,7 +51,7 @@ export function weldTriangleSoup(
       h = (h + 1) & mask
     }
     if (onProgress && (i & 0x1fffff) === 0 && i > 0) {
-      onProgress(`Merging vertices… ${Math.round((i / vertCount) * 100)}%`)
+      onProgress(msg('parse.progress.welding', { percent: Math.round((i / vertCount) * 100) }))
     }
   }
 

@@ -39,9 +39,12 @@ import type { SectionRef } from '../../../src/core/section/frame'
 import type { PieceCount } from '../core/protocol'
 import { fmtLen, fmtVol, type DisplayUnits } from '../../../src/core/units'
 import { typedLen } from '../ui/meshFormat'
+import type { Words } from '../../../src/i18n'
+import { msg } from '../words'
+import { pickBore, type Bore, type BoreKind, type BoreMode, type BorePick } from '../core/bores'
 
 /** The tool in hand. */
-export type MeshTool = 'reduce' | 'islands' | 'delete' | 'flip' | 'cut' | 'mirror' | 'stretch' | 'pattern' | 'holes' | 'smooth' | 'densify' | 'offset' | 'boolean' | 'trim' | 'shell' | 'scale' | 'wrap'
+export type MeshTool = 'reduce' | 'islands' | 'delete' | 'flip' | 'cut' | 'mirror' | 'stretch' | 'pattern' | 'holes' | 'smooth' | 'densify' | 'offset' | 'boolean' | 'trim' | 'shell' | 'scale' | 'wrap' | 'bore'
 
 /** What the viewport shows of a reduction: the reduced mesh with its
  *  triangles drawn, the scan painted with how far the reduced mesh strays
@@ -135,6 +138,9 @@ export type ScanEdit =
   /** The triangles cut until no edge was longer than maxEdge, mm; the
    *  vertices it added and the triangles there are now. */
   | { kind: 'densify'; maxEdge: number; added: number; triangles: number }
+  /** A bore made another size: a hole or a boss, its diameter before and
+   *  after, mm. */
+  | { kind: 'bore'; bore: BoreKind; from: number; to: number; mode?: BoreMode }
   | {
       kind: 'boolean'
       op: BooleanOp
@@ -218,7 +224,7 @@ export const MESH_SETTINGS = [
   'stretchAmount', 'stretchScope', 'stretchPiece', 'patternAlong', 'patternAt', 'patternAtAuto', 'patternCount', 'holeSize', 'holeSizeAuto', 'fillMode', 'smoothScope', 'smoothSize', 'smoothSizeAuto', 'smoothLimit', 'smoothLimitAuto',
   'smoothEdges', 'densifyEdge', 'densifyEdgeAuto', 'offsetScope', 'offsetDirection', 'offsetDistance', 'boolOp', 'boolSolids', 'trimSolid', 'trimOffset', 'trimDepth',
   'trimFlip', 'shellThickness', 'shellThicknessAuto', 'shellSide', 'scaleFactor', 'scaleMinWall', 'scaleMinTopBottom', 'scaleGrow',
-  'wrapGap', 'wrapGapAuto', 'wrapGrow', 'wrapEdges',
+  'wrapGap', 'wrapGapAuto', 'wrapGrow', 'wrapEdges', 'boreMode',
 ] as const
 
 /** The smallest and largest scale Smart scale takes: past these it is a
@@ -340,7 +346,7 @@ interface MeshState {
 
   // ---- Reduce mesh --------------------------------------------------------
   status: MeshStatus
-  message: string | null
+  message: Words | null
   /** The result on hand, measured — null until the scan is reduced. The
    *  mesh itself and the deviation field are too large for a store, and
    *  live with the scene and in App. */
@@ -364,7 +370,7 @@ interface MeshState {
   /** Why the survey of the tool in hand — its islands, holes or what Shell
    *  will do — failed, or null. Kept apart from a survey of null, which is
    *  one still being made, so a panel does not wait on it for ever. */
-  surveyFailed: string | null
+  surveyFailed: Words | null
   /** Bumped by Retry, to make the failed survey again. */
   surveyAttempt: number
   /** The islands marked on the part — or the surface marked by hand, for
@@ -374,6 +380,9 @@ interface MeshState {
   confirming: boolean
   /** An edit in flight. */
   editing: boolean
+  /** What the edit in flight is doing — "Smoothing…" — for the card in the
+   *  middle of the viewport; null when it does not say. */
+  editingText: Words | null
 
   // ---- Cut ------------------------------------------------------------------
   /** What the plane is taken across — a coordinate axis, or an element with
@@ -419,7 +428,7 @@ interface MeshState {
   /** What the stretch the panel shows would do, worked out while Stretch is
    *  in hand — null while being worked out; or why it cannot be made. */
   stretchPreview: StretchReport | null
-  stretchError: string | null
+  stretchError: Words | null
   /** An arrow on the cut is being dragged: the part is shown as it is with
    *  the cut outlined, and the stretch worked out again once it lets go. */
   stretchDragging: boolean
@@ -441,7 +450,7 @@ interface MeshState {
    *  count — null at rest or while being worked out; or why it cannot be
    *  made, or the search failed. */
   patternPreview: PatternReport | null
-  patternError: string | null
+  patternError: Words | null
   /** A preview being worked out: the last one stands meanwhile. */
   patternPending: boolean
   /** An arrow on the cut is being dragged: the cut is outlined on the part
@@ -472,6 +481,19 @@ interface MeshState {
   /** No edge longer than this, mm — to start, a hundredth of the part. */
   densifyEdge: number
   densifyEdgeAuto: boolean
+
+  // ---- Hole size -----------------------------------------------------------------------
+  /** The mesh's round holes and bosses — null while being looked for, or
+   *  with no scan. */
+  boreSurvey: Bore[] | null
+  boreSurveyVersion: number
+  /** The bore chosen, by its middle and its size: found again in each
+   *  survey of the mesh, the one it was made into after a resize. */
+  boreAt: BorePick | null
+  /** The diameter typed for it, mm — null until one is. */
+  boreDiameter: number | null
+  /** Its wall moved, or material cut away or added. */
+  boreMode: BoreMode
 
   // ---- Shrink / expand -------------------------------------------------------------
   offsetScope: SmoothScope
@@ -506,11 +528,11 @@ interface MeshState {
   /** The break found for the body in hand, marked on the part — null while
    *  it is being found, or with no body in hand; or why there is none. */
   trimBreak: BreakReport | null
-  trimBreakError: string | null
+  trimBreakError: Words | null
   /** Bumped by Find again: the break found afresh, the marking with it. */
   trimFinds: number
   trimStatus: MeshStatus
-  trimMessage: string | null
+  trimMessage: Words | null
   trimMade: TrimMade | null
   /** Bumped whenever a piece lands or goes. */
   trimVersion: number
@@ -557,8 +579,8 @@ interface MeshState {
   wrapEdges: WrapEdges
   wrapStatus: MeshStatus
   /** The step the wrap is at while it runs. */
-  wrapStage: string | null
-  wrapMessage: string | null
+  wrapStage: Words | null
+  wrapMessage: Words | null
   wrapMade: WrapMade | null
   /** Bumped whenever a wrap lands or goes. */
   wrapVersion: number
@@ -590,7 +612,7 @@ interface MeshState {
   setTool: (tool: MeshTool | null) => void
   begin: () => void
   resolve: (report: ReduceReport) => void
-  fail: (message: string) => void
+  fail: (message: Words) => void
   /** The reduction on hand belonged to a scan that has just changed. */
   dropResult: () => void
   setTolerance: (v: number) => void
@@ -598,10 +620,10 @@ interface MeshState {
   setView: (view: MeshView) => void
   setPieceSize: (v: number) => void
   setSurvey: (survey: (PieceCount & { minSize: number }) | null) => void
-  setSurveyFailed: (why: string | null) => void
+  setSurveyFailed: (why: Words | null) => void
   retrySurvey: () => void
   setConfirming: (on: boolean) => void
-  setEditing: (on: boolean) => void
+  setEditing: (on: boolean, text?: Words) => void
   addEdit: (edit: ScanEdit) => void
   addPending: (edit: ScanEdit) => void
   /** The copy has been taken into use: its edits are the scan's now. */
@@ -633,7 +655,7 @@ interface MeshState {
   setStretchScope: (scope: StretchScope) => void
   /** A click on the part: the cut there, and the piece clicked. */
   setStretchPiece: (at: Vec3 | null) => void
-  setStretchPreview: (report: StretchReport | null, error: string | null) => void
+  setStretchPreview: (report: StretchReport | null, error: Words | null) => void
   /** Another direction's repeat shown: the cut goes where the survey put
    *  it, and the count back to none. */
   setPatternAlong: (name: string | null) => void
@@ -643,8 +665,8 @@ interface MeshState {
   resetPatternAt: () => void
   setPatternCount: (n: number) => void
   /** The search under way, done, or failed. */
-  setPatternSurvey: (survey: PatternSurvey | null, status: PatternStatus, error?: string | null) => void
-  setPatternPreview: (report: PatternReport | null, error: string | null) => void
+  setPatternSurvey: (survey: PatternSurvey | null, status: PatternStatus, error?: Words | null) => void
+  setPatternPreview: (report: PatternReport | null, error: Words | null) => void
   setHoleSize: (v: number) => void
   setFillMode: (mode: FillMode) => void
   setHoleSurvey: (survey: (HoleSurvey & { maxSize: number }) | null) => void
@@ -653,6 +675,11 @@ interface MeshState {
   setSmoothLimit: (v: number) => void
   setSmoothEdges: (on: boolean) => void
   setDensifyEdge: (v: number) => void
+  setBoreSurvey: (bores: Bore[] | null) => void
+  /** Choose a bore — or none — the diameter typed for the last one let go. */
+  chooseBore: (pick: BorePick | null) => void
+  setBoreDiameter: (v: number | null) => void
+  setBoreMode: (mode: BoreMode) => void
   setOffsetScope: (scope: SmoothScope) => void
   setOffsetDirection: (direction: OffsetDirection) => void
   setOffsetDistance: (v: number) => void
@@ -669,11 +696,11 @@ interface MeshState {
   setTrimDepth: (v: number) => void
   setTrimFlip: (on: boolean) => void
   setTrimView: (view: TrimView) => void
-  setTrimBreak: (report: BreakReport | null, error: string | null) => void
+  setTrimBreak: (report: BreakReport | null, error: Words | null) => void
   findTrimBreakAgain: () => void
   trimBegin: () => void
   trimResolve: (made: TrimMade) => void
-  trimFail: (message: string) => void
+  trimFail: (message: Words) => void
   /** The piece on hand was made of a mesh that has just changed. */
   dropTrim: () => void
   /** Show or hide a row of the parts list. The scan and the reduced mesh
@@ -694,9 +721,9 @@ interface MeshState {
   setWrapEdges: (edges: WrapEdges) => void
   setWrapView: (view: WrapView) => void
   wrapBegin: () => void
-  wrapProgress: (text: string) => void
+  wrapProgress: (text: Words) => void
   wrapResolve: (made: WrapMade) => void
-  wrapFail: (message: string | null) => void
+  wrapFail: (message: Words | null) => void
   /** The wrap on hand was made of a mesh that has just changed, or put
    *  away. */
   dropWrap: () => void
@@ -717,6 +744,9 @@ const CLEARED = {
   surveyFailed: null,
   surveyAttempt: 0,
   holeSurvey: null,
+  boreSurvey: null,
+  boreAt: null,
+  boreDiameter: null,
   cutPreview: null,
   boolClosed: null,
   shellSurvey: null,
@@ -737,6 +767,7 @@ const CLEARED = {
   shownBodies: [] as string[],
   confirming: false,
   editing: false,
+  editingText: null as Words | null,
   edits: [] as ScanEdit[],
   pending: [] as ScanEdit[],
   copyTriangles: null,
@@ -765,6 +796,7 @@ export const useMeshTools = create<MeshState>()((set) => ({
   resultVersion: 0,
   surveyVersion: 0,
   holeSurveyVersion: 0,
+  boreSurveyVersion: 0,
   copyVersion: 0,
   copyDeviation: false,
   copyDeviationVersion: 0,
@@ -808,6 +840,7 @@ export const useMeshTools = create<MeshState>()((set) => ({
 
   densifyEdge: 1,
   densifyEdgeAuto: true,
+  boreMode: 'move',
 
   offsetScope: 'all',
   offsetDirection: 'expand',
@@ -876,7 +909,7 @@ export const useMeshTools = create<MeshState>()((set) => ({
 
   setConfirming: (confirming) => set({ confirming }),
 
-  setEditing: (editing) => set({ editing }),
+  setEditing: (editing, text) => set({ editing, editingText: editing ? (text ?? null) : null }),
 
   addEdit: (edit) => set((s) => ({ edits: [...s.edits, edit] })),
 
@@ -958,6 +991,14 @@ export const useMeshTools = create<MeshState>()((set) => ({
 
   setSmoothEdges: (smoothEdges) => set({ smoothEdges }),
   setDensifyEdge: (v) => set({ densifyEdge: Math.max(1e-3, v), densifyEdgeAuto: false }),
+
+  setBoreSurvey: (boreSurvey) => set((s) => ({ boreSurvey, boreSurveyVersion: s.boreSurveyVersion + 1 })),
+
+  chooseBore: (boreAt) => set({ boreAt, boreDiameter: null }),
+
+  setBoreDiameter: (v) => set({ boreDiameter: v === null || !Number.isFinite(v) ? null : Math.max(1e-3, v) }),
+
+  setBoreMode: (boreMode) => set({ boreMode }),
 
   setOffsetScope: (offsetScope) => set({ offsetScope }),
 
@@ -1072,6 +1113,7 @@ export const useMeshTools = create<MeshState>()((set) => ({
       wrapVersion: s.wrapVersion + 1,
       surveyVersion: s.surveyVersion + 1,
       holeSurveyVersion: s.holeSurveyVersion + 1,
+      boreSurveyVersion: s.boreSurveyVersion + 1,
       copyVersion: s.copyVersion + 1,
       copyDeviationVersion: s.copyDeviationVersion + 1,
       // An element the plane was taken across belonged to the last scan.
@@ -1135,44 +1177,58 @@ function cutPlaneText(plane: string, units: DisplayUnits): string {
 }
 
 /** One line of the list of edits, as the panel shows it — its lengths in
- *  `units`, mm unless asked, as a command answers. */
-export function scanEditText(e: ScanEdit, units: DisplayUnits = 'mm'): string {
+ *  `units`, mm unless asked, as a command answers. Words to be said: the
+ *  panel in the language on screen, a command in English. */
+export function scanEditText(e: ScanEdit, units: DisplayUnits = 'mm'): Words {
   const len = (mm: number) => typedLen(mm, units)
   switch (e.kind) {
     case 'pieces':
-      return `Removed ${count(e.pieces)} island${e.pieces === 1 ? '' : 's'} under ${len(e.minSize)}`
+      return msg('mesh.copy.edit.pieces', { n: e.pieces, size: len(e.minSize) })
     case 'delete':
-      return 'Deleted marked surface'
+      return msg('mesh.copy.edit.delete')
     case 'flip':
-      return e.region ? 'Flipped the normals of a marked region' : 'Flipped the normals'
+      return msg(e.region ? 'mesh.copy.edit.flip.region' : 'mesh.copy.edit.flip')
     case 'cut':
-      return `Cut at ${cutPlaneText(e.plane, units)}${e.capped > 0 ? `, closed flat` : ''}`
+      return msg(e.capped > 0 ? 'mesh.copy.edit.cut.capped' : 'mesh.copy.edit.cut', { plane: cutPlaneText(e.plane, units) })
     case 'mirror':
-      return e.mode === 'whole' ? `Mirrored across ${cutPlaneText(e.plane, units)}` : `Made symmetric about ${cutPlaneText(e.plane, units)}`
-    case 'stretch':
-      return `${e.amount >= 0 ? 'Put' : 'Took'} ${len(Math.abs(e.amount))} ${e.amount >= 0 ? 'in' : 'out'} at ${e.axis} ${len(e.at)}${e.piece ? ', one piece' : ''}`
+      return msg(e.mode === 'whole' ? 'mesh.copy.edit.mirror' : 'mesh.copy.edit.mirror.symmetric', { plane: cutPlaneText(e.plane, units) })
+    case 'stretch': {
+      const values = { amount: len(Math.abs(e.amount)), axis: e.axis, at: len(e.at) }
+      return e.amount >= 0
+        ? msg(e.piece ? 'mesh.copy.edit.stretch.in.piece' : 'mesh.copy.edit.stretch.in', values)
+        : msg(e.piece ? 'mesh.copy.edit.stretch.out.piece' : 'mesh.copy.edit.stretch.out', values)
+    }
     case 'pattern':
-      return `${e.count > 0 ? '+' : '−'}${Math.abs(e.count)} unit${Math.abs(e.count) === 1 ? '' : 's'} along ${e.axis} (${len(e.pitch)} pitch)`
+      return msg('mesh.copy.edit.pattern', { sign: e.count > 0 ? '+' : '−', n: Math.abs(e.count), axis: e.axis, pitch: len(e.pitch) })
     case 'fill':
-      return `Filled ${count(e.holes)} hole${e.holes === 1 ? '' : 's'} under ${len(e.maxSize)}${e.mode === 'flat' ? ', flat' : ''}`
+      return msg(e.mode === 'flat' ? 'mesh.copy.edit.fill.flat' : 'mesh.copy.edit.fill', { n: e.holes, size: len(e.maxSize) })
     case 'smooth':
-      return `Smoothed bumps under ${len(e.size)}${e.region ? ' in a marked region' : ''}, within ${len(e.limit)}`
+      return msg(e.region ? 'mesh.copy.edit.smooth.region' : 'mesh.copy.edit.smooth', { size: len(e.size), limit: len(e.limit) })
     case 'densify':
-      return `Densified to edges under ${len(e.maxEdge)}`
+      return msg('mesh.copy.edit.densify', { size: len(e.maxEdge) })
+    case 'bore':
+      return msg(
+        e.mode === 'boolean' ? (e.bore === 'hole' ? 'mesh.copy.edit.bore.hole.boolean' : 'mesh.copy.edit.bore.boss.boolean') : e.bore === 'hole' ? 'mesh.copy.edit.bore.hole' : 'mesh.copy.edit.bore.boss',
+        { from: fmtLen(e.from, units, 2), to: fmtLen(e.to, units, 2) },
+      )
     case 'boolean':
-      return e.op === 'subtract' ? `Took ${e.solid} out` : e.op === 'add' ? `Added ${e.solid}` : `Kept what ${e.solid} shares`
-    case 'offset':
-      return `${e.distance > 0 ? 'Expanded' : 'Shrank'}${e.region ? ' a marked region' : ''} by ${len(Math.abs(e.distance))}`
+      return msg(`mesh.copy.edit.boolean.${e.op}`, { solid: e.solid })
+    case 'offset': {
+      const distance = len(Math.abs(e.distance))
+      return e.distance > 0
+        ? msg(e.region ? 'mesh.copy.edit.expand.region' : 'mesh.copy.edit.expand', { distance })
+        : msg(e.region ? 'mesh.copy.edit.shrink.region' : 'mesh.copy.edit.shrink', { distance })
+    }
     case 'shell':
       return e.mode === 'hollow'
-        ? `Hollowed with a ${len(e.thickness)} wall`
-        : `Thickened ${len(e.thickness)} ${e.side === 'out' ? 'outward' : e.side === 'both' ? 'to both sides' : 'inward'}`
+        ? msg('mesh.copy.edit.hollow', { wall: len(e.thickness) })
+        : msg('mesh.copy.edit.thicken', { side: e.side ?? 'in', wall: len(e.thickness) })
     case 'scale':
-      return `Scaled ${factorText(e.factor)}, walls kept to ${len(e.minWall)}, tops and bottoms to ${len(e.minTopBottom)}`
+      return msg('mesh.copy.edit.scale', { factor: factorText(e.factor), wall: len(e.minWall), topBottom: len(e.minTopBottom) })
     case 'reduce':
-      return `Reduced to within ${e.held ? len(e.tolerance) : fmtLen(e.p999, units, 3)}`
+      return msg('mesh.copy.edit.reduce', { tolerance: e.held ? len(e.tolerance) : fmtLen(e.p999, units, 3) })
     case 'wrap':
-      return `Wrapped, gaps under ${len(e.gap)} closed${e.grow > 0 ? `, grown ${len(e.grow)}` : ''}`
+      return e.grow > 0 ? msg('mesh.copy.edit.wrap.grown', { gap: len(e.gap), grow: len(e.grow) }) : msg('mesh.copy.edit.wrap', { gap: len(e.gap) })
   }
 }
 
@@ -1199,6 +1255,8 @@ export function scanEditFigure(e: ScanEdit, units: DisplayUnits = 'mm'): string 
       return `≤ ${fmtLen(e.maxMove, units, 3)}`
     case 'densify':
       return `${count(e.triangles)} △`
+    case 'bore':
+      return `Ø ${e.to >= e.from ? '+' : '−'}${fmtLen(Math.abs(e.to - e.from), units, 2)}`
     case 'boolean':
       return `${e.volume >= 0 ? '+' : '−'}${fmtVol(Math.abs(e.volume), units, 1)}`
     case 'offset':
@@ -1212,4 +1270,10 @@ export function scanEditFigure(e: ScanEdit, units: DisplayUnits = 'mm'): string 
     case 'wrap':
       return `${count(e.triangles)} △`
   }
+}
+
+/** The bore the panel has chosen, by its place in the survey — −1 for none,
+ *  or none of the survey's. */
+export function chosenBore(s: Pick<MeshState, 'boreSurvey' | 'boreAt'>): number {
+  return s.boreSurvey && s.boreAt ? pickBore(s.boreSurvey, s.boreAt) : -1
 }

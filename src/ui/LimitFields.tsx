@@ -7,6 +7,7 @@
 
 import { useRef } from 'react'
 import { bandFollows, editBand, type DimensionFamily, type DimensionUnit, type Limit } from '../core/dimensions'
+import { useT } from '../i18n/react'
 import { InfoDot } from './InfoDot'
 import { useFieldUnits } from './NumberField'
 
@@ -42,7 +43,7 @@ export function OptionalNumber({
     <span className="unitfield">
       <input
         ref={ref}
-        type="number"
+        type="number" lang="en"
         data-test={testId}
         step={u.step(step)}
         min={u.min(min)}
@@ -87,6 +88,7 @@ export function LimitFields({
   limit: Limit | undefined
   onChange: (limit: Limit | undefined) => void
 }) {
+  const t = useT()
   const step = unit === '°' ? 0.01 : 0.001
   // A limit in millimetres is a length; one in degrees keeps its unit.
   const kind = unit === 'mm' ? ('length' as const) : undefined
@@ -95,21 +97,15 @@ export function LimitFields({
     return (
       <label className="field">
         <span>
-          Limit
-          <InfoDot title="Limit">
-            <p>
-              The tolerance value off the drawing&apos;s feature control frame: the zone may be this
-              wide and no wider. Leave it empty to read the value without judging it.
-            </p>
-            <p>
-              With a limit the row and the pin say how far inside or over it the reading stands, and
-              turn red when it is over. The copied summary says PASS or FAIL.
-            </p>
+          {t('limit.label')}
+          <InfoDot title={t('limit.label')}>
+            <p>{t('limit.info.what')}</p>
+            <p>{t('limit.info.judged')}</p>
           </InfoDot>
         </span>
         <OptionalNumber
           value={limit?.kind === 'max' ? limit.max : undefined}
-          placeholder="none"
+          placeholder={t('limit.none')}
           step={step}
           min={0}
           kind={kind}
@@ -126,22 +122,15 @@ export function LimitFields({
     <>
       <label className="field">
         <span>
-          Nominal
-          <InfoDot title="Nominal and tolerance">
-            <p>
-              What the drawing says the value should be, and how far either side of it is still
-              good. Leave the nominal empty to read the value without judging it; leave − empty for
-              a symmetric tolerance.
-            </p>
-            <p>
-              With a nominal the row and the pin show the deviation from it, and turn red when it is
-              outside the tolerance. The copied summary says PASS or FAIL.
-            </p>
+          {t('limit.nominal')}
+          <InfoDot title={t('limit.nominal.info.title')}>
+            <p>{t('limit.nominal.info.what')}</p>
+            <p>{t('limit.nominal.info.judged')}</p>
           </InfoDot>
         </span>
         <OptionalNumber
           value={band?.nominal}
-          placeholder="none"
+          placeholder={t('limit.none')}
           step={step}
           min={-Infinity}
           kind={kind}
@@ -152,7 +141,7 @@ export function LimitFields({
       </label>
       {band && (
         <label className="field">
-          <span>Tolerance</span>
+          <span>{t('limit.tolerance')}</span>
           <span className="tolpair">
             <b>+</b>
             <OptionalNumber

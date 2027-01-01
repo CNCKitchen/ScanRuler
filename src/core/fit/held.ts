@@ -4,6 +4,7 @@
 // radius it holds, and how far off the diameter the surface fits freely it
 // may be before it is taken for the wrong feature or a typo.
 
+import { msg, type Message } from '../../i18n'
 import type { FitSettings } from '../types'
 
 /** The radius the settings hold, if they hold one. */
@@ -24,8 +25,8 @@ export function heldTooFar(held: number, free: number | undefined): boolean {
   return free !== undefined && Math.abs(2 * free - 2 * held) > heldLimit(2 * held)
 }
 
-/** Why a held diameter was turned down: `what` the shape, `feature` what
- *  it is on the part — a sphere, a ball. */
-export function heldRefusal(what: string, held: number, free: number, feature = what): string {
-  return `The surface here fits a ${what} of Ø ${(2 * free).toFixed(3)} mm, too far from the known Ø ${(2 * held).toFixed(3)} mm to hold it — check the diameter, or that this is the ${feature} meant.` // units-ok: built in the worker, which holds no display units
+/** Why a held diameter was turned down, for the shape it was held on. */
+export function heldRefusal(kind: 'sphere' | 'cylinder', held: number, free: number): Message {
+  const diameter = (r: number) => `${(2 * r).toFixed(3)} mm` // i18n-ok: a figure and its unit · units-ok: built in the worker, which holds no display units
+  return msg('fit.held', { kind, free: diameter(free), held: diameter(held) })
 }

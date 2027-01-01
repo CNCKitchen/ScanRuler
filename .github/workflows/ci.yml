@@ -52,6 +52,8 @@ jobs:
         run: node scripts/check-plugin-boundary.mjs
       - name: Lengths on screen go through the display units
         run: node scripts/check-units.mjs
+      - name: Words on screen come from src/locales
+        run: node scripts/check-i18n.mjs
       - name: The agent server (mcp/), its own package
         run: npm --prefix mcp ci && npm --prefix mcp test
       - run: npm run build

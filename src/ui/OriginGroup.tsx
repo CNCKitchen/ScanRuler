@@ -7,7 +7,8 @@
 // opens and a plane's row fills it when clicked (state/originPick).
 
 import { basePlaneOf } from '../core/basePlanes'
-import { WORLD_AXES, worldPlaneName, type WorldAxis } from '../core/section/frame'
+import { WORLD_AXES, type WorldAxis } from '../core/section/frame'
+import { useT } from '../i18n/react'
 import { anyPlaneShown, basePlaneIdOf, useOrigin } from '../state/originStore'
 import type { OriginPick } from '../state/originPick'
 import { Icon } from './icons'
@@ -20,7 +21,7 @@ const AXIS_COLOR = Object.fromEntries(WORLD_AXES.map((a) => [a, basePlaneOf(base
 
 export function OriginGroup({
   pick = null,
-  planeTitle = (name) => `The ${name} through the origin`,
+  planeTitle,
 }: {
   /** What a plane row's click fills now, or null while nothing asks. */
   pick?: OriginPick | null
@@ -33,17 +34,18 @@ export function OriginGroup({
   const origin = useOrigin.getState
   // Open on its planes while one is asked for: they are what can be clicked.
   const open = !folded || pick !== null
+  const t = useT()
   const anyShown = anyPlaneShown(planes) || axes
 
   return (
     <div className="origin" data-test="origin">
-      <div className={'kv originrow' + (anyShown ? '' : ' ghost')} data-test="origin-head" title="Where zero is: the coordinate planes and axes the part is measured and modelled from">
+      <div className={'kv originrow' + (anyShown ? '' : ' ghost')} data-test="origin-head" title={t('origin.title')}>
         <button
           className="x fold"
           data-test="origin-fold"
           aria-expanded={open}
           disabled={pick !== null}
-          title={open ? 'Close the origin' : 'Open the origin: the XY, XZ and YZ planes and the axes'}
+          title={t(open ? 'origin.fold' : 'origin.unfold')}
           onClick={() => origin().setOpen(folded)}
         >
           {open ? '▾' : '▸'}
@@ -55,12 +57,12 @@ export function OriginGroup({
             <path d="M3 13l5.5-5.5" stroke={AXIS_COLOR.y} strokeWidth="1.6" />
           </svg>
         </span>
-        <span className="name">Origin</span>
+        <span className="name">{t('origin.name')}</span>
         <b>0, 0, 0</b>
         <button
           className={'x eye' + (anyShown ? '' : ' off')}
           data-test="origin-visible"
-          title={anyShown ? 'Hide the coordinate planes and axes' : 'Show the coordinate planes at the origin'}
+          title={t(anyShown ? 'origin.hide' : 'origin.show')}
           onClick={() => {
             if (anyShown) {
               origin().setPlanes(false)
@@ -75,7 +77,7 @@ export function OriginGroup({
         <div className="originrows">
           {PLANE_ROWS.map((axis) => {
             const shown = planes[axis]
-            const name = worldPlaneName(axis)
+            const name = t(`plane.${axis}`)
             const takes = pick?.takes(axis) ?? false
             const picked = pick?.picked(axis) ?? false
             return (
@@ -84,7 +86,7 @@ export function OriginGroup({
                 className={'kv planerow' + (shown ? '' : ' ghost') + (takes ? ' takes' : '') + (picked ? ' sel' : '')}
                 data-test="plane-row"
                 data-axis={axis}
-                title={takes ? pick!.title(axis) : planeTitle(name)}
+                title={takes ? t.words(pick!.title(axis)) : planeTitle ? planeTitle(name) : t('origin.plane.title', { name })}
                 onClick={takes ? (e) => !(e.target as Element).closest('button') && pick!.pick(axis) : undefined}
               >
                 <span className="dot plane" style={{ background: AXIS_COLOR[axis] }} />
@@ -93,7 +95,7 @@ export function OriginGroup({
                 <button
                   className={'x eye' + (shown ? '' : ' off')}
                   data-test="plane-visible"
-                  title={shown ? `Hide the ${name}` : `Show the ${name} at the origin`}
+                  title={t(shown ? 'origin.plane.hide' : 'origin.plane.show', { name })}
                   onClick={() => origin().setPlane(axis, !shown)}
                 >
                   <Icon name={shown ? 'eye' : 'eyeOff'} size={14} />
@@ -101,14 +103,14 @@ export function OriginGroup({
               </div>
             )
           })}
-          <div className={'kv axesrow' + (axes ? '' : ' ghost')} data-test="axes-row" title="The X, Y and Z arrows out of the zero point">
+          <div className={'kv axesrow' + (axes ? '' : ' ghost')} data-test="axes-row" title={t('origin.axes.title')}>
             <span className="dot axes" />
-            <span className="name">Axes</span>
+            <span className="name">{t('origin.axes')}</span>
             <b>+X +Y +Z</b>
             <button
               className={'x eye' + (axes ? '' : ' off')}
               data-test="axes-visible"
-              title={axes ? 'Hide the axis arrows' : 'Show the axis arrows at the origin'}
+              title={t(axes ? 'origin.axes.hide' : 'origin.axes.show')}
               onClick={() => origin().setAxes(!axes)}
             >
               <Icon name={axes ? 'eye' : 'eyeOff'} size={14} />

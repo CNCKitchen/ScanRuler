@@ -41,6 +41,8 @@ import { fillHoles } from './fillHoles'
 import { meanEdgeLength } from './smooth'
 import { vertexComponents } from '../../../src/core/geometry/unionFind'
 import { cross } from '../../../src/core/vec'
+import { MessageError } from '../../../src/i18n'
+import { msg } from '../words'
 
 export interface ExtendSettings {
   /** How far outside the body every rim point is to end, mm. */
@@ -111,7 +113,7 @@ export function extendRim(
       idx = filled.indices
     } catch {
       // units-ok: built in the worker, also the agent's answer
-      throw new Error(`A hole in the break, ${size.toFixed(1)} mm across, could not be closed — close it on the scan with Fill holes, or mark the break across it.`)
+      throw new MessageError(msg('mesh.trim.error.hole', { size: `${size.toFixed(1)} mm` }))
     }
   }
   if (holes.length > 0) rims = outerRims(p, idx, p.length / 3)
@@ -204,9 +206,7 @@ export function extendRim(
         body.closest(q[0] + s * d[0], q[1] + s * d[1], q[2] + s * d[2], hit)
         if (hit.signed > margin) return s
       }
-      throw new Error(
-        'Part of the break’s edge does not come out of the body when carried on along the fracture — mark the break out to where the part’s surface leaves the body.',
-      )
+      throw new MessageError(msg('mesh.trim.error.edgeInside'))
     })
     const held = need.map((_, i) => {
       let most = 0
@@ -357,7 +357,7 @@ function outerRims(positions: Float32Array, indices: Uint32Array, vertexCount: n
   const pieces = new Set<number>()
   for (let t = 0; t < indices.length; t += 3) pieces.add(find(indices[t]))
   if (largest.size < pieces.size) {
-    throw new Error('Part of the break is closed all round, with no edge to carry out past the body — it cannot cut anything.')
+    throw new MessageError(msg('mesh.trim.error.closedPart'))
   }
   return { rims: loops.filter((l) => rims.has(l)), holes: loops.filter((l) => !rims.has(l)) }
 }

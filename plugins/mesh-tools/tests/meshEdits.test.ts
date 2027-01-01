@@ -4,7 +4,7 @@ import { buildMeshGraph } from '../../../src/core/geometry/buildGraph'
 import { meshCentroid } from '../../../src/core/geometry/centroid'
 import { boundaryLoops, halfEdges } from '../core/boundary'
 import { cutMesh, cutPreview } from '../core/cut'
-import { compactEdit, composeVertexMaps, markedTriangles, summarizeCopyDeviation } from '../core/edit'
+import { compactEdit, composeVertexMaps, markedTriangles, namedTriangles, summarizeCopyDeviation } from '../core/edit'
 import { flipTriangles } from '../core/flip'
 import { tetraVolume6 } from '../../../src/core/geometry/centroid'
 import { defaultHoleSize, fillHoles, surveyHoles } from '../core/fillHoles'
@@ -493,6 +493,21 @@ describe('the marked surface', () => {
     expect(count).toBe(4 * 4 * 2)
     const kept = withoutTriangles(g.positions, g.indices, g.vertexCount, mask)
     expect(boundaryLoops(kept.indices, kept.positions.length / 3).loops).toHaveLength(1)
+  })
+
+  it('takes the triangles named one by one, however each is turned', () => {
+    // A step in section: a tread (0–3), the riser up from its edge 2–3 to
+    // the edge 4–5, and — its corners all on the riser's — a triangle of the
+    // face behind, 4 5 2.
+    const indices = Uint32Array.from([0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 2])
+    // By its vertices the riser takes that triangle with it.
+    expect(markedTriangles(indices, Uint32Array.of(2, 3, 4, 5), 6).count).toBe(3)
+    // Named, it is the riser alone — from another corner on, or wound the
+    // other way round, and with a triangle the mesh does not have left out.
+    const { mask, count } = namedTriangles(indices, Uint32Array.of(3, 4, 2, 5, 3, 4, 0, 1, 5, 4, 3, 9), 6)
+    expect(count).toBe(2)
+    expect(Array.from(mask)).toEqual([0, 0, 1, 1, 0])
+    expect(namedTriangles(indices, new Uint32Array(0), 6).count).toBe(0)
   })
 
   it('compacts an edit onto the vertices it uses, old ones first in order', () => {

@@ -9,6 +9,7 @@ import type { AlignResult, AlignSource } from './align'
 import type { DeviationStats } from './deviation'
 import { describeTarget, type ElementTarget, type MaterialSide } from './elementField'
 import { fmtLen, lengthInputText, unitWord, type DisplayUnits } from '../units'
+import { english } from '../../i18n'
 
 const SOURCE: Record<AlignSource, string> = {
   auto: 'automatic',
@@ -145,7 +146,7 @@ export function buildElementReport(
     'ScanRuler — deviation from a fitted element',
     ...unitsHeading(units),
     `Scan:    ${scanName}`,
-    `Element: ${elementName} — ${describeTarget(target, units)}`,
+    `Element: ${elementName} — ${english(describeTarget(target, units))}`,
     '',
     'Measured in scan coordinates — the element was fitted on this scan, so',
     'there is no alignment between the two and none has been applied.',

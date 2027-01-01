@@ -16,6 +16,7 @@ import {
   ransacCylinder,
   type ClippedCylinderFit,
 } from './cylinder'
+import { english, msg, type Message } from '../../i18n'
 import { FitError } from './errors'
 import { heldRadius, heldRefusal, heldTooFar } from './held'
 import { solveLinear } from './linalg'
@@ -73,7 +74,7 @@ function offAxis(p: Vec3, c: Cylinder): number {
 }
 
 /** A held diameter the surface fits too far from, said as such. */
-function heldOff(fin: ClippedCylinderFit): string | null {
+function heldOff(fin: ClippedCylinderFit): Message | null {
   return fin.free && heldTooFar(fin.cylinder.r, fin.free.r) ? heldRefusal('cylinder', fin.cylinder.r, fin.free.r) : null
 }
 
@@ -112,21 +113,19 @@ function fitInsideWindow(
     if (t >= lo && t <= hi) kept.push(region[i])
   }
   if (kept.length < MIN_SELECTED) {
-    throw new FitError(
-      `Only ${kept.length} of the ${region.length} points lie inside the span — a fit needs at least ${MIN_SELECTED}. Pull the ends back out, or switch the option off.`,
-    )
+    throw new FitError(msg('fit.cylinder.span.few', { kept: kept.length, total: region.length, min: MIN_SELECTED }))
   }
   const used = Uint32Array.from(kept)
 
   const init: Cylinder = { px: cx, py: cy, pz: cz, ax, ay, az, r: full.radius }
   const fin = fitCylinderClipped(g.positions, used, init, settings.sigma, heldRadius(settings))
   if (!fin || !Number.isFinite(fin.cylinder.r) || fin.cylinder.r <= 0) {
-    throw new FitError("Couldn't fit a cylinder to the surface inside the span.")
+    throw new FitError(msg('fit.cylinder.span'))
   }
   const off = heldOff(fin)
   if (off) throw new FitError(off)
   const result = cylinderResult(g.positions, fin, used, region)
-  if (!result) throw new FitError("Couldn't measure the length of the surface inside the span.")
+  if (!result) throw new FitError(msg('fit.cylinder.span.length'))
   return result
 }
 
@@ -139,7 +138,7 @@ export interface TurnedDown {
   coverage: number
   why: 'noise' | 'arc' | 'scale' | 'flats' | 'taper' | 'held'
   /** With `held`: why the known diameter could not be held. */
-  heldOff?: string
+  heldOff?: Message
   /** What the slices read of a surface turned down for its scatter. */
   slices?: CylinderSlices
 }
@@ -152,40 +151,40 @@ const fixed = (v: readonly number[], d: number) => `[${v.map((x) => +x.toFixed(d
 /** What a surface turned down was, in the words a refusal lists it with —
  *  the numbers first, then what they suggest. */
 function turnedDownAs(s: TurnedDown): string {
-  const over = `σ ${s.sigma.toFixed(2)} over ${s.length.toFixed(1)} mm along the axis` // units-ok: built in the worker, which holds no display units
+  const over = `σ ${s.sigma.toFixed(2)} over ${s.length.toFixed(1)} mm along the axis` // i18n-ok: what was seen, in figures and an agent's terms · units-ok: built in the worker, which holds no display units
   const sl = s.slices
   if (s.why === 'flats' && sl?.flats) {
     const f = sl.flats
     const c = sl.cylinder
-    const across = f.count % 2 === 0 ? ` (${(2 * f.apothem).toFixed(2)} across)` : ''
+    const across = f.count % 2 === 0 ? ` (${(2 * f.apothem).toFixed(2)} across)` : '' // i18n-ok: what was seen, in figures and an agent's terms
     // The slices without them: a round neck between two hexagons, the
     // round the prism stands on.
     const round = sl.levels.filter((l) => !l.flat)
-    const rest = round.length ? `, round at ${round.map((l) => `${l.t.toFixed(1)} mm (R${l.radius.toFixed(2)})`).join(', ')} along it` : '' // units-ok: built in the worker, which holds no display units
+    const rest = round.length ? `, round at ${round.map((l) => `${l.t.toFixed(1)} mm (R${l.radius.toFixed(2)})`).join(', ')} along it` : '' // i18n-ok: what was seen, in figures and an agent's terms · units-ok: built in the worker, which holds no display units
     return (
-      `${over} — not round: ${f.count} flats round the axis in ${f.levels} of ${sl.levels.length} slices, ${f.apothem.toFixed(2)} from it${across}, corners to R${f.corner.toFixed(2)}${rest}; ` +
-      `axis ${fixed([c.ax, c.ay, c.az], 4)} through ${fixed([c.px, c.py, c.pz], 2)}, one flat square to ${fixed(f.flatDir, 3)} — ` +
-      `a ${POLYGONS[f.count] ?? `${f.count}-sided prism`}: sketch it square to that axis, or fit its flats as planes`
+      `${over} — not round: ${f.count} flats round the axis in ${f.levels} of ${sl.levels.length} slices, ${f.apothem.toFixed(2)} from it${across}, corners to R${f.corner.toFixed(2)}${rest}; ` + // i18n-ok: what was seen, in figures and an agent's terms
+      `axis ${fixed([c.ax, c.ay, c.az], 4)} through ${fixed([c.px, c.py, c.pz], 2)}, one flat square to ${fixed(f.flatDir, 3)} — ` + // i18n-ok: what was seen, in figures and an agent's terms
+      `a ${POLYGONS[f.count] ?? `${f.count}-sided prism`}: sketch it square to that axis, or fit its flats as planes` // i18n-ok: what was seen, in figures and an agent's terms
     )
   }
   if (s.why === 'taper' && sl) {
     const kept = sl.levels.filter((l) => l.kept)
     const ends = [kept[0], kept[kept.length - 1]]
-    return `${over} — round in ${kept.length} slices, but R${ends[0].radius.toFixed(2)} to R${ends[1].radius.toFixed(2)} from ${ends[0].t.toFixed(1)} to ${ends[1].t.toFixed(1)} mm along the axis: a cone?` // units-ok: built in the worker, which holds no display units
+    return `${over} — round in ${kept.length} slices, but R${ends[0].radius.toFixed(2)} to R${ends[1].radius.toFixed(2)} from ${ends[0].t.toFixed(1)} to ${ends[1].t.toFixed(1)} mm along the axis: a cone?` // i18n-ok: what was seen, in figures and an agent's terms · units-ok: built in the worker, which holds no display units
   }
   if (s.why === 'noise' && sl) {
     // Slices as scattered as the whole: the surface itself is, all along.
     // Slices cleaner than the whole but not one cylinder: their circles
     // wander off a line or each holds two surfaces.
-    const read = `${sl.levels.length} slices square to it σ ${sl.rms.toFixed(2)}, their centres ${sl.centreRms.toFixed(2)} off one line`
+    const read = `${sl.levels.length} slices square to it σ ${sl.rms.toFixed(2)}, their centres ${sl.centreRms.toFixed(2)} off one line` // i18n-ok: what was seen, in figures and an agent's terms
     return sl.rms >= SLICE_AS_ROUGH * s.sigma
-      ? `${over}, in ${read} — as rough all along: seed where it is cleaner, or mark the surface and fit that`
-      : `${over}, in ${read} — two surfaces? give within, or seed nearer one end`
+      ? `${over}, in ${read} — as rough all along: seed where it is cleaner, or mark the surface and fit that` // i18n-ok: what was seen, in figures and an agent's terms
+      : `${over}, in ${read} — two surfaces? give within, or seed nearer one end` // i18n-ok: what was seen, in figures and an agent's terms
   }
-  if (s.why === 'noise') return `${over} — two surfaces? give within, or seed nearer one end`
-  if (s.why === 'held') return s.heldOff ?? 'too far off the known diameter to hold it'
-  if (s.why === 'arc') return `${over}, ${Math.round(s.coverage)}° of arc — too little of the round to pin it; seed where more of it was scanned`
-  return 'out of scale with the part — a flat, not a round'
+  if (s.why === 'noise') return `${over} — two surfaces? give within, or seed nearer one end` // i18n-ok: what was seen, in figures and an agent's terms
+  if (s.why === 'held') return s.heldOff ? english(s.heldOff) : 'too far off the known diameter to hold it' // i18n-ok: what was seen, in figures and an agent's terms
+  if (s.why === 'arc') return `${over}, ${Math.round(s.coverage)}° of arc — too little of the round to pin it; seed where more of it was scanned` // i18n-ok: what was seen, in figures and an agent's terms
+  return 'out of scale with the part — a flat, not a round' // i18n-ok: what was seen, in figures and an agent's terms
 }
 
 /** The best fit on a grown region with the checks every surface passes, or
@@ -258,10 +257,10 @@ export function readAgainInSlices(
   const out = levels.filter((l) => !l.kept)
   r.told = {
     note:
-      `Fitted whole the surface read σ ${first.sigma.toFixed(2)} over ${first.length.toFixed(1)} mm. ` + // units-ok: built in the worker, which holds no display units
-      `Read instead in ${levels.length} slices square to the axis: ${kept.length} hold one circle (σ ${sl.rms.toFixed(3)}, their centres ${sl.centreRms.toFixed(3)} off one line); ` +
-      `the ${out.length > 1 ? 'slices' : 'slice'} at ${out.map((l) => l.t.toFixed(1)).join(', ')} mm along the axis from its centre left out — the cut met something else there: a fillet, a weld, the surface it stands on. ` + // units-ok: built in the worker, which holds no display units
-      `Fitted on the part the slices kept: R${r.radius.toFixed(3)} over ${r.length.toFixed(1)} mm (σ ${r.sigma.toFixed(3)}).`, // units-ok: built in the worker, which holds no display units
+      `Fitted whole the surface read σ ${first.sigma.toFixed(2)} over ${first.length.toFixed(1)} mm. ` + // i18n-ok: a note for the agent that asked · units-ok: built in the worker, which holds no display units
+      `Read instead in ${levels.length} slices square to the axis: ${kept.length} hold one circle (σ ${sl.rms.toFixed(3)}, their centres ${sl.centreRms.toFixed(3)} off one line); ` + // i18n-ok: a note for the agent that asked
+      `the ${out.length > 1 ? 'slices' : 'slice'} at ${out.map((l) => l.t.toFixed(1)).join(', ')} mm along the axis from its centre left out — the cut met something else there: a fillet, a weld, the surface it stands on. ` + // i18n-ok: a note for the agent that asked · units-ok: built in the worker, which holds no display units
+      `Fitted on the part the slices kept: R${r.radius.toFixed(3)} over ${r.length.toFixed(1)} mm (σ ${r.sigma.toFixed(3)}).`, // i18n-ok: a note for the agent that asked · units-ok: built in the worker, which holds no display units
     from: 'slices',
     levels,
   }
@@ -334,9 +333,9 @@ export function fitCylinderFromSeed(
       const second = { radius: part.farFit.cylinder.r, band: [ends.minT, ends.maxT] as [number, number], share: part.far.length / wide.length }
       r.told = {
         note:
-          `Grown freely the surface read σ ${first.sigma.toFixed(2)} over ${first.length.toFixed(1)} mm — two surfaces along the axis. ` + // units-ok: built in the worker, which holds no display units
-          `Parted where two cylinders fit it best: R${r.radius.toFixed(3)} over ${r.length.toFixed(1)} mm where the seed is (σ ${r.sigma.toFixed(3)}); ` + // units-ok: built in the worker, which holds no display units
-          `R${second.radius.toFixed(3)} from ${second.band[0].toFixed(1)} to ${second.band[1].toFixed(1)} mm along the axis from its centre (second). Give within to fit the other.`, // units-ok: built in the worker, which holds no display units
+          `Grown freely the surface read σ ${first.sigma.toFixed(2)} over ${first.length.toFixed(1)} mm — two surfaces along the axis. ` + // i18n-ok: a note for the agent that asked · units-ok: built in the worker, which holds no display units
+          `Parted where two cylinders fit it best: R${r.radius.toFixed(3)} over ${r.length.toFixed(1)} mm where the seed is (σ ${r.sigma.toFixed(3)}); ` + // i18n-ok: a note for the agent that asked · units-ok: built in the worker, which holds no display units
+          `R${second.radius.toFixed(3)} from ${second.band[0].toFixed(1)} to ${second.band[1].toFixed(1)} mm along the axis from its centre (second). Give within to fit the other.`, // i18n-ok: a note for the agent that asked · units-ok: built in the worker, which holds no display units
         second,
       }
       return r
@@ -413,10 +412,12 @@ export function fitCylinderFromSeed(
   const found = [...new Map(turned.map((t) => [t.radius.toFixed(2), t])).values()]
     .sort((a, b) => Number(a.why === 'scale') - Number(b.why === 'scale'))
     .slice(0, 3)
-  const said = found.length ? ` Found ${found.map((t) => `R${t.radius.toFixed(2)} (${turnedDownAs(t)})`).join(', ')}.` : ''
+  if (!found.length) throw new FitError(msg('fit.cylinder.atPoint'))
+  // What was seen there, in figures: the same list an agent's refusal carries.
+  const list = found.map((t) => `R${t.radius.toFixed(2)} (${turnedDownAs(t)})`).join(', ')
   // A prism or a cone was found where clicked; a click elsewhere would find it again.
-  const tail = found.some((t) => t.why === 'flats' || t.why === 'taper') ? '' : ' Try clicking on a clearly curved part of the cylindrical surface.'
-  throw new FitError(`Couldn't fit a cylinder at this point.${said}${tail}`)
+  const another = found.some((t) => t.why === 'flats' || t.why === 'taper')
+  throw new FitError(msg(another ? 'fit.cylinder.atPoint.other' : 'fit.cylinder.atPoint.found', { found: list }))
 }
 
 /** Slices whose radius changes along the axis by more than this many of
@@ -529,24 +530,22 @@ export function fitCylinderOnSelection(
   settings: FitSettings,
   window?: AxialWindow,
 ): CylinderResult {
-  requireSelection(selection, 'cylindrical surface')
+  requireSelection(selection, 'cylindrical surface') // i18n-ok: an id; said by fit.marked.few
 
   const axis = axisFromNormals(g.normals, selection)
   let init: Cylinder | null = axis ? fitCylinderOnAxis(g.positions, selection, axis) : null
   if (!init) init = ransacCylinder(g.positions, g.normals, selection, { seed: 0x5eed })?.cylinder ?? null
   if (!init) {
-    throw new FitError(
-      "Couldn't find an axis in the marked surface — it curves too little to be told from a plane. Mark more of the way around the cylinder.",
-    )
+    throw new FitError(msg('fit.cylinder.marked.axis'))
   }
 
   const fin = fitCylinderClipped(g.positions, selection, init, settings.sigma, heldRadius(settings))
   if (!fin || !Number.isFinite(fin.cylinder.r) || fin.cylinder.r <= 0) {
-    throw new FitError("Couldn't fit a cylinder to the marked surface.")
+    throw new FitError(msg('fit.cylinder.marked'))
   }
   const off = heldOff(fin)
   if (off) throw new FitError(off)
   const result = cylinderResult(g.positions, fin, selection, selection)
-  if (!result) throw new FitError("Couldn't measure the length of the marked surface.")
+  if (!result) throw new FitError(msg('fit.cylinder.marked.length'))
   return window ? fitInsideWindow(g, result, window, settings) : result
 }

@@ -9,6 +9,7 @@
 // the flat's first rows passes on residual alone.
 
 import type { AxialWindow, FitSettings, MeshGraph, Paraboloid, ParaboloidFitOutput } from '../types'
+import { msg, type Message } from '../../i18n'
 import { FitError } from './errors'
 import { growParaboloidRegion, seededFit } from './regionGrow'
 import { guidePatch, type FitGuide } from './guide'
@@ -57,25 +58,27 @@ const round = (x: number) => (Math.abs(x) >= 100 ? Math.round(x) : Math.round(x 
  *  vertex lies, how deep it is, how much of the scatter it leaves, and,
  *  as the torus is, how big a size the scan can place. `used` are the
  *  points the fit stands on, `sigma` its scatter. */
-function implausible(p: Paraboloid, g: MeshGraph, used: ArrayLike<number>, sigma: number): string | null {
-  if (![p.vx, p.vy, p.vz, p.ax, p.ay, p.az, p.f].every(Number.isFinite) || !(p.f > 0)) return 'no paraboloid'
+function implausible(p: Paraboloid, g: MeshGraph, used: ArrayLike<number>, sigma: number): Message | null {
+  const none = msg('fit.paraboloid.why.none')
+  if (![p.vx, p.vy, p.vz, p.ax, p.ay, p.az, p.f].every(Number.isFinite) || !(p.f > 0)) return none
   const { min, max } = extentOfIndexed(g.positions, used)
   const diag = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2])
-  if (!(diag > 0)) return 'no paraboloid'
+  if (!(diag > 0)) return none
+  const mm = (v: number) => `${round(v)} mm` // i18n-ok: a figure and its unit · units-ok: built in the worker, which holds no display units
   const off = Math.hypot(p.vx - (min[0] + max[0]) / 2, p.vy - (min[1] + max[1]) / 2, p.vz - (min[2] + max[2]) / 2)
   if (!(off <= PARABOLOID_MAX_VERTEX_DIAGS * diag)) {
-    return `the vertex lies ${round(off / diag)} × the fitted region's diagonal from it (${round(off)} mm), past the limit of ${PARABOLOID_MAX_VERTEX_DIAGS} — the surface is too nearly flat, or curves one way only like a cylinder or a saddle, to be a paraboloid; fit a plane or a cylinder` // units-ok: built in the worker, which holds no display units
+    return msg('fit.paraboloid.why.vertex', { times: round(off / diag), off: mm(off), max: PARABOLOID_MAX_VERTEX_DIAGS })
   }
   const ext = paraboloidExtent(g.positions, used, p)
   if (ext.depth > PARABOLOID_MAX_DEPTH_PER_DIAMETER * ext.diameter) {
-    return `it is ${round(ext.depth / ext.diameter)} × as deep as it is wide over the fitted region, past the limit of ${PARABOLOID_MAX_DEPTH_PER_DIAMETER} — a spike or a tube more than a paraboloid; fit a cone or a cylinder`
+    return msg('fit.paraboloid.why.deep', { times: round(ext.depth / ext.diameter), max: PARABOLOID_MAX_DEPTH_PER_DIAMETER })
   }
   const maxF = PARABOLOID_MAX_F_DIAGS * g.bboxDiag
   if (!(p.f < maxF)) {
-    return `the focal length ${round(p.f)} mm is past the limit of ${PARABOLOID_MAX_F_DIAGS} × the scan's diagonal (${round(maxF)} mm) — the surface bends too little to place a focus; fit a plane or a sphere` // units-ok: built in the worker, which holds no display units
+    return msg('fit.paraboloid.why.focal', { f: mm(p.f), times: PARABOLOID_MAX_F_DIAGS, limit: mm(maxF) })
   }
   if (sigma > PARABOLOID_MAX_SIGMA_OF_REGION * diag) {
-    return `the points scatter σ ${round(sigma)} mm about it, over ${PARABOLOID_MAX_SIGMA_OF_REGION * 100} % of the fitted region's diagonal (${round(diag)} mm) — they are not one smooth paraboloid` // units-ok: built in the worker, which holds no display units
+    return msg('fit.paraboloid.why.scatter', { sigma: mm(sigma), percent: PARABOLOID_MAX_SIGMA_OF_REGION * 100, diagonal: mm(diag) })
   }
   return null
 }
@@ -104,7 +107,7 @@ export function fitParaboloidFromSeed(g: MeshGraph, seeds: number[], settings: F
   // A paraboloid takes a box alone of the guide.
   const within = guide?.within ? { within: guide.within } : undefined
   // The last paraboloid turned down, and why, to say so in the refusal.
-  let refused = null as string | null
+  let refused = null as Message | null
   const plausible = (p: Paraboloid, used: ArrayLike<number>, sigma: number) => {
     const why = implausible(p, g, used, sigma)
     if (why) refused = why
@@ -124,8 +127,8 @@ export function fitParaboloidFromSeed(g: MeshGraph, seeds: number[], settings: F
     },
   })
   if (fit) return fit
-  if (refused) throw new FitError(`Couldn't fit a paraboloid at this point: the one found was turned down — ${refused}.`)
-  throw new FitError("Couldn't fit a paraboloid at this point — try clicking on the middle of the surface.")
+  if (refused) throw new FitError(msg('fit.paraboloid.atPoint.refused', { why: refused }))
+  throw new FitError(msg('fit.paraboloid.atPoint'))
 }
 
 /** Best-fit paraboloid on a hand-painted selection: the marked points as
@@ -135,7 +138,7 @@ export function fitParaboloidOnSelection(g: MeshGraph, selection: Uint32Array, s
   const cand = ransacParaboloid(g.positions, g.normals, selection, { seed: selection[0] ?? 1 })
   const fin = cand ? fitParaboloidClipped(g.positions, g.normals, selection, settings.sigma, cand.paraboloid) : null
   const why = fin ? implausible(fin.model, g, fin.used, fin.sigma) : null
-  if (why) throw new FitError(`Couldn't fit a paraboloid to the marked surface: ${why}.`)
-  if (!fin) throw new FitError("Couldn't fit a paraboloid to the marked surface — it has to curve two ways, like a mirror or an antenna reflector. Mark more of it.")
+  if (why) throw new FitError(msg('fit.paraboloid.marked.refused', { why }))
+  if (!fin) throw new FitError(msg('fit.paraboloid.marked'))
   return output(g, fin.model, fin, selection)
 }

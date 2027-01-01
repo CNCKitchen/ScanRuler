@@ -3,6 +3,7 @@
 // recent jobs did, the workspace on screen, the report, and the undo
 // history.
 
+import { english } from '../../i18n'
 import { runImport } from '../../app/imports'
 import { activeLocalHistory, historyBlocked, redo, undo, useHistory } from '../../state/historyStore'
 import { useShell } from '../../state/shellStore'
@@ -111,7 +112,7 @@ function refuseLocal(what: string): void {
   if (local) {
     throw new CommandError(
       'invalid_state',
-      `A ${local.label} is open with an undo history of its own, so ${what} would step that instead of the session's — finish or cancel it first.`,
+      `A ${english(local.label)} is open with an undo history of its own, so ${what} would step that instead of the session's — finish or cancel it first.`,
     )
   }
 }
@@ -128,9 +129,9 @@ async function travel(back: boolean, detail: StepDetail) {
   await (back ? undo() : redo())
   const after = useHistory.getState()
   if ((back ? after.future : after.past).at(-1) !== entry) {
-    throw new CommandError('failed', `The step "${entry.label}" could not be ${back ? 'undone' : 'redone'}.`)
+    throw new CommandError('failed', `The step "${english(entry.label)}" could not be ${back ? 'undone' : 'redone'}.`)
   }
-  return { [back ? 'undone' : 'redone']: entry.label, workspace: publicWorkspace(entry.workspace), ...(await afterStep(detail)) }
+  return { [back ? 'undone' : 'redone']: english(entry.label), workspace: publicWorkspace(entry.workspace), ...(await afterStep(detail)) }
 }
 
 const undoCommand: Command<{ detail?: StepDetail }> = {
@@ -190,9 +191,9 @@ const checkpointCommand: Command = {
     const past = useHistory.getState().past
     const top = past.at(-1) ?? null
     const checkpoint = `cp${nextCheckpoint++}`
-    checkpoints.set(checkpoint, { top, label: top?.label ?? null })
+    checkpoints.set(checkpoint, { top, label: top ? english(top.label) : null })
     if (checkpoints.size > CHECKPOINTS) checkpoints.delete(checkpoints.keys().next().value!)
-    return { checkpoint, top: top?.label ?? null, steps: past.length }
+    return { checkpoint, top: top ? english(top.label) : null, steps: past.length }
   },
 }
 
@@ -220,8 +221,8 @@ const restoreCommand: Command<{ checkpoint: string; detail?: StepDetail }> = {
       await waitFor(() => !historyBlocked() && !useHistory.getState().restoring, 'the history to be free to undo', 120_000)
       const entry = useHistory.getState().past.at(-1)!
       await undo()
-      if (useHistory.getState().future.at(-1) !== entry) throw new CommandError('failed', `The step "${entry.label}" could not be undone; ${undone.length} were.`)
-      undone.push(entry.label)
+      if (useHistory.getState().future.at(-1) !== entry) throw new CommandError('failed', `The step "${english(entry.label)}" could not be undone; ${undone.length} were.`)
+      undone.push(english(entry.label))
     }
     return { undone, ...(await afterStep(detail)) }
   },

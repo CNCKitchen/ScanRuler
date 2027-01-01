@@ -11,11 +11,10 @@ import { providersFor } from '../../../../src/ui/RefSelect'
 import { PlaneRefOptions } from '../../../../src/ui/SectionEditor'
 import { cutPlaneOf } from '../../core/cutPlane'
 import { useMeshTools, type MirrorMode } from '../../state/meshStore'
+import { useT } from '../../useT'
+import { sideWords } from './CutTool'
 
-const MODES: { id: MirrorMode; label: string; title: string }[] = [
-  { id: 'whole', label: 'Whole part', title: 'Reflect the whole part across the plane — a left-hand part made of a right-hand one' },
-  { id: 'symmetric', label: 'Symmetric', title: 'Keep one side of the part and reflect it onto the other, which it replaces' },
-]
+const MODES: readonly MirrorMode[] = ['whole', 'symmetric']
 
 export function MirrorTool({ ready, busy, onMirror }: { ready: boolean; busy: boolean; onMirror: () => void }) {
   // Only what the panel reads: the whole store would render it again on
@@ -42,55 +41,41 @@ export function MirrorTool({ ready, busy, onMirror }: { ready: boolean; busy: bo
   const axisName = isWorldAxis(m.mirrorRef) ? m.mirrorRef.toUpperCase() : null
   const parseRef = (v: string): SectionRef => (isWorldAxis(v) ? v : Number(v))
   const symmetric = m.mirrorMode === 'symmetric'
+  const t = useT()
 
   return (
     <div className="group" data-test="mirror-tool">
       <div className="sec-head">
-        Mirror
-        <InfoDot title="Mirroring the scan">
-          <p>
-            The scan reflected across a plane. <b>Whole part</b> reflects all of it: the left-hand
-            version of a right-hand bracket, a part scanned from its mirror image. The mirror
-            image is drawn see-through over the part while the tool is in hand.
-          </p>
-          <p>
-            <b>Symmetric</b> keeps one side of the part and reflects it onto the other, which it
-            replaces: a symmetric part scanned well on one side only, or damaged on one side. The
-            two halves join along the plane, so a closed part stays closed. A face lying in the
-            plane, such as the cap of a part already cut there, is dropped. The side that is
-            replaced is cut away on screen and the mirror image drawn in its place.
-          </p>
-          <p>
-            The plane is taken as <b>Cut</b> takes it: across one of the scan's{' '}
-            <b>coordinate planes</b>, or across an <b>element</b> with a direction. It starts
-            through the middle of the part; type where it should be. The mirror is made on the
-            edited copy; <b>Ctrl+Z</b> puts it back.
-          </p>
+        {t('mesh.mirror.name')}
+        <InfoDot title={t('mesh.mirror.info.title')}>
+          <p>{t.rich('mesh.mirror.info.whole')}</p>
+          <p>{t.rich('mesh.mirror.info.symmetric')}</p>
+          <p>{t.rich('mesh.mirror.info.plane')}</p>
         </InfoDot>
       </div>
 
       <div className="field">
-        <span>Mirror</span>
-        <div className="moderow" role="radiogroup" aria-label="What to mirror">
+        <span>{t('mesh.mirror.what')}</span>
+        <div className="moderow" role="radiogroup" aria-label={t('mesh.mirror.what.label')}>
           {MODES.map((mode) => (
             <button
-              key={mode.id}
+              key={mode}
               role="radio"
-              aria-checked={m.mirrorMode === mode.id}
-              className={m.mirrorMode === mode.id ? 'on' : undefined}
-              data-test={`mirror-mode-${mode.id}`}
+              aria-checked={m.mirrorMode === mode}
+              className={m.mirrorMode === mode ? 'on' : undefined}
+              data-test={`mirror-mode-${mode}`}
               disabled={busy}
-              onClick={() => m.setMirrorMode(mode.id)}
-              title={mode.title}
+              onClick={() => m.setMirrorMode(mode)}
+              title={t(`mesh.mirror.mode.${mode}.title`)}
             >
-              {mode.label}
+              {t(`mesh.mirror.mode.${mode}`)}
             </button>
           ))}
         </div>
       </div>
 
       <label className="field">
-        <span>Across</span>
+        <span>{t('mesh.mirror.across')}</span>
         <select
           data-test="mirror-ref"
           value={String(m.mirrorRef)}
@@ -99,13 +84,13 @@ export function MirrorTool({ ready, busy, onMirror }: { ready: boolean; busy: bo
         >
           <PlaneRefOptions options={options} />
           {!axisName && !options.some((el) => el.id === m.mirrorRef) && (
-            <option value={String(m.mirrorRef)}>(deleted element)</option>
+            <option value={String(m.mirrorRef)}>{t('section.ref.deleted')}</option>
           )}
         </select>
       </label>
 
       <NumberField
-        label={axisName ?? 'Offset'}
+        label={axisName ?? t('mesh.cut.offset')}
         testId="mirror-offset"
         value={plane?.offset ?? m.mirrorOffset}
         step={0.1}
@@ -113,17 +98,13 @@ export function MirrorTool({ ready, busy, onMirror }: { ready: boolean; busy: bo
         kind="length"
         disabled={busy || !plane}
         onCommit={m.setMirrorOffset}
-        hint={
-          axisName
-            ? `Where the plane is: its ${axisName} coordinate. It starts through the middle of the part.`
-            : 'How far the plane is moved along the element’s direction from its centre. It starts through the middle of the part.'
-        }
+        hint={axisName ? t('mesh.cut.offset.hint.axis', { axis: axisName }) : t('mesh.cut.offset.hint.element')}
       />
 
       {symmetric && (
         <div className="field">
-          <span>Keep</span>
-          <div className="moderow" role="radiogroup" aria-label="Side to keep">
+          <span>{t('mesh.cut.keep')}</span>
+          <div className="moderow" role="radiogroup" aria-label={t('mesh.cut.keep.label')}>
             {(['plus', 'minus'] as const).map((k) => (
               <button
                 key={k}
@@ -133,13 +114,9 @@ export function MirrorTool({ ready, busy, onMirror }: { ready: boolean; busy: bo
                 data-test={`mirror-keep-${k}`}
                 disabled={busy}
                 onClick={() => m.setMirrorKeep(k)}
-                title={
-                  k === 'plus'
-                    ? 'Keep the side the direction points to, and mirror it onto the other'
-                    : 'Keep the other side, and mirror it onto this one'
-                }
+                title={t(`mesh.mirror.keep.${k}.title`)}
               >
-                {`${k === 'plus' ? '+' : '−'}${axisName ?? ''} side`}
+                {sideWords(t, k, axisName)}
               </button>
             ))}
           </div>
@@ -156,20 +133,18 @@ export function MirrorTool({ ready, busy, onMirror }: { ready: boolean; busy: bo
         {m.editing ? (
           <>
             <span className="spinner" />
-            Mirroring…
+            {t('mesh.mirror.mirroring')}
           </>
         ) : symmetric ? (
-          'Make symmetric'
+          t('mesh.mirror.run.symmetric')
         ) : (
-          'Mirror'
+          t('mesh.mirror.run')
         )}
       </button>
-      {!plane && <p className="hint">Choose what to mirror across.</p>}
+      {!plane && <p className="hint">{t('mesh.mirror.choose')}</p>}
       {plane && ready && (
         <p className="hint" data-test="mirror-hint">
-          {symmetric
-            ? 'The side that is replaced is cut away and its new shape drawn in its place.'
-            : 'The mirror image is drawn see-through over the part.'}
+          {symmetric ? t('mesh.mirror.hint.symmetric') : t('mesh.mirror.hint.whole')}
         </p>
       )}
     </div>

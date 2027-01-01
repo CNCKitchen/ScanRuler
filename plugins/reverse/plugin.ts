@@ -6,6 +6,8 @@ import { registerBusy, registerCommands, registerMapReport, registerSectionLayer
 import { onScan } from '../../src/app/scanEvents'
 import { pick, registerHistory } from '../../src/state/historyStore'
 import { registerProjectSection } from '../../src/app/projectSections'
+import { registerStepIntake } from '../../src/app/stepIntake'
+import { reEditorOpen } from './state/reDrafts'
 import { reverseSection } from './app/projectSection'
 import { useReversePlugin } from './app/useReversePlugin'
 import { reverseKeyboard } from './app/keyboard'
@@ -62,6 +64,24 @@ const plugin: ScanRulerPlugin = {
     title: 'Sketch on sections, extrude and revolve, and export a solid STEP body built over the scan',
     icon: 'extract',
     order: 10,
+    // While the CAD kernel loads or builds the part, the card in the middle
+    // of the viewport says so: the bodies on the part are the last build's
+    // until the new one lands, and a change to the list with nothing moving
+    // on the part reads as a change that did nothing. Not over an open
+    // sketch, which has the stage; a playback builds every step and has its
+    // own caption.
+    useBusy() {
+      const label = useReverse((s) =>
+        s.sketchDraft !== null
+          ? null
+          : s.kernelStatus === 'loading' && s.features.length + s.rolledBack.length > 0
+            ? 'Loading the CAD kernel…'
+            : s.building && s.playback === null
+              ? 'Building the part…'
+              : null,
+      )
+      return label === null ? null : { label }
+    },
   },
   keyboard: reverseKeyboard,
   notices: ReverseNotices,
@@ -191,6 +211,18 @@ const plugin: ScanRulerPlugin = {
     // till it has run.
     registerBusy('reverse', () => playbackBusy() ?? reverseSession()?.busy() ?? (useReverse.getState().kernelStatus === 'loading' ? 'the CAD kernel is loading' : null), [useReverse], async (done) => {
       await reverseSession()?.stop('discard', done)
+    })
+    // A STEP file another workspace made comes in as Import STEP brings one
+    // in: the Import's box open on it, to look at and save. Not over a
+    // sketch or a feature being drawn, which opening it would throw away.
+    registerStepIntake({
+      workspace: 'reverse',
+      take: (name, text) => {
+        const s = useReverse.getState()
+        if (reEditorOpen(s)) return 'A sketch or a feature is open in the Reverse engineer: finish it or cancel it first.'
+        s.startFeature('import', { file: s.addStepFile(name, text), name: name.replace(/\.(step|stp)$/i, '') })
+        return null
+      },
     })
     registerHistory({
       sections: [

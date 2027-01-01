@@ -23,7 +23,7 @@ export const MESH_FORMATS: readonly MeshFormat[] = ['stl', '3mf']
 /** Every format the export button offers. */
 export const MESH_EXPORT_FORMATS: readonly MeshFormat[] = ['stl', 'stl-in', '3mf']
 
-export const MESH_FORMAT_LABEL: Record<MeshFormat, string> = { stl: 'STL', 'stl-in': 'STL in inches', '3mf': '3MF' }
+export const MESH_FORMAT_LABEL: Record<MeshFormat, string> = { stl: 'STL', 'stl-in': 'STL in inches', '3mf': '3MF' } // i18n-ok: what an agent's command calls the format; the screen has its own keys
 
 export interface MeshFile {
   bytes: Uint8Array

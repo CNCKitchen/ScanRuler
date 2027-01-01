@@ -156,28 +156,36 @@ export function poseAxes(pose: SheetPose): { right: Vec2; up: Vec2 } {
     : { right: [c, 0 - s], up: [s, c] }
 }
 
-/** How the sheet is shown, in words — the quarter turns and the mirror, not
- *  the alignment: 'turned upside down', 'mirrored left-to-right and turned
- *  a quarter turn clockwise' — or '' for a sheet shown as it lies. */
-export function describeShown(turns: number, mirror: boolean): string {
+/** How a sheet is shown, other than as it lies: turned, mirrored, or both. */
+export type ShownState = 'half' | 'ccw' | 'cw' | 'mirror-lr' | 'mirror-tb' | 'mirror-lr-ccw' | 'mirror-lr-cw'
+
+/** How the sheet is shown — the quarter turns and the mirror, not the
+ *  alignment — or null for a sheet shown as it lies. */
+export function shownState(turns: number, mirror: boolean): ShownState | null {
   const t = ((Math.round(turns) % 4) + 4) % 4
-  if (!mirror) {
-    if (t === 0) return ''
-    return t === 2
-      ? 'turned upside down'
-      : t === 1
-        ? 'turned a quarter turn counter-clockwise'
-        : 'turned a quarter turn clockwise'
-  }
+  if (!mirror) return t === 0 ? null : t === 2 ? 'half' : t === 1 ? 'ccw' : 'cw'
   // A mirror across X and a half turn is a mirror across Y: the sheet flipped
   // left-to-right, which is the mirror a scan is shown in to be looked at
   // from above. The quarter turns are told from there.
   const k = (t + 2) % 4
-  if (k === 0) return 'mirrored left-to-right'
-  if (k === 2) return 'mirrored top-to-bottom'
-  return k === 1
-    ? 'mirrored left-to-right and turned a quarter turn counter-clockwise'
-    : 'mirrored left-to-right and turned a quarter turn clockwise'
+  return k === 0 ? 'mirror-lr' : k === 2 ? 'mirror-tb' : k === 1 ? 'mirror-lr-ccw' : 'mirror-lr-cw'
+}
+
+/** The same in English words, for a file's description: 'turned upside
+ *  down', 'mirrored left-to-right and turned a quarter turn clockwise' — or
+ *  '' for a sheet shown as it lies. On screen it is flat.shown.<state>. */
+const SHOWN_WORDS: Record<ShownState, string> = {
+  half: 'turned upside down', // i18n-ok: written into a file's description
+  ccw: 'turned a quarter turn counter-clockwise', // i18n-ok: written into a file's description
+  cw: 'turned a quarter turn clockwise', // i18n-ok: written into a file's description
+  'mirror-lr': 'mirrored left-to-right', // i18n-ok: written into a file's description
+  'mirror-tb': 'mirrored top-to-bottom', // i18n-ok: written into a file's description
+  'mirror-lr-ccw': 'mirrored left-to-right and turned a quarter turn counter-clockwise', // i18n-ok: written into a file's description
+  'mirror-lr-cw': 'mirrored left-to-right and turned a quarter turn clockwise', // i18n-ok: written into a file's description
+}
+export function describeShown(turns: number, mirror: boolean): string {
+  const state = shownState(turns, mirror)
+  return state === null ? '' : SHOWN_WORDS[state]
 }
 
 /** Grid spacings on a 1-2-5 ladder; the finest that still leaves the lines a

@@ -11,16 +11,30 @@
  */
 import * as THREE from 'three'
 import { INTERSECTED, NOT_INTERSECTED } from 'three-mesh-bvh'
+import { growFace } from '../core/geometry/faceGrow'
+import { smartMesh, type SmartMesh } from '../core/geometry/smartPatch'
+import { SmartPatches } from '../core/geometry/smartPatches'
+import { triangleAdjacency } from '../core/geometry/triangleAdjacency'
+import { PatchPreview } from './patchPreview'
 import type { RegionColors } from './regionColors'
 import { DEFAULT_THEME, type ViewTheme } from './viewThemes'
 import { frontSurface } from './frontSurface'
 import { modHeld } from '../ui/platform'
 
 /** How a marking gesture takes surface: dragged over it with a round brush,
- *  swept with a rectangular window, or ringed with a freehand lasso. The last
- *  two are screen-space and take everything they enclose in one go, which is
- *  what makes excluding a whole riser or a run of spray practical. */
-export type MarkGesture = 'brush' | 'window' | 'lasso'
+ *  swept with a rectangular window, ringed with a freehand lasso, or a face
+ *  or a smart patch at a click. Window and lasso are screen-space and take everything they
+ *  enclose in one go, which is what makes excluding a whole riser or a run
+ *  of spray practical; a face is read off the mesh — the surface round the
+ *  triangle clicked, up to where it turns away (see faceGrow). So is a smart
+ *  patch: the plane, cylinder, cone, sphere, torus or smooth freeform surface
+ *  the triangle lies on (see SmartPatches), lit under the cursor before the
+ *  click. */
+export type MarkGesture = 'brush' | 'window' | 'lasso' | 'face' | 'smart'
+
+/** The angle a face ends at when a marker never said: the one Smooth and
+ *  Sharp edges take an edge at. */
+export const DEFAULT_FACE_ANGLE = 30
 
 /** The surface marking: a fit is measured on exactly what it covers, instead
  *  of on a region grown from a click or on the whole scan. */
@@ -29,14 +43,15 @@ export interface PaintBrush {
   color: string
   /** Width of the brush on the surface, in the scan's own units (mm). */
   diameter: number
-  /** Left-drag rubs the marking out instead of laying it down. Right-drag
-   *  always rubs out, and Alt inverts whichever way the switch is set. */
+  /** Left-drag rubs the marking out instead of laying it down. Alt inverts
+   *  whichever way the switch is set. The right button is the camera's
+   *  wherever the control scheme uses it — see handlePointerDown. */
   erase: boolean
   /** Which gesture marks. Defaults to the brush.
    *
    *  Explicitly null means armed but idle: the marking stays on the part and
    *  keeps its tint, no gesture takes or gives back surface, and the camera
-   *  keeps both plain drags. That is the state both marking sessions — a
+   *  keeps the plain left-drag. That is the state both marking sessions — a
    *  hand-marked element and the local fine fit — open in and return to
    *  between markings; a tool that quietly held the mouse buttons hostage for
    *  as long as its panel was open would be a trap. */
@@ -51,6 +66,12 @@ export interface PaintBrush {
    *  the cursor. The platform's modifier held at the press inverts this for that
    *  one drag, the way Alt does the erase switch. */
   straight?: boolean
+  /** Where a face ends: how far the surface may turn away and still be the
+   *  face, in degrees. */
+  faceAngle?: number
+  /** The angle is from each triangle to the next, not against the spot
+   *  clicked: a face follows a curved surface all the way — see faceGrow. */
+  faceFollow?: boolean
 }
 
 /** A window, lasso or straight brush line being dragged: where it started, the
@@ -342,7 +363,7 @@ export interface MarkingContext {
    *  positions are queued for the next frame to land, and a stroke carried
    *  off the canvas wakes nothing there. */
   wake(): void
-  /** Take the plain drags off the camera while a gesture is live. */
+  /** Take the plain left-drag off the camera while a gesture is live. */
   claimDrag(on: boolean): void
   /** Whether a press is a camera gesture under the scheme in force: a modifier
    *  chord the scheme uses stays the camera's. */
@@ -358,12 +379,25 @@ export interface MarkingContext {
  *  SurfaceMarking.dab. A couple of seconds of a fast stroke. */
 const HELD_DABS_MAX = 4096
 
+/** How long, ms, the cursor rests on a triangle before the patch it lies on
+ *  is looked for: a sweep across the part asks for none on the way. */
+const PATCH_REST = 60
+
+/** How far, in pixels, a right press may wander and still be a click rather
+ *  than the camera drag it otherwise is — what a pick allows as well. */
+const RIGHT_CLICK_SLOP = 6
+
 export class SurfaceMarking {
   private paint: PaintBrush | null = null
   /** The scheme's colours for the footprint and the marquee — marks drawn on
    *  the bare surface, so they are the theme's to choose, not the marking's. */
   private accents: ViewTheme['accents'] = DEFAULT_THEME.accents
   private painting = false
+  /** The stroke under way was begun with the right button, which rubs out. */
+  private rightStroke = false
+  /** Where a right press the camera has as well went down, for as long as it
+   *  may still turn out a click — see handlePointerDown. */
+  private rightClick: { x: number; y: number } | null = null
   private paintLast: { x: number; y: number } | null = null
   /** The opening dab of a touch stroke, held back until the finger proves it
    *  meant to mark — see handlePointerDown. */
@@ -377,6 +411,18 @@ export class SurfaceMarking {
    *  thread, as the rays they were cast along — laid when it lands; see
    *  dab and treeLanded. */
   private heldDabs: { ray: THREE.Ray; erase: boolean }[] = []
+  /** The scan as the surface a face is grown over — its triangles by the
+   *  scan's own vertices, and the triangle across each edge — per geometry,
+   *  made at the first face taken on it. */
+  private surfaces = new WeakMap<THREE.BufferGeometry, { from: ArrayLike<number>; indices: Uint32Array; across: Int32Array }>()
+  /** The same surface made ready for the smart gesture, at its first patch,
+   *  and the patches found on what the section named by `cut` leaves of it. */
+  private smartMeshes = new WeakMap<THREE.BufferGeometry, { from: ArrayLike<number>; mesh: SmartMesh; cut: string; patches: SmartPatches }>()
+  /** The patch lit under the cursor and the triangle it was looked for from;
+   *  while it is looked for, the triangle by itself (`sought`). */
+  private lit: { geometry: THREE.BufferGeometry; seed: number; triangles: ArrayLike<number>; has: Set<number>; sought: boolean } | null = null
+  private patchPreview: PatchPreview | null = null
+  private patchTimer: ReturnType<typeof setTimeout> | undefined
   private paintSphere = new THREE.Sphere()
   /** Scratch for the per-triangle brush test, which runs thousands of times
    *  per stroke and must not allocate. */
@@ -388,7 +434,7 @@ export class SurfaceMarking {
    *  through those. */
   private scratchD = new THREE.Vector3()
   /** Whether the brush would rub out right now — from the switch, from Alt, or
-   *  from the right button being the one that is down. Drives the ring colour. */
+   *  from a stroke of the right button. Drives the ring colour. */
   private paintErasing = false
   /** Footprint of the brush on the surface: a ring the size of a stroke, laid
    *  flat on the face under the cursor. Rides in the part's group, so it stays
@@ -463,24 +509,34 @@ export class SurfaceMarking {
   }
 
   /**
-   * A pointerdown while a gesture is live. With the brush armed, a plain drag
-   * is a stroke: left lays the marking down, right takes it away — the
-   * navigator has stepped both of those bindings aside for exactly this.
+   * A pointerdown while a gesture is live. With the brush armed, a plain
+   * left-drag is a stroke — the navigator has stepped that binding aside for
+   * exactly this. The right button moves the view as it does with nothing
+   * armed; with face and smart, which mark at a click, a right-click that
+   * moved nothing rubs out. A scheme that leaves the right button free has it
+   * rub out whatever the gesture.
    * Shift still belongs to the camera, being the way to orbit under a live
    * gesture. The platform's modifier turns a brush stroke straight, unless the
-   * scheme drives the camera with that chord; with the other gestures it is the
-   * camera's too. Returns whether the event was taken.
+   * scheme drives the camera with that chord; with window, lasso and face it is
+   * the camera's too. Returns whether the event was taken.
    */
   handlePointerDown(e: PointerEvent): boolean {
     const gesture = this.pointerGesture()
     if (!gesture) return false
     if ((e.button !== 0 && e.button !== 2) || e.shiftKey) return false
     const mod = modHeld(e)
-    if (mod && (gesture !== 'brush' || this.ctx.navigates(e))) return false
+    // Clicks add up with every gesture; with smart patches the modifier that
+    // adds to a selection elsewhere is let through as well.
+    if (mod && ((gesture !== 'brush' && gesture !== 'smart') || this.ctx.navigates(e))) return false
+    if (e.button === 2 && this.ctx.navigates(e)) {
+      if (gesture === 'face' || gesture === 'smart') this.rightClick = { x: e.clientX, y: e.clientY }
+      return false
+    }
     const erase = this.eraseFor(e.button === 2, e.altKey)
     this.painting = true
-    if (gesture === 'brush') {
-      if ((this.paint?.straight ?? false) !== mod) {
+    this.rightStroke = e.button === 2
+    if (gesture === 'brush' || gesture === 'face' || gesture === 'smart') {
+      if (gesture === 'brush' && (this.paint?.straight ?? false) !== mod) {
         this.paintErasing = erase
         this.updateRingColor()
         this.beginMarquee('line', erase, e.clientX, e.clientY)
@@ -516,7 +572,8 @@ export class SurfaceMarking {
    */
   setPaintBrush(brush: PaintBrush | null): void {
     this.paint = brush
-    // Only a live gesture takes the plain drags away from the camera. Idle —
+    this.rightClick = null
+    // Only a live gesture takes the left-drag away from the camera. Idle —
     // and that is the state both marking sessions open in — the camera keeps
     // everything it normally has.
     const gesture = brush && this.gestureOf(brush)
@@ -529,6 +586,7 @@ export class SurfaceMarking {
       this.heldDabs.length = 0
       this.paintErasing = false
       this.brushRing.visible = false
+      this.unlight()
       this.endMarquee()
       this.clearPaint()
       return
@@ -541,6 +599,7 @@ export class SurfaceMarking {
       // gesture, or none, does not lay them later at whatever size is set then.
       this.heldDabs.length = 0
     }
+    if (gesture !== 'smart') this.unlight()
     if (gesture === null) {
       this.painting = false
       this.paintLast = null
@@ -600,15 +659,225 @@ export class SurfaceMarking {
     const attr = this.ctx.paintAttr()
     if (!this.paint || !mesh || !attr) return
     const index = (mesh.geometry as THREE.BufferGeometry).getIndex()
-    if (!index || !this.ctx.regions.invertPaint(index.array, this.ctx.graphVertex)) return
+    if (!index || !this.ctx.regions.invertPaint(index.array)) return
     attr.needsUpdate = true
     this.ctx.invalidate()
     this.ctx.onPaintChange(this.ctx.regions.paintCount)
   }
 
+  /** Take the marking a row of triangles further out, or (−1) back in — see
+   *  RegionColors.growPaint. Reported like the end of a gesture, as an
+   *  inversion is, and like it only a marking session's marking is moved. */
+  growPaint(by: 1 | -1): void {
+    const mesh = this.ctx.mesh()
+    const attr = this.ctx.paintAttr()
+    if (!this.paint || !mesh || !attr) return
+    const index = (mesh.geometry as THREE.BufferGeometry).getIndex()
+    if (!index || !this.ctx.regions.growPaint(index.array, by)) return
+    attr.needsUpdate = true
+    this.ctx.invalidate()
+    this.ctx.onPaintChange(this.ctx.regions.paintCount)
+  }
+
+  /** The scan as growFace walks it — see surfaces. */
+  private surfaceOf(geometry: THREE.BufferGeometry): { indices: Uint32Array; across: Int32Array } | null {
+    const index = geometry.getIndex()
+    if (!index) return null
+    const pos = (geometry.getAttribute('position') as THREE.BufferAttribute).array
+    const held = this.surfaces.get(geometry)
+    if (held && held.from === pos) return held
+    const drawn = index.array
+    const indices = new Uint32Array(drawn.length)
+    for (let i = 0; i < drawn.length; i++) indices[i] = this.ctx.graphVertex(drawn[i])
+    const surface = { from: pos, indices, across: triangleAdjacency(pos, indices).across }
+    this.surfaces.set(geometry, surface)
+    return surface
+  }
+
+  /** The triangle under a client point, on what a section leaves of the
+   *  part: the scan's own surface, or null. */
+  private triangleAt(clientX: number, clientY: number, planes: THREE.Plane[]): number | null {
+    const mesh = this.ctx.mesh()
+    if (!mesh) return null
+    this.ctx.setPickRay(clientX, clientY)
+    const hit = this.ctx.raycaster
+      .intersectObject(mesh, false)
+      .find((h) => planes.every((pl) => pl.distanceToPoint(h.point) >= -3e-6))
+    return hit?.faceIndex ?? null
+  }
+
+  /** The planes a section cuts the scan by, in the world's frame. */
+  private sectionPlanes(mesh: THREE.Mesh): THREE.Plane[] {
+    const material = mesh.material as THREE.Material
+    return material?.clippingPlanes?.length ? material.clippingPlanes : []
+  }
+
+  /** Whether a triangle's middle is on the side a section cuts away; undefined
+   *  with nothing cut. */
+  private cutAwayBy(planes: THREE.Plane[], pos: Float32Array, indices: Uint32Array): ((t: number) => boolean) | undefined {
+    if (planes.length === 0) return undefined
+    this.ctx.partGroup.updateWorldMatrix(true, false)
+    const toLocal = new THREE.Matrix4().copy(this.ctx.partGroup.matrixWorld).invert()
+    const localPlanes = planes.map((pl) => pl.clone().applyMatrix4(toLocal))
+    const middle = this.scratchA
+    return (t) => {
+      const a = 3 * indices[3 * t], b = 3 * indices[3 * t + 1], c = 3 * indices[3 * t + 2]
+      middle.set(
+        (pos[a] + pos[b] + pos[c]) / 3,
+        (pos[a + 1] + pos[b + 1] + pos[c + 1]) / 3,
+        (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3,
+      )
+      return !localPlanes.every((pl) => pl.distanceToPoint(middle) >= -3e-6)
+    }
+  }
+
+  /** The smart patch a triangle is part of — see SmartPatches. */
+  private patchFrom(geometry: THREE.BufferGeometry, seed: number, planes: THREE.Plane[]): Uint32Array {
+    const surface = this.surfaceOf(geometry)
+    if (!surface) return new Uint32Array()
+    const pos = (geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array
+    // A section moves, or the part does under it: other triangles are there.
+    if (planes.length > 0) this.ctx.partGroup.updateWorldMatrix(true, false)
+    const cut = planes.length === 0 ? '' : [...this.ctx.partGroup.matrixWorld.elements, ...planes.flatMap((p) => [...p.normal.toArray(), p.constant])].join()
+    let ready = this.smartMeshes.get(geometry)
+    if (!ready || ready.from !== pos || ready.cut !== cut) {
+      const mesh = ready?.from === pos ? ready.mesh : smartMesh(pos, surface.indices, surface.across)
+      ready = { from: pos, mesh, cut, patches: new SmartPatches(mesh, { skip: this.cutAwayBy(planes, pos, surface.indices) }) }
+      this.smartMeshes.set(geometry, ready)
+    }
+    return ready.patches.at(seed)?.triangles ?? new Uint32Array()
+  }
+
+  /**
+   * The smart gesture's hover: the triangle under the cursor is lit at once,
+   * and the patch it lies on once the cursor has rested there. A patch lit
+   * stays while the cursor is on it, until the one looked for from where the
+   * cursor now is takes its place.
+   */
+  private lightPatch(at: { x: number; y: number } | null): void {
+    const mesh = this.ctx.mesh()
+    // Without the tree the ray would go through every triangle, each frame.
+    if (!at || !mesh?.visible || !(mesh.geometry as THREE.BufferGeometry).boundsTree || this.painting) {
+      // A press keeps what it is taking lit until the button is let go.
+      if (!this.painting) this.unlight()
+      return
+    }
+    const geometry = mesh.geometry as THREE.BufferGeometry
+    const planes = this.sectionPlanes(mesh)
+    const seed = this.triangleAt(at.x, at.y, planes)
+    if (seed === null) {
+      this.unlight()
+      return
+    }
+    if (this.lit?.geometry === geometry && this.lit.seed === seed) return
+    clearTimeout(this.patchTimer)
+    if (this.lit?.geometry === geometry && !this.lit.sought && this.lit.has.has(seed)) this.lit.seed = seed
+    else this.light({ geometry, seed, triangles: [seed], has: new Set([seed]), sought: true })
+    this.patchTimer = setTimeout(() => {
+      if (this.lit?.geometry !== geometry || this.lit.seed !== seed || this.painting) return
+      const triangles = this.patchFrom(geometry, seed, planes)
+      if (triangles.length > 0) this.light({ geometry, seed, triangles, has: new Set(triangles), sought: false })
+    }, PATCH_REST)
+  }
+
+  private light(lit: NonNullable<SurfaceMarking['lit']>): void {
+    this.lit = lit
+    const surface = this.surfaceOf(lit.geometry)
+    const mesh = this.ctx.mesh()
+    if (!surface || !mesh) return
+    if (!this.patchPreview) {
+      this.patchPreview = new PatchPreview(this.ctx.partGroup)
+      this.updateRingColor()
+    }
+    const pos = (lit.geometry.getAttribute('position') as THREE.BufferAttribute).array
+    this.patchPreview.show(pos, surface.indices, surface.across, lit.triangles, (t) => lit.has.has(t), this.sectionPlanes(mesh))
+    this.ctx.invalidate()
+  }
+
+  private unlight(): void {
+    clearTimeout(this.patchTimer)
+    if (!this.lit) return
+    this.lit = null
+    this.patchPreview?.hide()
+    this.ctx.invalidate()
+  }
+
+  /**
+   * Mark (or unmark) the face or the smart patch under the cursor: the
+   * triangle the pick ray meets and, for a face, every triangle reached from
+   * it over surface that has not turned away by more than the marker's angle
+   * — see growFace; for a patch, what is lit there. Marked by its corners,
+   * as every gesture marks.
+   *
+   * Along a drag, a triangle already as the gesture would leave it is passed
+   * over: the face it has just taken is not grown again on every move. The
+   * click itself always takes its face — from a triangle the brush marked,
+   * too.
+   * What a section cuts away is neither clicked nor grown into, as with the
+   * brush.
+   */
+  private markFace(clientX: number, clientY: number, erase: boolean): void {
+    const mesh = this.ctx.mesh()
+    const brush = this.paint
+    const attr = this.ctx.paintAttr()
+    if (!mesh || !brush || !attr) return
+    const geometry = mesh.geometry as THREE.BufferGeometry
+    // Without the tree the ray goes through every triangle: worth it for
+    // the click, not for every move of a drag after it.
+    if (!geometry.boundsTree && this.paintLast) return
+    const planes = this.sectionPlanes(mesh)
+    const seed = this.triangleAt(clientX, clientY, planes)
+    if (seed === null) return
+    const surface = this.surfaceOf(geometry)
+    if (!surface) return
+    const { indices, across } = surface
+    const regions = this.ctx.regions
+    // The triangles as drawn: the marking is laid on their corners, the
+    // copies a sharp edge was split into each for itself — a face ends at
+    // such an edge, and the face beside it is not marked along it.
+    const drawn = geometry.getIndex()!.array
+    const mask = attr.array as ArrayLike<number>
+    const marked = mask[drawn[3 * seed]] + mask[drawn[3 * seed + 1]] + mask[drawn[3 * seed + 2]]
+    if (this.paintLast && marked === (erase ? 0 : 3)) return
+
+    const pos = (geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array
+    const cutAway = this.cutAwayBy(planes, pos, indices)
+    let face: ArrayLike<number>
+    if (this.gestureOf(brush) === 'smart') {
+      // What is lit is what is taken — less what a section moved since has
+      // cut away.
+      const lit = this.lit?.geometry === geometry && !this.lit.sought && this.lit.has.has(seed) ? this.lit.triangles : null
+      face = lit ? Array.from(lit).filter((t) => !cutAway?.(t)) : this.patchFrom(geometry, seed, planes)
+    } else {
+      const angle = Math.min(Math.max(brush.faceAngle ?? DEFAULT_FACE_ANGLE, 0), 180)
+      face = growFace(pos, indices, across, seed, Math.cos((angle * Math.PI) / 180), {
+        follow: brush.faceFollow === true,
+        skip: cutAway,
+      })
+    }
+    const before = regions.paintVersion
+    for (let i = 0; i < face.length; i++) {
+      const f = 3 * face[i]
+      regions.markVertex(drawn[f], erase)
+      regions.markVertex(drawn[f + 1], erase)
+      regions.markVertex(drawn[f + 2], erase)
+    }
+    if (regions.paintVersion === before) return
+    attr.needsUpdate = true
+    this.ctx.invalidate()
+  }
+
   /** One dab per few pixels along the segment the pointer covered, so a fast
    *  drag paints a stroke rather than a dotted line. */
   private stroke(x: number, y: number, erase: boolean): void {
+    const gesture = this.paint && this.gestureOf(this.paint)
+    if (gesture === 'face' || gesture === 'smart') {
+      // A face is taken where the cursor is, not along the way there: what
+      // lies between two faces dragged over is not asked for.
+      this.markFace(x, y, erase)
+      this.paintLast = { x, y }
+      return
+    }
     const last = this.paintLast
     const steps = last
       ? Math.min(24, Math.max(1, Math.round(Math.hypot(x - last.x, y - last.y) / 5)))
@@ -631,7 +900,9 @@ export class SurfaceMarking {
    * three corners marked, so a vertex-only rule would show nothing until the
    * brush happened to cover a whole triangle, while handing the fit the two or
    * three corners that fell inside it. What is marked has to be what is
-   * measured — and what is measured has to show.
+   * measured — and what is measured has to show. The corners are the
+   * triangle's own as it is drawn: where a sharp edge was split for shading,
+   * the triangles on the other side of it keep theirs, and stay bare.
    *
    * A ball around the hit point would also reach straight through a thin wall
    * and mark the far side, which is invisible from here and would quietly
@@ -731,7 +1002,6 @@ export class SurfaceMarking {
     // keeps a stroke on the face under the cursor is the same one that keeps
     // it off the far wall, so switching it off does both.
     const anyFacing = brush.backfaces === true
-    const own = this.ctx.graphVertex
 
     bvh.shapecast({
       intersectsBounds: (box) => (sphere.intersectsBox(box) ? INTERSECTED : NOT_INTERSECTED),
@@ -753,9 +1023,9 @@ export class SurfaceMarking {
           if (edge1.dot(face) <= 0) return false
         }
         const f = triIndex * 3
-        regions.markVertex(own(idx[f]), erase)
-        regions.markVertex(own(idx[f + 1]), erase)
-        regions.markVertex(own(idx[f + 2]), erase)
+        regions.markVertex(idx[f], erase)
+        regions.markVertex(idx[f + 1], erase)
+        regions.markVertex(idx[f + 2], erase)
         return false
       },
     })
@@ -863,22 +1133,21 @@ export class SurfaceMarking {
     const marker = this.paint
     if (!mesh || !marker || !this.ctx.paintAttr() || outline.length < 3) return
     const regions = this.ctx.regions
-    const own = this.ctx.graphVertex
-    const before = regions.paintCount
+    const before = regions.paintVersion
     this.ctx.partGroup.updateWorldMatrix(true, false)
     seenInOutline(mesh, this.ctx.camera(), this.ctx.container, outline, marker.backfaces === true, (a, b, c) => {
-      regions.markVertex(own(a), erase)
-      regions.markVertex(own(b), erase)
-      regions.markVertex(own(c), erase)
+      regions.markVertex(a, erase)
+      regions.markVertex(b, erase)
+      regions.markVertex(c, erase)
     })
-    if (regions.paintCount !== before) {
+    if (regions.paintVersion !== before) {
       this.ctx.paintAttr()!.needsUpdate = true
       this.ctx.invalidate()
     }
   }
 
   /** Whether the brush takes marking away rather than laying it down: the
-   *  right button always does, the switch says what the left one does, and Alt
+   *  right button does, the switch says what the left one does, and Alt
    *  turns whichever of those applies around. */
   private eraseFor(rightButton: boolean, alt: boolean): boolean {
     if (!this.paint) return false
@@ -891,7 +1160,10 @@ export class SurfaceMarking {
       this.extendMarquee(e.clientX, e.clientY)
       return
     }
-    const erasing = this.eraseFor((e.buttons & 2) !== 0, e.altKey)
+    const from = this.rightClick
+    // Once it has been a drag it stays one, wherever it ends.
+    if (from && Math.abs(e.clientX - from.x) + Math.abs(e.clientY - from.y) > RIGHT_CLICK_SLOP) this.rightClick = null
+    const erasing = this.eraseFor(this.painting && this.rightStroke, e.altKey)
     if (erasing !== this.paintErasing) {
       this.paintErasing = erasing
       this.updateRingColor()
@@ -930,6 +1202,15 @@ export class SurfaceMarking {
   }
 
   private onPaintUp = (e: PointerEvent): void => {
+    const click = this.rightClick
+    this.rightClick = null
+    if (click && e.type !== 'pointercancel' && e.button === 2 && !this.painting && this.pointerGesture()) {
+      this.painting = true
+      this.paintLast = null
+      this.stroke(click.x, click.y, true)
+      this.endStroke()
+      return
+    }
     if (!this.painting || (e.button !== 0 && e.button !== 2)) return
     this.endStroke()
   }
@@ -985,7 +1266,8 @@ export class SurfaceMarking {
   }
 
   /**
-   * Lay the brush footprint on the surface under the cursor.
+   * Lay the brush footprint on the surface under the cursor — or, with the
+   * smart gesture, light the patch there.
    *
    * The ring is flat and the scan is not, so it is a reading of where a stroke
    * would land rather than a tracing of it — the same bargain every CAD brush
@@ -998,6 +1280,7 @@ export class SurfaceMarking {
     // change is just the ring going away.
     this.ctx.invalidate()
     const mesh = this.ctx.mesh()
+    if (this.paint && this.gestureOf(this.paint) === 'smart') this.lightPatch(at)
     if (!this.paint || this.gestureOf(this.paint) !== 'brush' || !at || !mesh?.visible) {
       this.brushRing.visible = false
       return
@@ -1046,9 +1329,9 @@ export class SurfaceMarking {
    *  user is looking rather than only in the panel. */
   private updateRingColor(): void {
     if (!this.paint) return
-    this.brushRingMaterial.color.set(
-      this.paintErasing ? this.accents.brushErase : this.accents.brushRing ?? this.paint.color,
-    )
+    const color = this.paintErasing ? this.accents.brushErase : this.accents.brushRing ?? this.paint.color
+    this.brushRingMaterial.color.set(color)
+    this.patchPreview?.setColor(color)
     this.ctx.invalidate()
   }
 
@@ -1059,6 +1342,7 @@ export class SurfaceMarking {
     this.paintLast = null
     this.strokeQueue.length = 0
     this.heldDabs.length = 0
+    this.unlight()
     this.endMarquee()
   }
 
@@ -1066,6 +1350,8 @@ export class SurfaceMarking {
     document.removeEventListener('pointermove', this.onPaintMove)
     document.removeEventListener('pointerup', this.onPaintUp)
     document.removeEventListener('pointercancel', this.onPaintUp)
+    clearTimeout(this.patchTimer)
+    this.patchPreview?.dispose()
     this.brushRing.geometry.dispose()
     this.brushRingMaterial.dispose()
     this.marqueeSvg.remove()

@@ -42,11 +42,13 @@ import { MeshBVH, SAH } from 'three-mesh-bvh'
 import type { Vec3 } from '../../../src/core/types'
 import type { ManifoldToplevel } from 'manifold-3d'
 import type { MeshoptSimplifier as Simplifier } from 'meshoptimizer/simplifier'
-import { booleanMesh, closedness } from './boolean'
+import { booleanMesh, closedness, openEdgesWords } from './boolean'
 import { growthSurface } from './growthField'
 import { compactEdit, type EditedMesh } from './edit'
 import { compactMesh } from './reduce'
 import { across as acrossEdge, cornersOf } from './meshCorners'
+import { MessageError, type Words } from '../../../src/i18n'
+import { msg } from '../words'
 
 /** Which face of a wall grows: both, half each, or the more hidden one — the
  *  outside keeps its shape. */
@@ -149,7 +151,7 @@ export function smartScaleMesh(
   vertexCount: number,
   settings: SmartScaleSettings,
   simplifier: typeof Simplifier | null,
-  onProgress?: (text: string) => void,
+  onProgress?: (text: Words) => void,
 ): EditedMesh & { report: SmartScaleReport } {
   const { factor, minWall, minTopBottom, grow } = settings
   if (!(factor > 0) || !Number.isFinite(factor)) throw new Error('The scale must be more than zero.')
@@ -157,7 +159,7 @@ export function smartScaleMesh(
   const about = settings.about ?? footOf(positions, vertexCount)
   const triangles = indices.length / 3
 
-  onProgress?.('Scaling the part…')
+  onProgress?.(msg('mesh.scale.progress.scale'))
   const scaled = new Float32Array(vertexCount * 3)
   let lo = Infinity, hi = -Infinity
   for (let v = 0; v < vertexCount; v++) {
@@ -180,7 +182,7 @@ export function smartScaleMesh(
   // Scaled up, or with no limit, every wall is as thick as it was or more.
   if (factor >= 1 || reach <= 0) return { ...compactEdit(scaled, indices.slice(), vertexCount), report }
 
-  onProgress?.('Measuring the walls…')
+  onProgress?.(msg('mesh.scale.progress.measure'))
   const bvh = faceIndex(scaled, indices)
   const ray = new THREE.Ray()
   const point = new THREE.Vector3()
@@ -237,7 +239,7 @@ export function smartScaleMesh(
   // each is — how much of the sky it sees, over its whole patch, against
   // the patch across the wall, so the two faces of a wall share out the
   // whole of its growth between them.
-  onProgress?.('Sharing the growth between the faces of each wall…')
+  onProgress?.(msg('mesh.scale.progress.share'))
   const own = new Float32Array(triangles).fill(0.5)
   const centre = new THREE.Vector3()
   const far = new THREE.Vector3()
@@ -318,16 +320,9 @@ export function smartScaleMesh(
   // The growth is joined to the part with a boolean, which needs the part
   // closed: said before the growth is worked out, not after.
   const shut = closedness(indices, vertexCount)
-  if (shut.open > 0 || shut.bad > 0) {
-    const what = [
-      shut.open > 0 ? `${shut.open.toLocaleString('en-US')} open edge${shut.open === 1 ? '' : 's'}` : '',
-      shut.bad > 0 ? `${shut.bad.toLocaleString('en-US')} edge${shut.bad === 1 ? '' : 's'} shared by more than two triangles` : '',
-    ].filter(Boolean)
-    throw new Error(
-      `${report.thickened.toLocaleString('en-US')} triangles' walls need thickening, and that needs the mesh closed — it has ${what.join(' and ')}. Close its holes with Fill holes first, or Wrap it.`,
-    )
-  }
-  onProgress?.('Thickening the walls…')
+  const open = openEdgesWords(shut)
+  if (open) throw new MessageError(msg('mesh.scale.error.notClosed', { n: report.thickened, edges: open }))
+  onProgress?.(msg('mesh.scale.progress.thicken'))
   const sink = new Float32Array(triangles)
   for (let t = 0; t < triangles; t++) if (move[t] > 0) sink[t] = SINK_SHARE * across[t]
   const cell = growthCell(scaled, indices, move, sink, thinnest)
@@ -337,20 +332,22 @@ export function smartScaleMesh(
   // slab's face is flat, and comes down to a few triangles.
   let growth: { positions: Float32Array; indices: Uint32Array } = marched
   if (simplifier && marched.indices.length > 0) {
-    onProgress?.('Reducing the growth…')
+    onProgress?.(msg('mesh.scale.progress.reduce'))
     const [reduced] = simplifier.simplify(marched.indices, marched.positions, 3, 0, cell * REDUCE_SHARE, ['ErrorAbsolute'])
     if (reduced.length > 0) growth = compactMesh(marched.positions, reduced)
   }
-  onProgress?.('Joining the growth to the part…')
+  onProgress?.(msg('mesh.scale.progress.join'))
   const subject = { positions: scaled, indices, vertexCount }
   let joined: ReturnType<typeof booleanMesh>
+  // i18n-ok: what a fault in the join names the growth by — no body of the person's
+  const GROWTH = 'The growth'
   try {
-    joined = booleanMesh(wasm, subject, [{ ...growth, name: 'The growth' }], 'add', 'drop')
+    joined = booleanMesh(wasm, subject, [{ ...growth, name: GROWTH }], 'add', 'drop')
   } catch (e) {
     // A reduction that left the growth other than closed: the growth as
     // marched.
     if (growth === marched) throw e
-    joined = booleanMesh(wasm, subject, [{ ...marched, name: 'The growth' }], 'add', 'drop')
+    joined = booleanMesh(wasm, subject, [{ ...marched, name: GROWTH }], 'add', 'drop')
   }
   for (let t = 0; t < triangles; t++) if (move[t] > report.maxMove) report.maxMove = move[t]
   const { report: _, ...edited } = joined

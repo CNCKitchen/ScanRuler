@@ -4,6 +4,7 @@
 // as regions with their volume and depth (core/deviation/volume) — what the
 // Deviation workspace's Volume error section measures.
 
+import { english } from '../../i18n'
 import type { Vec3 } from '../../core/types'
 import { useDeviation } from '../../state/deviationStore'
 import { withoutHistory } from '../../state/historyStore'
@@ -46,7 +47,7 @@ const volumeCommand: Command<{ tolerance?: number; cell?: number; regions?: numb
     ctx.progress('Finding volume errors…')
     await commandHost().session.deviation.runVolume({ tolerance: tol, ...(cell !== undefined ? { cell } : {}), ...(within ? { within } : {}) })
     const after = useDeviation.getState()
-    if (after.volumeStatus !== 'ready' || !after.volume) throw new CommandError('failed', after.volumeMessage ?? lastError('The volume error could not be measured.'))
+    if (after.volumeStatus !== 'ready' || !after.volume) throw new CommandError('failed', after.volumeMessage ? english(after.volumeMessage) : lastError('The volume error could not be measured.'))
     return volumeOut(after.volume, tol, regions, kinds)
   },
 }

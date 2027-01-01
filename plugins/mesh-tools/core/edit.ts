@@ -96,6 +96,59 @@ export function markedTriangles(
   return { mask, count }
 }
 
+/** The triangles a marking names one by one: `corners` holds three vertices
+ *  for each, as the part on screen has them marked — the two sides of a sharp
+ *  edge told apart, which the marked vertices alone do not: by those, a
+ *  triangle of the face beside the edge is marked too once all three of its
+ *  corners lie on it. In any order and from any corner on: the part on screen
+ *  keeps neither. 1 for each, and how many. */
+export function namedTriangles(
+  indices: Uint32Array,
+  corners: Uint32Array,
+  vertexCount: number,
+): { mask: Uint8Array; count: number } {
+  // The named triangles, filed under their lowest vertex.
+  const n = Math.floor(corners.length / 3)
+  const start = new Uint32Array(vertexCount + 1)
+  const sorted = new Uint32Array(n * 3)
+  let kept = 0
+  for (let i = 0; i < n; i++) {
+    let a = corners[i * 3], b = corners[i * 3 + 1], c = corners[i * 3 + 2]
+    if (a > b) [a, b] = [b, a]
+    if (b > c) [b, c] = [c, b]
+    if (a > b) [a, b] = [b, a]
+    if (c >= vertexCount) continue
+    sorted[kept * 3] = a
+    sorted[kept * 3 + 1] = b
+    sorted[kept * 3 + 2] = c
+    kept++
+    start[a + 1]++
+  }
+  for (let v = 0; v < vertexCount; v++) start[v + 1] += start[v]
+  const rest = new Uint32Array(kept * 2)
+  const at = start.slice(0, vertexCount)
+  for (let i = 0; i < kept; i++) {
+    const w = at[sorted[i * 3]]++
+    rest[w * 2] = sorted[i * 3 + 1]
+    rest[w * 2 + 1] = sorted[i * 3 + 2]
+  }
+  const mask = new Uint8Array(indices.length / 3)
+  let count = 0
+  for (let t = 0; t < mask.length; t++) {
+    let a = indices[t * 3], b = indices[t * 3 + 1], c = indices[t * 3 + 2]
+    if (a > b) [a, b] = [b, a]
+    if (b > c) [b, c] = [c, b]
+    if (a > b) [a, b] = [b, a]
+    for (let k = start[a]; k < start[a + 1]; k++) {
+      if (rest[k * 2] !== b || rest[k * 2 + 1] !== c) continue
+      mask[t] = 1
+      count++
+      break
+    }
+  }
+  return { mask, count }
+}
+
 /** Two edits' vertex maps as one: where each vertex before the first went
  *  after the second — −1 for one either took. */
 export function composeVertexMaps(first: Int32Array, second: Int32Array): Int32Array {

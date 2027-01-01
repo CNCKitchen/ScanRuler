@@ -471,6 +471,21 @@ describe('what a change made', () => {
     const quiet = await run<{ made?: Made }>('reverse.feature.update', { feature: rounded.feature && 'Fillet 1', set: { radius: 1.5 }, detail: 'none' })
     expect(quiet.made).toBeUndefined()
   })
+
+  it('lists forty faces and forty edges on all the bodies together, those past it counted alone', async () => {
+    // Six 4 x 4 posts apart: six bodies of 6 faces and 12 edges each.
+    const shapes = Array.from({ length: 6 }, (_, i) => ({ kind: 'rectangle', center: [i * 10, 0], size: [4, 4], fixed: true }))
+    await run('reverse.feature.add', { feature: { kind: 'sketch', name: 'Posts plan', plane: { kind: 'world', axis: 'z' }, sketch: { shapes } } })
+    const posts = await run<{ made: Made }>('reverse.feature.add', { feature: { kind: 'extrude', sketchId: 'Posts plan', regions: 'all', extent: { kind: 'distance', from: 0, to: 5 }, op: 'new' } })
+    expect(posts.made).toHaveLength(6)
+    expect(posts.made.reduce((n, m) => n + m.faces.length, 0)).toBe(36)
+    expect(posts.made.reduce((n, m) => n + m.edges.length, 0)).toBe(40)
+    // The edges of the first three whole, the fourth's in part, the rest
+    // counted.
+    expect(posts.made.map((m) => m.edges.length)).toEqual([12, 12, 12, 4, 0, 0])
+    expect(posts.made.slice(3).every((m) => m.of?.faces === 6 && m.of.edges === 12)).toBe(true)
+    expect(posts.made.slice(0, 3).every((m) => m.of === undefined)).toBe(true)
+  })
 })
 
 describe('sketching the short way', () => {

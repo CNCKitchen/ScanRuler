@@ -43,6 +43,7 @@ a running dev server:
 ```bash
 node scripts/e2e-smoke.mjs      # element fitting on the ball bar
 node scripts/e2e-paint.mjs      # hand-marked surface fitting + back-face tint
+node scripts/e2e-smart.mjs      # the Smart marking gesture: lit, marked, rubbed out
 node scripts/e2e-deviation.mjs  # load, align, measure, split-screen picking
 node scripts/e2e-local-fit.mjs  # window / brush / lasso marking + local fine fit
 node scripts/e2e-align.mjs      # 3-2-1 datum alignment + STEP export round-trip
@@ -57,9 +58,20 @@ node scripts/e2e-pick-fit.mjs   # fit to view, stopping a fit, selecting what it
 node scripts/e2e-extend.mjs     # extending an element by field and by grip
 node scripts/e2e-gdt.mjs        # GD&T tolerances and limits: rows, pins, the summary, a renamed datum
 node scripts/e2e-flat.mjs       # 2D Measure: edges, fits, calibration, alignment, report
+node scripts/e2e-project-revisions.mjs # production UI: filename-only revision numbering, reopen, rename and dispatch failure
 node scripts/e2e-spline.mjs     # 2D Measure: a spline through fit points, its handles, closed, in the SVG
 node scripts/e2e-section.mjs    # a section through a ball, measured on the 2D sheet
 ```
+
+Run `e2e-project-revisions.mjs` against `npm run build` plus `npm run preview`,
+with `APP_URL` targeting the preview server. CI runs it against production too.
+It uses generated geometry, an isolated browser and intercepted downloads.
+No directory permission, file picker, local writer or location-branch helper is
+needed. It checks revision transitions, actual project bytes, reopening manual
+filenames, title changes, failed dispatch without advancing the counter or
+marking saved, and resetting filename history. Browser downloads are intercepted,
+so this does not certify OS dialogs, download completion, cancellation or names
+manually changed outside the app.
 
 `e2e-step.mjs` builds its own pair rather than shipping one, so the answer is
 known before the app is started: the reference is a STEP cube and the scan is a
@@ -90,6 +102,31 @@ The pictures in the README are taken by `node scripts/readme-shots.mjs`
 against a running dev server (`APP_URL`), from the local scan pair and
 two saved projects (`MEASURE_PROJECT`, `THICKNESS_PROJECT`); it drives the
 app through the agent commands and writes `docs/images/`.
+
+## Clips in the ⓘ cards
+
+An ⓘ card can show a few seconds of the tool in use above its words: give
+`InfoDot` a `clip` ([src/ui/InfoClip.tsx](../src/ui/InfoClip.tsx)). To make
+one, record the viewport alone (Shift-Cmd-5, a selected portion): one thing,
+done once, in ten to fifteen seconds, since it loops. Then, on a Mac:
+
+```bash
+swift -suppress-warnings scripts/make-clip.swift ~/Downloads/recording.mov src/ui/clips/name.mp4
+```
+
+It scales the recording to the card, keeps every second frame and writes
+H.264 with the index at the front, so the clip plays while it loads; fifteen
+seconds come to about 350 kB. It prints the width and height the clip wants
+where it is used:
+
+```tsx
+import nameClip from './clips/name.mp4'
+
+<InfoDot title="…" clip={{ src: nameClip, width: 704, height: 464, caption: 'What is being done, in a sentence.' }}>
+```
+
+The clip is a file of its own in the build, fetched when the cursor reaches
+the ⓘ and not before. A plugin keeps its clips in its own folder.
 
 ## Plugins
 

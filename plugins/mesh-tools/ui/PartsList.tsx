@@ -9,7 +9,8 @@ import { Icon } from '../../../src/ui/icons'
 import { ExportMeshButton } from '../../../src/ui/ExportMeshButton'
 import type { MeshFormat } from '../../../src/core/exportMesh'
 import { TRIM_MARK_COLOR, useMeshTools } from '../state/meshStore'
-import { count, typedLen } from './meshFormat'
+import { typedLen } from './meshFormat'
+import { useT } from '../useT'
 
 /**
  * What is in the viewport with no tool in hand, as CAD's browser lists it:
@@ -33,44 +34,49 @@ export function PartsList({ busy, onExportReduced, onExportTrimmed }: { busy: bo
   const toggleBodyShown = useMeshTools((s) => s.toggleBodyShown)
   const bodies = offeredSolids(useSolids((s) => s.bySource))
   const len = useLength()
+  const t = useT()
   if (!scanName) return null
   return (
     <div className="group" data-test="mesh-parts">
       <div className="g-label">
-        <span>Parts</span>
+        <span>{t('mesh.parts.title')}</span>
         <b>{1 + (report ? 1 : 0) + (made ? 1 : 0) + bodies.length}</b>
       </div>
       <PartRow
         part="scan"
         name={scanName}
         dot="#8b9099"
-        reading={`${count(copyTriangles ?? scanTriangles)} triangles${copyTriangles !== null ? ' · edited' : ''}`}
-        title={copyTriangles !== null ? 'The edited copy of the scan, shown in its place' : 'The scan'}
+        reading={t(copyTriangles !== null ? 'mesh.panel.model.triangles.edited' : 'mesh.panel.model.triangles', { n: copyTriangles ?? scanTriangles })}
+        title={t(copyTriangles !== null ? 'mesh.parts.scan.title.copy' : 'mesh.parts.scan.title')}
         shown={shownScan}
-        what="the scan"
+        eye={t(shownScan ? 'mesh.parts.hide.scan' : 'mesh.parts.show.scan')}
         onToggle={() => setPartShown('scan', !shownScan)}
       />
       {report && (
         <PartRow
           part="reduced"
-          name="Reduced mesh"
+          name={t('mesh.parts.reduced')}
           dot="#7f8ba0"
-          reading={`${count(report.triangles)} triangles`}
-          title="The scan reduced for CAD — shown in the scan's place, the two lying on one surface"
+          reading={t('mesh.panel.model.triangles', { n: report.triangles })}
+          title={t('mesh.parts.reduced.title')}
           shown={shownReduced}
-          what="the reduced mesh"
+          eye={t(shownReduced ? 'mesh.parts.hide.reduced' : 'mesh.parts.show.reduced')}
           onToggle={() => setPartShown('reduced', !shownReduced)}
         />
       )}
       {made && (
         <PartRow
           part="piece"
-          name={`${made.name}, trimmed`}
+          name={t('mesh.parts.piece', { name: made.name })}
           dot={TRIM_MARK_COLOR}
           reading={len.vol(made.report.volume, 1)}
-          title={`The piece Trim to scan cut of ${made.name}, ${made.report.offset > 0 ? `${typedLen(made.report.offset, len.units)} off the break` : 'on the break'} — its mating face in teal, the scan a veil over it`}
+          title={
+            made.report.offset > 0
+              ? t('mesh.parts.piece.title.off', { name: made.name, offset: typedLen(made.report.offset, len.units) })
+              : t('mesh.parts.piece.title.on', { name: made.name })
+          }
           shown={shownPiece}
-          what="the piece"
+          eye={t(shownPiece ? 'mesh.parts.hide.piece' : 'mesh.parts.show.piece')}
           onToggle={() => setPartShown('piece', !shownPiece)}
         />
       )}
@@ -83,35 +89,32 @@ export function PartsList({ busy, onExportReduced, onExportTrimmed }: { busy: bo
             name={b.name}
             dot="#8b95a3"
             reading={b.source}
-            title={`${b.name}, a body from ${b.source} — drawn see-through, as Boolean and Trim to scan offer it`}
+            title={t('mesh.parts.body.title', { name: b.name, source: b.source })}
             shown={shown}
-            what={b.name}
+            eye={t(shown ? 'mesh.parts.hide.body' : 'mesh.parts.show.body', { name: b.name })}
             onToggle={() => toggleBodyShown(b.key)}
           />
         )
       })}
-      <p className="hint">
-        What the viewport shows with no tool in hand. The scan and the reduced mesh lie on one
-        surface and are shown one at a time; with the piece shown, the scan is a veil over it.
-      </p>
+      <p className="hint">{t('mesh.parts.hint')}</p>
       {(report || made) && (
         <div className="toolrow">
           {report && (
             <ExportMeshButton
-              label="Export reduced mesh"
+              label={t('mesh.parts.export.reduced')}
               testId="parts-export-reduced"
               disabled={busy}
               onExport={onExportReduced}
-              title="Save the reduced mesh as an STL or a 3MF where the part now stands"
+              title={t('mesh.parts.export.reduced.title')}
             />
           )}
           {made && (
             <ExportMeshButton
-              label="Export piece mesh"
+              label={t('mesh.parts.export.piece')}
               testId="parts-export-trimmed"
               disabled={busy}
               onExport={onExportTrimmed}
-              title="Save the piece as an STL or a 3MF where the part now stands — any alignment or move you applied comes with it"
+              title={t('mesh.parts.export.piece.title')}
             />
           )}
         </div>
@@ -129,7 +132,7 @@ function PartRow({
   reading,
   title,
   shown,
-  what,
+  eye,
   onToggle,
 }: {
   part: string
@@ -138,8 +141,8 @@ function PartRow({
   reading: string
   title: string
   shown: boolean
-  /** What the eye shows or hides, for its tooltip: "the scan". */
-  what: string
+  /** The eye's tooltip: what a click on it shows or hides. */
+  eye: string
   onToggle: () => void
 }) {
   return (
@@ -147,7 +150,7 @@ function PartRow({
       <span className="dot" style={{ background: dot }} />
       <span className="name">{name}</span>
       <b>{reading}</b>
-      <button className={'x eye' + (shown ? '' : ' off')} data-test={`part-${part}-visible`} title={shown ? `Hide ${what}` : `Show ${what}`} onClick={onToggle}>
+      <button className={'x eye' + (shown ? '' : ' off')} data-test={`part-${part}-visible`} title={eye} onClick={onToggle}>
         <Icon name={shown ? 'eye' : 'eyeOff'} size={14} />
       </button>
     </div>

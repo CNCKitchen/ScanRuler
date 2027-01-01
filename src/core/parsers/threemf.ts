@@ -24,6 +24,7 @@
 // its own: tags and attributes, namespace prefixes dropped, which is all a
 // 3MF model holds.
 
+import { MessageError, msg, type Words } from '../../i18n'
 import { unzipSync, strFromU8 } from 'fflate'
 import { checkTextSize } from './text'
 import { ArchiveLimitError, limitedArchiveFilter, THREE_MF_LIMITS, type ArchiveLimits } from './archiveLimits'
@@ -231,7 +232,7 @@ function readModel(text: string, defaultScale: number): ModelFile {
           const unit = a.get('unit')
           if (unit !== undefined) {
             const scale = MM_PER_UNIT[unit.toLowerCase()]
-            if (scale === undefined) throw new Error(`3MF unit "${unit}" is not one of micron, millimeter, centimeter, inch, foot or meter.`)
+            if (scale === undefined) throw new MessageError(msg('parse.3mf.unit', { unit: String(unit) }))
             model.scale = scale
           }
           break
@@ -384,7 +385,7 @@ function rootModelPath(files: Record<string, Uint8Array>): string {
   const fallback = partName('3D/3dmodel.model')
   if (files[fallback]) return fallback
   const any = Object.keys(files).find((k) => k.endsWith('.model'))
-  if (!any) throw new Error('This 3MF holds no model.')
+  if (!any) throw new MessageError(msg('parse.3mf.noModel'))
   return any
 }
 
@@ -401,16 +402,15 @@ const MAX_PLACED = { objects: 1_000_000, vertices: 30_000_000 }
 
 /** A model is XML whatever the zip makes of it: past the size text can be held
  *  at, about 7.5 million triangles at the 71 bytes a triangle ScanRuler writes. */
-const THREEMF_INSTEAD = 'Export it as binary STL or binary PLY, which have no such limit.'
 
-export function parse3MF(buffer: ArrayBuffer, onProgress?: (text: string) => void, companions?: ObjCompanions, limits: ArchiveLimits = THREE_MF_LIMITS): ParsedMesh {
+export function parse3MF(buffer: ArrayBuffer, onProgress?: (text: Words) => void, companions?: ObjCompanions, limits: ArchiveLimits = THREE_MF_LIMITS): ParsedMesh {
   onProgress?.('Reading 3MF…')
   let zipped: Record<string, Uint8Array>
   try {
     zipped = unzipSync(new Uint8Array(buffer), { filter: limitedArchiveFilter((f) => /\.(model|rels|config)$/i.test(f.name), limits) })
   } catch (error) {
     if (error instanceof ArchiveLimitError) throw error
-    throw new Error('This 3MF could not be unzipped — the file is damaged or not a 3MF.')
+    throw new MessageError(msg('parse.3mf.damaged'))
   }
   // Without a prototype, a name the file gives such as "constructor" or
   // "toString" finds nothing rather than an Object member.
@@ -419,7 +419,7 @@ export function parse3MF(buffer: ArrayBuffer, onProgress?: (text: string) => voi
 
   const rootPath = rootModelPath(files)
   const models = new Map<string, ModelFile>()
-  checkTextSize(files[rootPath].byteLength, 'This 3MF', THREEMF_INSTEAD)
+  checkTextSize(files[rootPath].byteLength, msg('parse.this.3mf'), msg('parse.instead.3mf'))
   const root = readModel(strFromU8(files[rootPath]), 1)
   models.set(rootPath, root)
   const modelAt = (path: string | undefined): ModelFile => {
@@ -428,8 +428,8 @@ export function parse3MF(buffer: ArrayBuffer, onProgress?: (text: string) => voi
     let m = models.get(key)
     if (!m) {
       const bytes = files[key]
-      if (!bytes) throw new Error(`This 3MF names ${path}, which it does not hold.`)
-      checkTextSize(bytes.byteLength, 'This 3MF', THREEMF_INSTEAD)
+      if (!bytes) throw new MessageError(msg('parse.3mf.missingPath', { path }))
+      checkTextSize(bytes.byteLength, msg('parse.this.3mf'), msg('parse.instead.3mf'))
       m = readModel(strFromU8(bytes), root.scale)
       models.set(key, m)
     }
@@ -460,16 +460,16 @@ export function parse3MF(buffer: ArrayBuffer, onProgress?: (text: string) => voi
 
   let placed = 0
   const place = (model: ModelFile, id: string, transform: Matrix, depth: number) => {
-    if (depth > MAX_DEPTH) throw new Error('This 3MF\'s components name each other in a ring.')
-    if (++placed > MAX_PLACED.objects) throw new Error('This 3MF places more objects than ScanRuler can open.')
+    if (depth > MAX_DEPTH) throw new MessageError(msg('parse.3mf.ring'))
+    if (++placed > MAX_PLACED.objects) throw new MessageError(msg('parse.3mf.tooManyObjects'))
     const object = model.objects.get(id)
-    if (!object) throw new Error(`This 3MF names object ${id}, which it does not hold.`)
+    if (!object) throw new MessageError(msg('parse.3mf.missingObject', { id: String(id) }))
     if (NOT_THE_PART.has(object.type) || slicer.objects.has(id)) return
     // A component without a path names an object of its own file.
     for (const c of object.components) place(c.path ? modelAt(c.path) : model, c.objectid, compose(c.transform, transform), depth + 1)
     const mesh = object.mesh
     if (!mesh) return
-    if (positions.length / 3 + mesh.vertices.length / 3 > MAX_PLACED.vertices) throw new Error('This 3MF places more geometry than ScanRuler can open.')
+    if (positions.length / 3 + mesh.vertices.length / 3 > MAX_PLACED.vertices) throw new MessageError(msg('parse.3mf.placesTooMuch'))
     const m = transform
     const s = model.scale
     const base = positions.length / 3
@@ -518,9 +518,9 @@ export function parse3MF(buffer: ArrayBuffer, onProgress?: (text: string) => voi
     }
   }
 
-  onProgress?.('Placing the 3MF\'s objects…')
+  onProgress?.(msg('parse.progress.3mf.placing'))
   for (const item of root.build) place(modelAt(item.path), item.objectid, item.transform, 0)
-  if (indices.length === 0) throw new Error('This 3MF holds no triangles of a part — point clouds and support-only files are not supported.')
+  if (indices.length === 0) throw new MessageError(msg('parse.3mf.noTriangles'))
 
   const mesh: ParsedMesh = { kind: 'indexed', positions: Float32Array.from(positions), indices: Uint32Array.from(indices) }
   // Colour only when it says something: a texture, or more than one colour

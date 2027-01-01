@@ -445,9 +445,11 @@ export function findObjects(
   height: number,
   options: FlatObjectOptions,
 ): FlatObjects {
+  // i18n-ok: a program fault, for the caller
   if (gray.length < width * height) throw new RangeError('The image is smaller than its width × height.')
   const sx = options.scale.x
   const sy = options.scale.y
+  // i18n-ok: a program fault, for the caller
   if (!(sx > 0 && sy > 0)) throw new RangeError('The scale has to be positive along both axes.')
   const pixelArea = sx * sy
   const threshold = options.threshold ?? otsuThreshold(gray)

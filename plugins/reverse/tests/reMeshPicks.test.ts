@@ -74,6 +74,20 @@ describe('picks read off a mesh', () => {
       .rejects.toThrow(/None of the 1 edge picks/)
   })
 
+  it('refuses a shell whose optional picks all miss, rather than leave the body closed and hollow', async () => {
+    await blockOnPlate()
+    await expect(run('reverse.feature.add', { feature: { kind: 'shell', body: 'Plate', thickness: 1, faces: [{ box: { min: [50, 50, 50], max: [60, 60, 60] }, optional: true }] } }))
+      .rejects.toThrow(/None of the 1 face picks .+ closed and hollow/)
+  })
+
+  it('says so when a cut takes a whole body', async () => {
+    await run('reverse.feature.add', { feature: rect('Small plan', 0, [0, 0], [10, 10]) })
+    await run('reverse.feature.add', { feature: extrude('Small', 'Small plan', 0, 2, 'new') })
+    await run('reverse.feature.add', { feature: rect('Big plan', -1, [0, 0], [30, 30]) })
+    const cut = await run<Brief & { result: { warning?: string } | null }>('reverse.feature.add', { feature: extrude('Eraser', 'Big plan', 0, 5, 'cut') })
+    expect(JSON.stringify(cut)).toMatch(/The cut takes the whole of Small/)
+  })
+
   it('bevels what it can with skipFailing and says where it could not; without, fails saying where', async () => {
     await blockOnPlate()
     // The block's top edge takes 3 mm; the plate's 1 mm thick rim does not.

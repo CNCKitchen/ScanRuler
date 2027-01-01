@@ -8,6 +8,7 @@
 // click does. An edge is also named by its chain: its number in the
 // detection, which holds until the edges are found again.
 
+import { english } from '../../i18n'
 import { collectsEdgePoints, flatMethodsForKind } from '../../core/flat/construct'
 import { FLAT_DIMENSION_TYPES, flatDimensionTypeInfo } from '../../core/flat/dimensions'
 import { chainEnters, chainNearest, chainPoints, chainPolyline, chainSummary, chainTotal } from '../../core/flat/chains'
@@ -194,7 +195,7 @@ const calibrate: Command<{ mode: CalMode; points: Vec2[]; mm: number }> = {
     try {
       for (const p of points) clickSheet(p)
       const error = useFlat.getState().applyCalibration(mm)
-      if (error) throw new CommandError('invalid_input', error)
+      if (error) throw new CommandError('invalid_input', english(error))
     } finally {
       if (useFlat.getState().tool.kind === 'calibrate') useFlat.getState().cancelCalibration()
     }
@@ -298,7 +299,7 @@ const fit: Command<{
     const m = methods.find((x) => x.id === id)
     if (!m) throw new CommandError('invalid_input', `A 2D ${kind} has no method "${id}" — it has ${methods.map((x) => x.id).join(', ')}.`)
     if (byEdges && !collectsEdgePoints(m)) {
-      throw new CommandError('invalid_input', `${m.label} takes ${m.mode === 'construct' ? 'refs' : 'points'}; chains and box are for the edge methods of a line, circle or arc.`)
+      throw new CommandError('invalid_input', `${english(m.label)} takes ${m.mode === 'construct' ? 'refs' : 'points'}; chains and box are for the edge methods of a line, circle or arc.`)
     }
     const edges = byEdges || m.mode === 'seed' || m.mode === 'edge' ? await settledEdges() : null
     if (chains && edges) checkChains(edges.chains, chains)
@@ -309,14 +310,14 @@ const fit: Command<{
       if (m.mode === 'construct') {
         const slots = m.slots ?? []
         const given = (refs ?? []).length
-        if (m.repeat ? given < slots.length : given !== slots.length) throw new CommandError('invalid_input', `${m.label} takes ${m.repeat ? `${slots.length} or more` : slots.length} source element${slots.length === 1 ? '' : 's'}.`)
+        if (m.repeat ? given < slots.length : given !== slots.length) throw new CommandError('invalid_input', `${english(m.label)} takes ${m.repeat ? `${slots.length} or more` : slots.length} source element${slots.length === 1 ? '' : 's'}.`)
         refs!.forEach((ref, slot) => useFlat.getState().setDraftRef(slot, findFlatElement(ref).id))
       } else if (byEdges) {
         const collected = edgePointsOf(edges!, chains, box)
         if (collected.length === 0) throw new CommandError('invalid_input', chains ? 'No point of those chains lies inside the box.' : 'No detected edge point lies inside the box.')
         useFlat.getState().addDraftPoints(thinEdgePoints(collected))
       } else {
-        if (!points?.length) throw new CommandError('invalid_input', `${m.label} takes points.`)
+        if (!points?.length) throw new CommandError('invalid_input', `${english(m.label)} takes points.`)
         if (m.mode === 'pick') picks = placePicks(points, snap, reach)
         else {
           const radius = reachPx(reach)
@@ -328,7 +329,7 @@ const fit: Command<{
         }
       }
       const draft = useFlat.getState().draft
-      if (!draft?.fit) throw new CommandError('failed', draft?.error ?? `${m.label} has nothing to fit yet — give more points.`)
+      if (!draft?.fit) throw new CommandError('failed', draft?.error ? english(draft.error) : `${english(m.label)} has nothing to fit yet — give more points.`)
       const created = useFlat.getState().commitDraft()
       if (created === null) throw new CommandError('failed', 'The element could not be created.')
       if (name) {
@@ -486,7 +487,7 @@ const edit: Command<{
         useFlat.getState().setDraftName(name)
         const saved = useFlat.getState().commitDraft()
         if (useFlat.getState().draft) useFlat.getState().cancelDraft()
-        if (saved === null) throw new CommandError('invalid_state', `${el.name} has no fit${el.error ? ` — ${el.error}` : ''}; remove it with flat.remove instead.`)
+        if (saved === null) throw new CommandError('invalid_state', `${el.name} has no fit${el.error ? ` — ${english(el.error)}` : ''}; remove it with flat.remove instead.`)
       }
       if (visible !== undefined && el.visible !== visible) useFlat.getState().toggleElementVisible(el.id)
     } else if (dimension !== undefined) {
@@ -959,7 +960,7 @@ const profile: Command<{
     if (about !== undefined) {
       const el = findFlatElement(about)
       const f = el.fit
-      if (!f) throw new CommandError('invalid_state', `${el.name} has no fit${el.error ? ` — ${el.error}` : ''}.`)
+      if (!f) throw new CommandError('invalid_state', `${el.name} has no fit${el.error ? ` — ${english(el.error)}` : ''}.`)
       if (f.kind === 'circle' || f.kind === 'arc') around = { kind: 'radial', center: f.center }
       else if (f.kind === 'point') around = { kind: 'radial', center: f.at }
       else if (f.kind === 'line') around = { kind: 'axial', origin: f.center, dir: f.dir }

@@ -45,6 +45,9 @@ const REGION_STATE = [
   'fieldPainted',
   'paintMask',
   'count',
+  'refs',
+  'version',
+  'copyOf',
   'tintMask',
   'scanVertices',
   'baseColor',
@@ -77,11 +80,28 @@ export class RegionColors {
    *  the same field again would write the same bytes over themselves. Every
    *  call that records or paints a change to the layers puts it down. */
   private fieldPainted = false
-  /** Hand-painted surface selection: one byte per vertex, vertex indices like
-   *  everything else the fitter speaks. The mesh's paint attribute — written in
-   *  place, thresholded per triangle by the scan's shader. */
+  /** Hand-painted surface selection: one byte per drawn vertex — the scan's
+   *  own and the copies sharp edges were split into, each for itself. The
+   *  mesh's paint attribute, written in place and thresholded per triangle by
+   *  the scan's shader: a triangle is marked when its three corners as drawn
+   *  are. A copy is the same point on the other side of an edge, so the faces
+   *  either side of a sharp edge are marked apart — a pocket's wall without
+   *  the face it is sunk into, though they share every point of its rim. What
+   *  is handed out of here is by the scan's own vertices again. */
   private paintMask: Uint8Array | null = null
+  /** How many of the scan's own vertices the marking covers, or −1 while a
+   *  gesture has moved the mask since they were counted. */
   private count = 0
+  /** With shading copies: how many of each scan vertex's drawn vertices are
+   *  marked — what lets a stroke keep the count as it lays corners down, one
+   *  at a time, without going over the scan again. Null until the count is
+   *  next taken over the whole mask; good whenever the count is. */
+  private refs: Uint16Array | null = null
+  /** Counts up whenever the mask changes — for a gesture to see whether it
+   *  took anything. */
+  private version = 0
+  /** The scan vertex each drawn vertex past the scan's own is a copy of. */
+  private copyOf: Uint32Array | null = null
   /** Which vertices wear a colour of their own rather than bare scan: one byte
    *  per vertex, the mesh's tint attribute — written in place alongside the
    *  colours, thresholded per triangle by the scan's shader. */
@@ -118,17 +138,68 @@ export class RegionColors {
     return this.colors && this.fieldColors.length === this.scanVertices * 3 ? 'painted' : 'unfit'
   }
 
-  /** How many vertices the marking currently covers. */
+  /** How many of the scan's vertices the marking currently covers: a point
+   *  marked on either side of a sharp edge is one. */
   get paintCount(): number {
+    if (this.count < 0) this.tally()
     return this.count
+  }
+
+  /** Count the marked points over the whole mask. */
+  private tally(): void {
+    const mask = this.paintMask
+    const n = this.scanVertices
+    let count = 0
+    if (!mask) {
+      this.refs = null
+    } else if (!this.copyOf) {
+      this.refs = null
+      for (let v = 0; v < n && v < mask.length; v++) count += mask[v]
+    } else {
+      const refs = this.refs?.length === n ? this.refs.fill(0) : (this.refs = new Uint16Array(n))
+      const last = Math.min(mask.length, n + this.copyOf.length)
+      for (let v = 0; v < last; v++) if (mask[v] && refs[this.own(v)]++ === 0) count++
+    }
+    this.count = count
+  }
+
+  /** Moves whenever the marking does. */
+  get paintVersion(): number {
+    return this.version
+  }
+
+  /** The scan's own vertex behind a drawn one. */
+  private own(v: number): number {
+    return v < this.scanVertices ? v : this.copyOf![v - this.scanVertices]
+  }
+
+  /** Which of the scan's own vertices are marked, as drawn on any side of
+   *  an edge, and how many. */
+  private markedPoints(): { marked: Uint8Array; count: number } | null {
+    const mask = this.paintMask
+    if (!mask) return null
+    const n = this.scanVertices
+    const marked = mask.slice(0, n)
+    const c = this.copyOf
+    if (c) for (let k = 0; k < c.length && n + k < mask.length; k++) if (mask[n + k]) marked[c[k]] = 1
+    let count = 0
+    for (let v = 0; v < n; v++) count += marked[v]
+    return { marked, count }
+  }
+
+  /** The marking has been moved: counted again when next asked. */
+  private paintMoved(): void {
+    this.count = -1
+    this.version++
   }
 
   /** Adopt a new scan's colour, tint and paint buffers. Ownership, tints and
    *  marking all start empty — nothing measured on the old scan means anything
    *  on this one. */
-  attach(colors: Uint8Array, paint: Uint8Array, tint: Uint8Array, scanVertices = colors.length / 3): void {
+  attach(colors: Uint8Array, paint: Uint8Array, tint: Uint8Array, scanVertices = colors.length / 3, copyOf: Uint32Array | null = null): void {
     this.colors = colors
     this.scanVertices = scanVertices
+    this.copyOf = copyOf && copyOf.length > 0 ? copyOf : null
     this.owner = new Int32Array(colors.length / 3)
     this.elementColors.clear()
     this.hiddenRegions.clear()
@@ -139,6 +210,8 @@ export class RegionColors {
     this.paintMask = paint
     this.paintMask.fill(0)
     this.count = 0
+    this.refs = null
+    this.version++
     this.tintMask = tint
     this.tintMask.fill(0)
   }
@@ -147,11 +220,22 @@ export class RegionColors {
    *  (see core/geometry/crease.ts) and the arrays were remade around them.
    *  Ownership, tints and the marking all stand: they are keyed by the
    *  scan's own vertices, which the new arrays carry in the same order. The
-   *  caller has already copied what the old arrays held for those. */
-  rebind(colors: Uint8Array, paint: Uint8Array, tint: Uint8Array, scanVertices = colors.length / 3): void {
+   *  caller has already copied what the old arrays held for those. The
+   *  marking is laid on the new copies by its points: every point marked on
+   *  any side of an edge is marked on all of them, the copies being others. */
+  rebind(colors: Uint8Array, paint: Uint8Array, tint: Uint8Array, scanVertices = colors.length / 3, copyOf: Uint32Array | null = null): void {
+    const marked = this.markedPoints()
     this.colors = colors
     this.scanVertices = scanVertices
+    this.copyOf = copyOf && copyOf.length > 0 ? copyOf : null
     this.paintMask = paint
+    if (marked) {
+      const n = Math.min(marked.marked.length, scanVertices)
+      paint.fill(0)
+      paint.set(marked.marked.subarray(0, n))
+      this.levelPaint()
+      this.paintMoved()
+    }
     this.tintMask = tint
     // The arrays are new: whatever they hold was copied, not painted.
     this.fieldPainted = false
@@ -182,7 +266,10 @@ export class RegionColors {
     this.previewRegion = null
     this.sparse = null
     this.paintMask = null
+    this.copyOf = null
     this.count = 0
+    this.refs = null
+    this.version++
     this.tintMask = null
   }
 
@@ -405,29 +492,81 @@ export class RegionColors {
 
   // ---- the marking layer ---------------------------------------------------
 
-  /** Lay the marking on one vertex, or take it off. The single place the mask
-   *  and the count move together — every gesture goes through here. The colour
+  /** Lay the marking on one vertex as drawn — a corner of a triangle, by
+   *  the index the triangle names it with — or take it off. Every gesture
+   *  goes through here, a triangle's three corners at a time. The colour
    *  buffer is never touched: the tint is the shader's, so rubbing out has
    *  nothing to restore. */
   markVertex(v: number, erase: boolean): void {
     const mask = this.paintMask
     if (!mask || mask[v] === (erase ? 0 : 1)) return
     mask[v] = erase ? 0 : 1
-    this.count += erase ? -1 : 1
+    this.version++
+    if (this.count < 0) return
+    if (!this.copyOf) {
+      this.count += erase ? -1 : 1
+      return
+    }
+    // The point is counted once, on however many sides of its edges.
+    const refs = this.refs
+    const o = v < this.scanVertices ? v : this.copyOf[v - this.scanVertices]
+    if (!refs || o === undefined) this.count = -1
+    else if (erase) {
+      if (--refs[o] === 0) this.count--
+    } else if (refs[o]++ === 0) this.count++
   }
 
-  /** The vertices marked so far, as the fitter wants them. */
-  paintedVertices(): Uint32Array {
+  /** Every copy as its vertex is: a marking handed in by the scan's own
+   *  vertices is on every side of every edge. */
+  private levelPaint(): void {
     const mask = this.paintMask
-    if (!mask || this.count === 0) return new Uint32Array(0)
-    const out = new Uint32Array(this.count)
-    let w = 0
-    for (let v = 0; v < mask.length && w < out.length; v++) if (mask[v]) out[w++] = v
-    return w === out.length ? out : out.slice(0, w)
+    const c = this.copyOf
+    if (!mask || !c) return
+    const n = this.scanVertices
+    for (let k = 0; k < c.length && n + k < mask.length; k++) mask[n + k] = mask[c[k]]
   }
 
-  /** Put a marking back on the part wholesale — the surface an element was
-   *  measured on, when that element is re-opened for editing. */
+  /** The vertices marked so far, as the fitter wants them: the scan's own,
+   *  each once, marked on whichever side of an edge. */
+  paintedVertices(): Uint32Array {
+    const points = this.markedPoints()
+    if (!points || points.count === 0) return new Uint32Array(0)
+    const out = new Uint32Array(points.count)
+    let w = 0
+    for (let v = 0; v < points.marked.length; v++) if (points.marked[v]) out[w++] = v
+    return out
+  }
+
+  /** The triangles marked whole — all three corners as drawn — exactly what
+   *  shows marked: three of the scan's own vertices each, wound as drawn.
+   *  For what takes triangles and not points: by its points alone a
+   *  triangle of the face beside a sharp edge would count as marked once
+   *  all its corners lay on that edge. By corners and not by number: the
+   *  index drawn is not in the scan's order once a tree was built over it.
+   *  `triangles` is the render index. */
+  paintedTriangles(triangles: ArrayLike<number>): Uint32Array {
+    const mask = this.paintMask
+    if (!mask) return new Uint32Array(0)
+    let n = 0
+    for (let i = 0; i + 2 < triangles.length; i += 3) {
+      if (mask[triangles[i]] && mask[triangles[i + 1]] && mask[triangles[i + 2]]) n++
+    }
+    const out = new Uint32Array(n * 3)
+    let w = 0
+    for (let i = 0; i + 2 < triangles.length; i += 3) {
+      const a = triangles[i], b = triangles[i + 1], c = triangles[i + 2]
+      if (!mask[a] || !mask[b] || !mask[c]) continue
+      out[w++] = this.own(a)
+      out[w++] = this.own(b)
+      out[w++] = this.own(c)
+    }
+    return out
+  }
+
+  /** Put a marking back on the part wholesale, by the scan's own vertices —
+   *  the surface an element was measured on, when that element is re-opened
+   *  for editing. On every side of every edge: a list of points does not
+   *  say which. */
   setPaintedVertices(vertices: Uint32Array): boolean {
     const mask = this.paintMask
     if (!mask) return false
@@ -435,19 +574,21 @@ export class RegionColors {
     let marked = 0
     for (let i = 0; i < vertices.length; i++) {
       const v = vertices[i]
-      if (v >= mask.length || mask[v]) continue
+      if (v >= this.scanVertices || mask[v]) continue
       mask[v] = 1
       marked++
     }
-    this.count = marked
+    this.levelPaint()
+    this.count = this.copyOf ? -1 : marked
+    this.version++
     return true
   }
 
   /**
-   * Turn the marking inside out: every point of the surface that was bare is
-   * marked, and every one that was marked is bare.
+   * Turn the marking inside out: every corner of the surface that was bare
+   * is marked, and every one that was marked is bare.
    *
-   * Point by point, so inverting twice is exactly where it started. A
+   * Corner by corner, so inverting twice is exactly where it started. A
    * triangle shows as marked only with all three corners marked, so the row
    * along the border — some corners in, some out — shows bare both ways, and
    * that is the side to err on: what is marked after never overlaps what was
@@ -459,40 +600,85 @@ export class RegionColors {
    * marking as well.)
    *
    * Only points on a triangle are marked: a loose point is not surface, and
-   * the fit would take it. `triangles` is the render index and `own` takes
-   * its entries to the scan's own vertices, the way every gesture marks.
-   * The shading copies the index names are written with their vertex here
-   * rather than left for the viewport to bring level: the whole mask turns
-   * at once, and a view that does not do the levelling — the split-screen
-   * picker's — would otherwise show every sharp edge bare.
+   * the fit would take it. `triangles` is the render index.
    * Returns whether there was a mask to turn — what tells the caller the
    * paint attribute needs an upload.
    */
-  invertPaint(triangles: ArrayLike<number>, own: (v: number) => number): boolean {
+  invertPaint(triangles: ArrayLike<number>): boolean {
     const mask = this.paintMask
     if (!mask) return false
     const next = new Uint8Array(mask.length)
     for (let i = 0; i < triangles.length; i++) {
       const r = triangles[i]
-      const v = own(r)
-      const on = mask[v] ? 0 : 1
-      next[v] = on
-      next[r] = on
+      next[r] = mask[r] ? 0 : 1
     }
-    // Counted over the scan's own vertices: a copy is the same point again.
-    let marked = 0
-    for (let v = 0; v < this.scanVertices; v++) marked += next[v]
     mask.set(next)
-    this.count = marked
+    this.paintMoved()
     return true
+  }
+
+  /**
+   * Take the marking one row of triangles further out, or (`by` −1) one row
+   * back in.
+   *
+   * Out: every triangle that shares a point with a triangle marked whole is
+   * marked whole. In: every marked triangle that shares a point with one
+   * not marked whole is rubbed out. A point is the scan's own vertex, the
+   * same on every side of a sharp edge, so a row goes round an edge: from
+   * the floor of a pocket out to its walls, and from there to the face it is
+   * sunk into. What is marked is the corners as drawn, on the row's side of
+   * the edge only — so the walls come without that face, and a step back in
+   * leaves the floor.
+   *
+   * Within one smooth face the marking is still its corners: a triangle
+   * whose three come to be marked is marked, whether the row reached it or
+   * not. `triangles` is the render index. Returns whether the marking
+   * changed.
+   */
+  growPaint(triangles: ArrayLike<number>, by: 1 | -1): boolean {
+    const mask = this.paintMask
+    if (!mask) return false
+    const out = by > 0
+    // Out: the points of the triangles marked whole. In: those of the
+    // triangles that are not.
+    const points = new Uint8Array(this.scanVertices)
+    let whole = 0
+    for (let i = 0; i + 2 < triangles.length; i += 3) {
+      const a = triangles[i], b = triangles[i + 1], c = triangles[i + 2]
+      const marked = mask[a] && mask[b] && mask[c]
+      if (marked) whole++
+      if (out ? marked : !marked) points[this.own(a)] = points[this.own(b)] = points[this.own(c)] = 1
+    }
+    let changed = false
+    if (out) {
+      if (whole === 0) return false
+      for (let i = 0; i + 2 < triangles.length; i += 3) {
+        const a = triangles[i], b = triangles[i + 1], c = triangles[i + 2]
+        if (!points[this.own(a)] && !points[this.own(b)] && !points[this.own(c)]) continue
+        if (mask[a] && mask[b] && mask[c]) continue
+        mask[a] = mask[b] = mask[c] = 1
+        changed = true
+      }
+    } else {
+      for (let i = 0; i < triangles.length; i++) {
+        const r = triangles[i]
+        if (!mask[r] || !points[this.own(r)]) continue
+        mask[r] = 0
+        changed = true
+      }
+    }
+    if (changed) this.paintMoved()
+    return changed
   }
 
   /** Rub out the whole marking. Returns whether there was one to rub out —
    *  what tells the caller the paint attribute needs an upload. */
   clearPaint(): boolean {
-    const had = this.count > 0
+    const had = this.paintCount > 0
     this.paintMask?.fill(0)
     this.count = 0
+    this.refs?.fill(0)
+    if (had) this.version++
     return had
   }
 }

@@ -126,7 +126,7 @@ export type BuildStep =
   /** Bodies carried by a rigid move, row-major 3 × 4 (move.ts) — or copies
    *  of them. */
   | { kind: 'moveBody'; id: number; name: string; bodies: number[]; matrix: number[]; copy: boolean }
-  | { kind: 'sheet'; id: number; name: string; sketchId: number; pieces: LoopPiece[]; dir: Vec3; from: number; to: number }
+  | { kind: 'sheet'; id: number; name: string; sketchId: number; chains: LoopPiece[][]; dir: Vec3; from: number; to: number }
   | { kind: 'split'; id: number; name: string; body: number; tools: number[]; keep: SplitKeep; tolerance: number; overlap: number; within?: number }
   /** `sketches` are the sketches the profiles were taken from, in order —
    *  taken again from those the build placed anew; `sketchNames` their

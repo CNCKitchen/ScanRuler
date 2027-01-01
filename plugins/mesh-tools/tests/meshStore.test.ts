@@ -12,6 +12,10 @@ import {
 } from '../state/meshStore'
 import type { ReduceReport } from '../core/reduce'
 import { cutPlaneOf, middleOffset } from '../core/cutPlane'
+import { english } from '../../../src/i18n'
+
+/** A line of the list of edits, as English says it. */
+const editText = (...args: Parameters<typeof scanEditText>) => english(scanEditText(...args))
 
 function report(settings: ReduceReport['settings']): ReduceReport {
   return {
@@ -261,41 +265,41 @@ describe('the Mesh Tools settings', () => {
   })
 
   it('writes each kind of edit as a line of the list', () => {
-    expect(scanEditText({ kind: 'delete', triangles: 5 })).toBe('Deleted marked surface')
+    expect(editText({ kind: 'delete', triangles: 5 })).toBe('Deleted marked surface')
     expect(scanEditFigure({ kind: 'delete', triangles: 1200 })).toBe('−1,200 △')
-    expect(scanEditText({ kind: 'flip', triangles: 5_000_403 })).toBe('Flipped the normals')
+    expect(editText({ kind: 'flip', triangles: 5_000_403 })).toBe('Flipped the normals')
     expect(scanEditFigure({ kind: 'flip', triangles: 5_000_403 })).toBe('⇅ 5,000,403 △')
-    expect(scanEditText({ kind: 'flip', triangles: 32, region: 25 })).toBe('Flipped the normals of a marked region')
-    expect(scanEditText({ kind: 'cut', plane: 'XY plane, Z 0.5 mm', removed: 10, capped: 1, open: 0 })).toBe(
+    expect(editText({ kind: 'flip', triangles: 32, region: 25 })).toBe('Flipped the normals of a marked region')
+    expect(editText({ kind: 'cut', plane: 'XY plane, Z 0.5 mm', removed: 10, capped: 1, open: 0 })).toBe(
       'Cut at XY plane, Z 0.5 mm, closed flat',
     )
     // An offset String() writes in exponent form is named again whole.
-    expect(scanEditText({ kind: 'cut', plane: 'XY plane, Z 1e-7 mm', removed: 1, capped: 0, open: 0 }, 'in')).toBe('Cut at XY plane, Z 0 in')
-    expect(scanEditText({ kind: 'cut', plane: 'XY plane, Z 2.54e+1 mm', removed: 1, capped: 0, open: 0 }, 'in')).toBe('Cut at XY plane, Z 1 in')
-    expect(scanEditText({ kind: 'fill', maxSize: 5, mode: 'curved', holes: 1, triangles: 40 })).toBe('Filled 1 hole under 5 mm')
+    expect(editText({ kind: 'cut', plane: 'XY plane, Z 1e-7 mm', removed: 1, capped: 0, open: 0 }, 'in')).toBe('Cut at XY plane, Z 0 in')
+    expect(editText({ kind: 'cut', plane: 'XY plane, Z 2.54e+1 mm', removed: 1, capped: 0, open: 0 }, 'in')).toBe('Cut at XY plane, Z 1 in')
+    expect(editText({ kind: 'fill', maxSize: 5, mode: 'curved', holes: 1, triangles: 40 })).toBe('Filled 1 hole under 5 mm')
     expect(scanEditFigure({ kind: 'fill', maxSize: 5, mode: 'flat', holes: 3, triangles: 40 })).toBe('+40 △')
-    expect(scanEditText({ kind: 'smooth', size: 1, limit: 0.2, maxMove: 0.031 })).toBe('Smoothed bumps under 1 mm, within 0.2 mm')
+    expect(editText({ kind: 'smooth', size: 1, limit: 0.2, maxMove: 0.031 })).toBe('Smoothed bumps under 1 mm, within 0.2 mm')
     expect(scanEditFigure({ kind: 'smooth', size: 1, limit: 0.2, maxMove: 0.031 })).toBe('≤ 0.031 mm')
-    expect(scanEditText({ kind: 'smooth', size: 2, limit: 0.5, maxMove: 0.1, region: 900 })).toBe(
+    expect(editText({ kind: 'smooth', size: 2, limit: 0.5, maxMove: 0.1, region: 900 })).toBe(
       'Smoothed bumps under 2 mm in a marked region, within 0.5 mm',
     )
     const bore = { kind: 'boolean' as const, op: 'subtract' as const, solid: 'Solid 2', removed: 40, added: 260, volume: -42.41 }
-    expect(scanEditText(bore)).toBe('Took Solid 2 out')
+    expect(editText(bore)).toBe('Took Solid 2 out')
     expect(scanEditFigure(bore)).toBe('−42.4 mm³')
-    expect(scanEditText({ ...bore, op: 'add', volume: 3 })).toBe('Added Solid 2')
+    expect(editText({ ...bore, op: 'add', volume: 3 })).toBe('Added Solid 2')
     expect(scanEditFigure({ ...bore, op: 'add', volume: 3 })).toBe('+3.0 mm³')
-    expect(scanEditText({ ...bore, op: 'intersect' })).toBe('Kept what Solid 2 shares')
-    expect(scanEditText({ kind: 'offset', distance: 0.1, maxMove: 0.17 })).toBe('Expanded by 0.1 mm')
+    expect(editText({ ...bore, op: 'intersect' })).toBe('Kept what Solid 2 shares')
+    expect(editText({ kind: 'offset', distance: 0.1, maxMove: 0.17 })).toBe('Expanded by 0.1 mm')
     expect(scanEditFigure({ kind: 'offset', distance: 0.1, maxMove: 0.17 })).toBe('+0.100 mm')
-    expect(scanEditText({ kind: 'offset', distance: -0.25, maxMove: 0.3, region: 400 })).toBe('Shrank a marked region by 0.25 mm')
+    expect(editText({ kind: 'offset', distance: -0.25, maxMove: 0.3, region: 400 })).toBe('Shrank a marked region by 0.25 mm')
     expect(scanEditFigure({ kind: 'offset', distance: -0.25, maxMove: 0.3, region: 400 })).toBe('−0.250 mm')
     const hollow = { kind: 'shell' as const, mode: 'hollow' as const, thickness: 2, triangles: 1800, cavities: 1, volume: 2118.44 }
-    expect(scanEditText(hollow)).toBe('Hollowed with a 2 mm wall')
+    expect(editText(hollow)).toBe('Hollowed with a 2 mm wall')
     expect(scanEditFigure(hollow)).toBe('−2118.4 mm³')
     const thick = { kind: 'shell' as const, mode: 'thicken' as const, thickness: 1.5, side: 'both' as const, triangles: 4000 }
-    expect(scanEditText(thick)).toBe('Thickened 1.5 mm to both sides')
-    expect(scanEditText({ ...thick, side: 'in' })).toBe('Thickened 1.5 mm inward')
-    expect(scanEditText({ ...thick, side: 'out' })).toBe('Thickened 1.5 mm outward')
+    expect(editText(thick)).toBe('Thickened 1.5 mm to both sides')
+    expect(editText({ ...thick, side: 'in' })).toBe('Thickened 1.5 mm inward')
+    expect(editText({ ...thick, side: 'out' })).toBe('Thickened 1.5 mm outward')
     expect(scanEditFigure(thick)).toBe('+4,000 △')
   })
 

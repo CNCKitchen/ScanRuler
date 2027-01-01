@@ -47,6 +47,8 @@ import type { DistanceSurface } from './hollow'
 import { defaultBreakSpeck, findBreak, type BreakReport } from './breakSurface'
 import { extendRim, type ExtendReport } from './extendRim'
 import { MAX_STRETCH, thickenMesh } from './offset'
+import { MessageError, type Words } from '../../../src/i18n'
+import { msg } from '../words'
 
 export interface TrimSettings {
   /** How much deeper in the body than its surface the scan must lie to be
@@ -130,17 +132,17 @@ const PROPS = 4
  * not a solid.
  */
 export function prepareBody(wasm: ManifoldToplevel, body: Triangles, name?: string): PreparedBody {
-  const notClosed = `${name ?? 'The body'} did not come out as a closed mesh — is it a solid body, not a surface?`
+  const notClosed = () => new MessageError(name ? msg('mesh.trim.error.bodyOpen.named', { name }) : msg('mesh.trim.error.bodyOpen'))
   const mesh = new wasm.Mesh({ numProp: 3, vertProperties: body.positions, triVerts: body.indices })
   mesh.merge()
   let solid: Manifold
   try {
     solid = new wasm.Manifold(mesh)
   } catch {
-    throw new Error(notClosed)
+    throw notClosed()
   }
   try {
-    if (solid.status() !== 'NoError' || solid.isEmpty()) throw new Error(notClosed)
+    if (solid.status() !== 'NoError' || solid.isEmpty()) throw notClosed()
     const out = solid.getMesh()
     const positions = new Float32Array(out.vertProperties.length / out.numProp * 3)
     for (let v = 0; v < positions.length / 3; v++) {
@@ -167,14 +169,14 @@ export function trimToScan(
   scan: { positions: Float32Array; indices: Uint32Array; vertexCount: number },
   body: PreparedBody,
   settings: TrimSettings,
-  onProgress?: (text: string) => void,
+  onProgress?: (text: Words) => void,
   scanSurface: () => DistanceSurface = () => new NominalSurface(scan.positions, scan.indices),
 ): TrimmedPiece {
   const { depth, offset, flip, marked } = settings
   if (!(offset >= 0) || !Number.isFinite(offset)) throw new Error('The offset from the break must be zero or more.')
   const half = Math.max(offset, MIN_HALF)
 
-  onProgress?.('Finding the break…')
+  onProgress?.(msg('mesh.trim.progress.find'))
   const found = findBreak(scan.positions, scan.indices, scan.vertexCount, body.surface, {
     depth,
     marked,
@@ -182,12 +184,12 @@ export function trimToScan(
   })
   // Out past the body by more than the slab can lean back in: thickening
   // moves a point up to MAX_STRETCH times the distance at a crease.
-  onProgress?.('Carrying the break out past the body…')
+  onProgress?.(msg('mesh.trim.progress.extend'))
   const extended = extendRim(found.positions, found.indices, found.positions.length / 3, body.surface, {
     margin: MAX_STRETCH * half + CLEARANCE,
     deep: found.deep,
   })
-  onProgress?.('Making the break a slab…')
+  onProgress?.(msg('mesh.trim.progress.slab'))
   const { positions: ep, indices: ei } = extended
   // The rim held where it was carried, so the slab's wall stays out of the
   // body (core/offset).
@@ -196,9 +198,9 @@ export function trimToScan(
   const front = new Uint8Array(slab.positions.length / 3)
   for (const w of slab.vertexMap) if (w >= 0) front[w] = 1
 
-  onProgress?.('Cutting the body with the break…')
+  onProgress?.(msg('mesh.trim.progress.cut'))
   const cut = cutBody(wasm, body, { positions: slab.positions, indices: slab.indices, front }, flip)
-  onProgress?.('Reading the mating face against the scan…')
+  onProgress?.(msg('mesh.trim.progress.read'))
   const gap = gapToBreak(cut, found, scanSurface(), half, flip)
   return {
     positions: cut.positions,
@@ -327,17 +329,16 @@ function cutBody(
     const a = keep(new wasm.Manifold(new wasm.Mesh({ numProp: PROPS, vertProperties: withSide(body.positions, () => 0), triVerts: body.indices })))
     const slabMesh = new wasm.Mesh({ numProp: PROPS, vertProperties: withSide(slab.positions, (v) => (slab.front[v] ? 1 : -1)), triVerts: slab.indices })
     slabMesh.merge()
-    const refused = (why: string) =>
-      `Manifold would not take the break as a slab to cut with (${why}). A larger offset can help, or the break smoothed first — Smooth on a marked region.`
+    const refused = (why: string) => new MessageError(msg('mesh.trim.error.slabRefused', { why }))
     let b: Manifold
     try {
       b = keep(new wasm.Manifold(slabMesh))
     } catch (e) {
-      throw new Error(refused(e instanceof Error ? e.message : String(e)))
+      throw refused(e instanceof Error ? e.message : String(e))
     }
-    if (b.status() !== 'NoError' || b.isEmpty()) throw new Error(refused(b.status()))
+    if (b.status() !== 'NoError' || b.isEmpty()) throw refused(b.status())
     const cut = keep(a.subtract(b))
-    if (cut.status() !== 'NoError') throw new Error(`The cut failed (${cut.status()}).`)
+    if (cut.status() !== 'NoError') throw new MessageError(msg('mesh.trim.error.cutFailed', { why: cut.status() }))
 
     const speck = SPECK_SHARE * body.volume
     const kept: Manifold[] = []
@@ -362,10 +363,10 @@ function cutBody(
         else if (Math.abs(s) > 0.01) wall++
       }
       if (wall > 0) {
-        throw new Error('The break, carried out past the body, still ends inside it somewhere — the cut would not go through. Mark the break out to where the part’s surface leaves the body.')
+        throw new MessageError(msg('mesh.trim.error.endsInside'))
       }
       if (ahead > 0 && behind > 0) {
-        throw new Error('The break does not cut the body through: somewhere the body overlaps the part where there is no break to cut it — the scan has a gap there, or the marking stops short. Mark the whole break, out to the body’s edges.')
+        throw new MessageError(msg('mesh.trim.error.notThrough'))
       }
       if ((flip ? ahead : behind) > 0) {
         dropped++
@@ -375,7 +376,7 @@ function cutBody(
       volume += v
     }
     if (kept.length === 0) {
-      throw new Error(flip ? 'Nothing of the body lies on that side of the break — flip the side back.' : 'Nothing of the body lies on the missing piece’s side of the break — flip the side.')
+      throw new MessageError(msg(flip ? 'mesh.trim.error.nothingKept.flipped' : 'mesh.trim.error.nothingKept'))
     }
     const whole = kept.length === 1 ? kept[0] : keep(wasm.Manifold.compose(kept))
     return { ...weldedWithMating(whole.getMesh()), pieces: kept.length, volume, dropped, specks }

@@ -82,11 +82,14 @@ function meshVolume(bodyId: number): number {
 }
 
 describe('kinks in an outline', () => {
-  it('reads joins that turn 0.2° to 5°, line to line and line to arc; not a straight run, a corner, a junction or an angle meant', () => {
+  it('reads joins that turn up to 5°, from 0.06° line to line, 0.01° where an arc meets; not a straight run, a corner, a junction or an angle meant', () => {
     const turn = (deg: number) => [10 + 10 * Math.cos((deg * Math.PI) / 180), 10 * Math.sin((deg * Math.PI) / 180)]
     const kinked = kinkedJoins(sketchOf(line(1, [0, 0], [10, 0]), line(2, [10, 0], turn(2.16))))
     expect(kinked).toEqual([{ pieces: [1, 2], deg: 2.16, at: [10, 0] }])
-    expect(kinkedJoins(sketchOf(line(1, [0, 0], [10, 0]), line(2, [10, 0], turn(0.1))))).toEqual([])
+    // Under 0.06° two lines are one drawn straight (collinearPieces);
+    // between that and 0.2° they were said of nowhere.
+    expect(kinkedJoins(sketchOf(line(1, [0, 0], [10, 0]), line(2, [10, 0], turn(0.03))))).toEqual([])
+    expect(kinkedJoins(sketchOf(line(1, [0, 0], [10, 0]), line(2, [10, 0], turn(0.1))))).toEqual([{ pieces: [1, 2], deg: 0.1, at: [10, 0] }])
     expect(kinkedJoins(sketchOf(line(1, [0, 0], [10, 0]), line(2, [10, 0], turn(10))))).toEqual([])
     expect(kinkedJoins(sketchOf(line(1, [0, 0], [10, 0]), line(2, [10, 0], turn(3)), line(3, [10, 0], [10, 5])))).toEqual([])
     expect(kinkedJoins({ entities: [line(1, [0, 0], [10, 0]), line(2, [10, 0], turn(3))], constraints: [{ id: 5, kind: 'angle', a: 1, b: 2, value: 3 }], nextId: 9 } as unknown as Sketch)).toEqual([])
@@ -99,6 +102,24 @@ describe('kinks in an outline', () => {
     // Tangent: no kink.
     const tangent = { kind: 'arc', id: 2, c: [10, 5], r: 5, start: -Math.PI / 2, sweep: 1 }
     expect(kinkedJoins(sketchOf(line(1, [0, 0], [10, 0]), tangent))).toEqual([])
+  })
+
+  it('reads two arcs joined a tenth of a degree off tangent — as two arcs fitted apart are — and holds them tangent first', async () => {
+    // An R40 arc ending at the top of its circle, and an R300 arc leaving
+    // its end turned 0.1° off the R40's way.
+    const first = { kind: 'arc', id: 1, c: [0, 0], r: 40, start: Math.PI / 4, sweep: Math.PI / 4 }
+    const off = (0.1 * Math.PI) / 180
+    const c2 = [-300 * Math.sin(off), 40 - 300 * Math.cos(off)]
+    const start = Math.atan2(40 - c2[1], -c2[0])
+    const second = { kind: 'arc', id: 2, c: c2, r: 300, start, sweep: 0.2 }
+    expect(kinkedJoins(sketchOf(first, second))).toEqual([{ pieces: [1, 2], deg: 0.1, at: [0, 40] }])
+    // Through a change's answer: the fix holds them tangent.
+    await fresh()
+    const added = await run<A>('reverse.feature.add', { feature: plan('Roof', 30, { entities: [first, second] }), detail: 'none' })
+    expect(added.kinks).toEqual([{ pieces: [1, 2], deg: 0.1, at: [0, 40] }])
+    expect(added.kinkFix).toMatch(/^A join that turns this little \(0\.1°\) was meant to run on: hold it — .*constraints: \[\{ kind: "tangent", a: 1, b: 2 \}\].*a shell or an offset fails at/)
+    await run('reverse.sketch.edit', { sketch: 'Roof', add: { constraints: [{ kind: 'tangent', a: 1, b: 2 }] } })
+    expect(kinkedJoins(pieces('Roof'))).toEqual([])
   })
 
   it('says them once, at any detail, with the fix; rounds at a given radius take them away', async () => {

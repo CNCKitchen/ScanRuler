@@ -15,6 +15,8 @@
 // middle to the corner across it, which the next pass cuts in turn.
 
 import { edgeKey } from '../../../src/core/geometry/openEdges'
+import { MessageError, type Words } from '../../../src/i18n'
+import { msg } from '../words'
 
 /** What a densify did. */
 export interface DensifyReport {
@@ -43,9 +45,9 @@ export function densifyMesh(
   indices: Uint32Array,
   vertexCount: number,
   maxEdge: number,
-  progress?: (text: string) => void,
+  progress?: (text: Words) => void,
 ): { positions: Float32Array; indices: Uint32Array; vertexMap: Int32Array; report: DensifyReport } {
-  if (!(maxEdge > 0)) throw new Error('Give a maximum edge length above zero.')
+  if (!(maxEdge > 0)) throw new MessageError(msg('mesh.densify.error.edge'))
   const trianglesBefore = Math.floor(indices.length / 3)
   // Positions grow by the middles; a typed array doubled as needed.
   let pos = new Float64Array(Math.max(vertexCount * 3 * 2, 64))
@@ -95,8 +97,8 @@ export function densifyMesh(
       made += k + 1
     }
     if (made === n) break
-    if (made > DENSIFY_MAX_TRIANGLES) throw new Error(`Cut that fine the mesh would pass ${(DENSIFY_MAX_TRIANGLES / 1e6).toFixed(0)} million triangles — give a longer maximum edge.`)
-    progress?.(`Densifying — pass ${passes + 1}, ${made.toLocaleString('en-US')} triangles…`)
+    if (made > DENSIFY_MAX_TRIANGLES) throw new MessageError(msg('mesh.densify.error.tooMany', { millions: (DENSIFY_MAX_TRIANGLES / 1e6).toFixed(0) }))
+    progress?.(msg('mesh.densify.progress', { pass: passes + 1, n: made }))
     const out = new Uint32Array(made * 3)
     let o = 0
     const put = (x: number, y: number, z: number) => {

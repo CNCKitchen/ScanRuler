@@ -12,6 +12,7 @@ import { Icon } from './icons'
 import { providersFor } from './RefSelect'
 import { PlaneRefOptions } from './SectionEditor'
 import { typedFigure, useFieldUnits } from './NumberField'
+import { useT } from '../i18n/react'
 
 export function SectionViewKeys({ viewDirection }: { viewDirection: () => Vec3 }) {
   const ref = useSectionView((s) => s.ref)
@@ -25,6 +26,7 @@ export function SectionViewKeys({ viewDirection }: { viewDirection: () => Vec3 }
   const setOffset = useSectionView((s) => s.setOffset)
   const flip = useSectionView((s) => s.flip)
   const elements = useStore((s) => s.elements)
+  const t = useT()
 
   const options = providersFor(['plane', 'axis'], elements, undefined, SECTION_REF_KINDS)
   const frames = sectionViewFrames({ on: true, axis, offset, flipped })
@@ -34,8 +36,8 @@ export function SectionViewKeys({ viewDirection }: { viewDirection: () => Vec3 }
 
   return (
     <div className="keys sectionkeys" data-test="section-view-keys">
-      <label title="What the plane is laid across: a coordinate plane through the part’s middle, or an element with a direction — a plane’s normal, the axis of a cylinder, cone or line, a circle’s normal. The half toward you is taken away.">
-        <span>Across</span>
+      <label title={t('sectionView.across.title')}>
+        <span>{t('sectionView.across')}</span>
         <select
           data-test="section-view-ref"
           value={orphan ? '' : String(ref)}
@@ -44,16 +46,16 @@ export function SectionViewKeys({ viewDirection }: { viewDirection: () => Vec3 }
             if (v) setRef(isWorldAxis(v) ? v : Number(v), viewDirection())
           }}
         >
-          {orphan && <option value="">(deleted element)</option>}
+          {orphan && <option value="">{t('section.ref.deleted')}</option>}
           <PlaneRefOptions options={options} />
         </select>
       </label>
       {/* A plane still square to a coordinate axis has a coordinate, not an
           offset: its Z is what the field holds. */}
-      <label title="Where along its direction the plane lies — drag the arrow on the part, or type it here">
-        <span>{isWorldAxis(ref) && tilt === 0 ? ref.toUpperCase() : 'Offset'}</span>
+      <label title={t('sectionView.offset.title')}>
+        <span>{isWorldAxis(ref) && tilt === 0 ? ref.toUpperCase() : t('sectionView.offset')}</span>
         <input
-          type="number"
+          type="number" lang="en"
           step="any"
           data-test="section-view-offset"
           // Re-keyed on the value, so the arrow dragged on the part types
@@ -77,15 +79,15 @@ export function SectionViewKeys({ viewDirection }: { viewDirection: () => Vec3 }
         <button
           data-test="section-view-square"
           onClick={() => setRef(ref)}
-          title="The rings have tilted the plane off what it was laid across — turn it square again"
+          title={t('sectionView.square.title')}
         >
-          Square
+          {t('section.square')}
           <span className="tilt">{tilt.toFixed(1)}°</span>
         </button>
       )}
-      <button data-test="section-view-flip" onClick={flip} title="Take away the other half instead">
+      <button data-test="section-view-flip" onClick={flip} title={t('sectionView.flip.title')}>
         <Icon name="flip" size={16} />
-        Flip
+        {t('sectionView.flip')}
       </button>
     </div>
   )

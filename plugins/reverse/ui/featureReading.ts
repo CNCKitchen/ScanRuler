@@ -144,7 +144,7 @@ export function bodyFeatureReading(f: Exclude<Feature, { kind: 'sketch' | 'extru
       return { text: `${Math.round(f.angleDeg * 100) / 100}° · ${f.faces.length} face${f.faces.length === 1 ? '' : 's'}`, title: `${f.faces.length} face${f.faces.length === 1 ? '' : 's'} of ${names(f.body)} leaned ${f.angleDeg}° about ${f.neutral.kind === 'face' ? faceText(f.neutral.face) : describePlaneRef(f.neutral, ctx, units)}: ${f.faces.map(faceText).join('; ')}` }
     case 'moveFace': {
       const sign = `${f.offset >= 0 ? '+' : '−'}${len(Math.abs(f.offset))}`
-      if (f.faces.length !== 1) return { text: `${sign} · ${f.faces.length} faces`, title: `${f.faces.length} faces of ${names(f.body)} offset by ${len(f.offset)} — the flat ones along their outward normals, the round ones in radius: ${f.faces.map(faceText).join('; ')}` }
+      if (f.faces.length !== 1) return { text: `${sign} · ${f.faces.length} faces`, title: `${f.faces.length} faces of ${names(f.body)} offset by ${len(f.offset)} — cylinders in radius, the rest along their outward normals: ${f.faces.map(faceText).join('; ')}` }
       const face = f.faces[0]
       return { text: sign, title: `${faceText(face)} of ${names(f.body)} ${face.kind === 'cylinder' ? `resized by ${len(f.offset)} in radius` : `moved ${len(Math.abs(f.offset))} ${f.offset >= 0 ? 'outward' : 'inward'} along its normal`}` }
     }

@@ -8,6 +8,7 @@ import { fitCirclePoints, flatPoint } from '../src/core/flat/fit'
 import { distanceToFit, elementNear, nearestCenter } from '../src/core/flat/snap'
 import type { FlatFit, Vec2 } from '../src/core/flat/types'
 import { useFlat } from '../src/state/flatStore'
+import { english } from '../src/i18n'
 
 /** A hole of radius 2 mm at `c`, as the fit through four points on its rim. */
 const hole = (c: Vec2): FlatFit =>
@@ -42,8 +43,8 @@ describe('the circle through centres', () => {
 
   it('numbers the slots past its three and closes up behind one taken out', () => {
     const m = flatMethod('flat-circle-centers')
-    expect(flatSlotLabel(m, 0)).toBe('Center 1')
-    expect(flatSlotLabel(m, 4)).toBe('Center 5')
+    expect(english(flatSlotLabel(m, 0))).toBe('Center 1')
+    expect(english(flatSlotLabel(m, 4))).toBe('Center 5')
     expect(flatConstructRefs(m, [1, null, 3, 4, 5])).toEqual([1, 3, 4, 5])
     expect(flatConstructRefs(m, [1, null, 3])).toEqual([1, 3, null])
     // A fixed construction keeps its slots where they are.

@@ -17,6 +17,7 @@ import { EDGE_MIN_FEATURE_MM } from '../../core/flat/edges'
 import type { Vec3 } from '../../core/types'
 import { requireMeasureFree, showWorkspace, waitFor } from './common'
 import { round4 } from '../../core/round'
+import { english } from '../../i18n'
 import type { SectionPictureInput, SectionPictureModel, SheetAxis } from '../../app/sectionPicture'
 
 /** A plane through an axis, as section.cut takes it: the axis an element's
@@ -107,7 +108,7 @@ const cut: Command<{ across: ElementRef | RadialIn; offset?: number; name?: stri
       if (!sectionDraftReady(d)) {
         throw new CommandError(
           'failed',
-          d?.message ?? (kind === 'shadow' ? 'The scan casts no shadow on that plane — seen along its normal it has no area (a sheet edge-on).' : 'The plane misses the scan — there is nothing to cut there.'),
+          english(d?.message ?? (kind === 'shadow' ? 'The scan casts no shadow on that plane — seen along its normal it has no area (a sheet edge-on).' : 'The plane misses the scan — there is nothing to cut there.')),
         )
       }
       const id = useStore.getState().commitSection()
@@ -181,7 +182,7 @@ const get: Command<{ section: number | string; chains?: number[]; space?: 'sheet
       const s = useStore.getState().sections.find((x) => x.id === id)
       return s?.cut || s?.message ? s : null
     }, 'the section to be cut', 60_000)
-    if (!sec.cut) throw new CommandError('failed', sec.message ?? 'The section has no cut.')
+    if (!sec.cut) throw new CommandError('failed', english(sec.message ?? 'The section has no cut.'))
     const cut = sec.cut
     const flat = projectCut(cut, sec.frame)
     const count = cut.offsets.length - 1
@@ -574,7 +575,7 @@ const render: Command<{ section?: number | string; plane?: PlaneIn; offsets?: nu
         const s = useStore.getState().sections.find((x) => x.id === id)
         return s?.cut || s?.message ? s : null
       }, 'the section to be cut', 60_000)
-      if (!sec.cut) throw new CommandError('failed', sec.message ?? 'The section has no cut.')
+      if (!sec.cut) throw new CommandError('failed', english(sec.message ?? 'The section has no cut.'))
       sheet = turnedUp({ id: sec.id, name: sec.name, origin: sec.frame.origin, normal: sec.frame.normal, basisU: sec.frame.basisU, basisV: sec.frame.basisV }, up)
       flat = projectCut(sec.cut, sheet).points
     }

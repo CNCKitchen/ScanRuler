@@ -2,7 +2,8 @@
 // The Mesh Tools workspace in the 3D viewport: the scan reduced for CAD, the
 // wrap Wrap made with its bridges tinted, the
 // islands Remove islands would take, the rims Fill holes would close — a
-// click on a hole's ring fills that hole — the cap a cut would close the
+// click on a hole's ring fills that hole — the round holes and bosses Hole
+// size found, a click choosing one, the cap a cut would close the
 // part with, the part's mirror image Mirror would make, the part as Stretch
 // would leave it, the units Magic extend found tinted on the part, the solids Boolean and Trim to scan are offered, and the piece
 // Trim to scan made. One layer of the SceneManager (src/viewer/sceneLayers.ts),
@@ -26,6 +27,9 @@ import { paintField, type Colormap, type FieldScale } from '../../../src/core/fi
 import type { SectionFrame } from '../../../src/core/section/frame'
 import type { Vec3 } from '../../../src/core/types'
 import { unstretch } from '../core/stretch'
+import type { Bore } from '../core/bores'
+import { t as onScreen } from '../../../src/i18n'
+import { msg } from '../words'
 
 /** The islands a removal would take: a warning orange, unlit, so it stands
  *  off the scan's grey under every scheme. */
@@ -76,6 +80,15 @@ const PATTERN_STEP_PX = 40
 /** At most this many stretches where a cut may go are drawn. */
 const PATTERN_VALID_MAX = 8
 
+/** Hole size's bores: a strong green that stands off the scan's grey-blue
+ *  under every scheme, nearly opaque — and the one under the cursor or
+ *  chosen in orange, solid, the tag beside it the same. */
+const BORE_COLOR = 0x00c853
+const BORE_TINT = 0.9
+const BORE_LIT_COLOR = 0xff6d00
+/** How near a bore's wall, on screen, a click still takes it, px. */
+const BORE_PICK_PX = 6
+
 /** Where the wrap bridges an opening rather than lying on the part: an amber
  *  that reads as surface made, not as a warning — and none of the
  *  markings' colours. */
@@ -119,6 +132,17 @@ export class MeshScene {
   private holeCentres: Float32Array | null = null
   private hoveredHole: number | null = null
   private holeHighlight: THREE.Points | null = null
+  /** Hole size's bores, each wall drawn tinted, and the tag naming the
+   *  diameter of the one under the cursor or chosen — see setBores. */
+  private bores: {
+    list: Bore[]
+    group: THREE.Group
+    walls: THREE.Mesh[]
+    label: (index: number) => string
+    tag: CSS2DObject
+  } | null = null
+  private hoveredBore = -1
+  private chosenBore = -1
   /** The cap a cut would close the part with, and the stretches of it that
    *  would stay open — see setCutCap. */
   private cutCap: THREE.Group | null = null
@@ -181,6 +205,9 @@ export class MeshScene {
   /** A click on a hole's ring — see setHoles — by its place in the list of
    *  middles the holes were marked with. */
   onHolePick: ((index: number) => void) | null = null
+  /** A click on one of Hole size's bores — see setBores — by its place in
+   *  the list. */
+  onBorePick: ((index: number) => void) | null = null
   /** A click on one of the solids Boolean is offered, by its key. */
   onSolidPick: ((key: string) => void) | null = null
   /** A click on the part as Stretch would leave it: the point clicked, taken
@@ -234,6 +261,12 @@ export class MeshScene {
           this.onHolePick?.(hole)
           return true
         }
+        if (this.bores) {
+          const bore = this.boreAt(x, y)
+          if (bore < 0) return false
+          this.onBorePick?.(bore)
+          return true
+        }
         if (!this.onSolidPick) return false
         const solid = this.solidAt(x, y)
         if (solid === null) return false
@@ -252,6 +285,16 @@ export class MeshScene {
             this.host.setCursor(hole !== null ? 'pointer' : '')
           }
           return hole !== null
+        }
+        // A bore's wall lights under the cursor, its diameter beside it.
+        if (this.bores) {
+          const bore = at ? this.boreAt(at.x, at.y) : -1
+          if (bore !== this.hoveredBore) {
+            this.hoveredBore = bore
+            this.dressBores()
+            this.host.setCursor(bore >= 0 ? 'pointer' : '')
+          }
+          return bore >= 0
         }
         if (this.booleanSolids.length === 0 || !this.onSolidPick) return false
         const solid = at ? this.solidAt(at.x, at.y) : null
@@ -340,6 +383,7 @@ export class MeshScene {
         this.disposePiece()
         this.disposeIslands()
         this.disposeHoles()
+        this.disposeBores()
         this.disposeCutCap()
         this.disposeMirror()
         this.disposeStretch()
@@ -880,6 +924,149 @@ export class MeshScene {
   }
 
   /**
+   * Tint Hole size's bores on the part — `walls`, nine floats a triangle in
+   * scan coordinates, `offsets` saying where each bore's triangles start —
+   * or take them away with null. The one under the cursor and the one
+   * chosen are drawn strong, the tag beside them naming the diameter as
+   * `label` writes it; a click on one is reported through onBorePick.
+   */
+  setBores(bores: { bores: Bore[]; walls: Float32Array; offsets: Uint32Array; label: (index: number) => string } | null): void {
+    this.disposeBores()
+    if (bores && bores.bores.length > 0) {
+      const group = new THREE.Group()
+      const walls = bores.bores.map((_, k) => {
+        const geometry = new THREE.BufferGeometry()
+        geometry.setAttribute('position', new THREE.BufferAttribute(bores.walls.slice(bores.offsets[k] * 9, bores.offsets[k + 1] * 9), 3))
+        const wall = new THREE.Mesh(
+          geometry,
+          // Over the scan triangles it lies on.
+          new THREE.MeshBasicMaterial({
+            color: BORE_COLOR,
+            side: THREE.DoubleSide,
+            transparent: true,
+            depthWrite: false,
+            polygonOffset: true,
+            polygonOffsetFactor: -2,
+            polygonOffsetUnits: -2,
+          }),
+        )
+        wall.renderOrder = 4
+        group.add(wall)
+        return wall
+      })
+      const holder = document.createElement('div')
+      holder.className = 'bore-tag'
+      holder.dataset.test = 'bore-tag'
+      const tag = new CSS2DObject(holder)
+      tag.visible = false
+      group.add(tag)
+      this.bores = { list: bores.bores, group, walls, label: bores.label, tag }
+      this.host.partGroup.add(group)
+      this.dressBores()
+    }
+    this.host.requestHover()
+    this.host.invalidate()
+  }
+
+  /** The bore chosen in the panel, by its place in the list — −1 for none. */
+  setBoreChoice(index: number): void {
+    if (index === this.chosenBore) return
+    this.chosenBore = index
+    this.dressBores()
+  }
+
+  /** Each wall as strong as it is wanted, and the tag at the one under the
+   *  cursor — else the one chosen. */
+  private dressBores(): void {
+    const b = this.bores
+    if (!b) return
+    b.walls.forEach((wall, k) => {
+      const lit = k === this.hoveredBore || k === this.chosenBore
+      const material = wall.material as THREE.MeshBasicMaterial
+      material.color.setHex(lit ? BORE_LIT_COLOR : BORE_COLOR)
+      material.opacity = lit ? 1 : BORE_TINT
+      // The lit one over the others where they meet: a counterbore's floor
+      // edge, a hole in a boss.
+      wall.renderOrder = lit ? 5 : 4
+    })
+    const shown = this.hoveredBore >= 0 ? this.hoveredBore : this.chosenBore
+    const bore = shown >= 0 && shown < b.list.length ? b.list[shown] : null
+    b.tag.visible = bore !== null
+    if (bore) {
+      // At the end of the wall the axis points to: where it meets the face
+      // round it, beside the opening rather than inside the part.
+      const [cx, cy, cz] = bore.center
+      const [ax, ay, az] = bore.axis
+      const h = bore.length / 2
+      b.tag.position.set(cx + ax * h, cy + ay * h, cz + az * h)
+      b.tag.element.textContent = b.label(shown)
+    }
+    this.host.invalidate()
+  }
+
+  /**
+   * The bore under a client point, −1 for none: the one whose wall the
+   * part is clicked on, within a few pixels of it — else, a click into an
+   * opening, the narrowest bore the ray passes through before it meets the
+   * part, so a click into a counterbore's hole takes the hole, not the
+   * counterbore round it.
+   */
+  private boreAt(clientX: number, clientY: number): number {
+    const b = this.bores
+    if (!b) return -1
+    const pad = BORE_PICK_PX * this.host.worldPerPixel()
+    const hit = this.host.pickScan(clientX, clientY)
+    if (hit) {
+      let best = -1
+      let bestOff = Infinity
+      b.list.forEach((bore, k) => {
+        const [px, py, pz] = hit.point
+        const dx = px - bore.center[0], dy = py - bore.center[1], dz = pz - bore.center[2]
+        const z = dx * bore.axis[0] + dy * bore.axis[1] + dz * bore.axis[2]
+        const rho = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - z * z))
+        const off = Math.abs(rho - bore.radius)
+        if (off < Math.max(pad, 0.05 * bore.radius) && Math.abs(z) <= bore.length / 2 + pad && off < bestOff) {
+          best = k
+          bestOff = off
+        }
+      })
+      if (best >= 0) return best
+    }
+    // The ray in the scan's frame.
+    this.host.setPickRay(clientX, clientY)
+    this.host.partGroup.updateMatrixWorld(true)
+    const inverse = this.host.partGroup.matrixWorld.clone().invert()
+    const ray = this.host.raycaster.ray.clone().applyMatrix4(inverse)
+    ray.direction.normalize()
+    const far = this.host.scanDistanceAt(clientX, clientY)
+    let best = -1
+    let bestR = Infinity
+    b.list.forEach((bore, k) => {
+      const t = enterCylinder(ray, bore, pad)
+      if (t === null || (far !== null && t > far + pad)) return
+      if (bore.radius < bestR) {
+        best = k
+        bestR = bore.radius
+      }
+    })
+    return best
+  }
+
+  private disposeBores(): void {
+    if (this.hoveredBore >= 0) this.host.setCursor('')
+    this.hoveredBore = -1
+    const b = this.bores
+    if (!b) return
+    for (const wall of b.walls) {
+      wall.geometry.dispose()
+      ;(wall.material as THREE.Material).dispose()
+    }
+    b.tag.element.remove()
+    this.host.partGroup.remove(b.group)
+    this.bores = null
+  }
+
+  /**
    * The cap a cut would close the part with — nine floats a triangle, from
    * the worker's own cut (core/cut cutPreview) — and the stretches of the cut
    * it would leave open, six floats an edge, in scan coordinates; nulls take
@@ -1117,11 +1304,11 @@ export class MeshScene {
       material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, this.patternUniforms)
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vPatPos;')
+          .replace('#include <common>', '#include <common>\nvarying vec3 vPatPos;') // i18n-ok: shader source
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPatPos = position;')
         shader.fragmentShader = shader.fragmentShader
           .replace(
-            '#include <common>',
+            '#include <common>', // i18n-ok: shader source
             `#include <common>
 varying vec3 vPatPos;
 uniform vec3 uPatOrigin;
@@ -1136,7 +1323,7 @@ uniform vec2 uPatValid[${PATTERN_VALID_MAX}];
 uniform vec3 uPatColor;`,
           )
           .replace(
-            '#include <color_fragment>',
+            '#include <color_fragment>', // i18n-ok: shader source
             `#include <color_fragment>
 {
   float s = dot(vPatPos - uPatOrigin, uPatDir);
@@ -1211,7 +1398,7 @@ uniform vec3 uPatColor;`,
         const button = document.createElement('button')
         button.type = 'button'
         button.textContent = by > 0 ? '+' : '−'
-        button.title = by > 0 ? 'One unit more (+)' : 'One unit fewer (−)'
+        button.title = onScreen.words(msg(by > 0 ? 'mesh.view.pattern.more' : 'mesh.view.pattern.less'))
         button.dataset.test = by > 0 ? 'pattern-stage-more' : 'pattern-stage-less'
         // The label layer takes no pointer events, and a press on the
         // button is not one on the stage beneath it.
@@ -1271,7 +1458,7 @@ uniform vec3 uPatColor;`,
     for (const s of p.buttons) {
       const x = Math.round(s.by * ux * PATTERN_STEP_PX)
       const y = Math.round(s.by * uy * PATTERN_STEP_PX)
-      const placed = `translate(-50%, -50%) translate(${x}px, ${y}px)`
+      const placed = `translate(-50%, -50%) translate(${x}px, ${y}px)` // i18n-ok: a CSS transform
       if (placed !== s.placed) {
         s.button.style.transform = placed
         s.placed = placed
@@ -1631,4 +1818,42 @@ export interface StretchShown {
   dir: Vec3
   at: number
   amount: number
+}
+
+/** How far along `ray` — its direction a unit — it enters the solid
+ *  cylinder of a bore, grown by `pad` all round; null where it misses. */
+function enterCylinder(ray: THREE.Ray, bore: Bore, pad: number): number | null {
+  const [ax, ay, az] = bore.axis
+  const o = ray.origin, d = ray.direction
+  const wx = o.x - bore.center[0], wy = o.y - bore.center[1], wz = o.z - bore.center[2]
+  const wa = wx * ax + wy * ay + wz * az
+  const da = d.x * ax + d.y * ay + d.z * az
+  const px = wx - wa * ax, py = wy - wa * ay, pz = wz - wa * az
+  const qx = d.x - da * ax, qy = d.y - da * ay, qz = d.z - da * az
+  const r = bore.radius + pad
+  const h = bore.length / 2 + pad
+  let lo = -Infinity, hi = Infinity
+  // Between its ends.
+  if (Math.abs(da) < 1e-12) {
+    if (Math.abs(wa) > h) return null
+  } else {
+    const t1 = (-h - wa) / da, t2 = (h - wa) / da
+    lo = Math.min(t1, t2)
+    hi = Math.max(t1, t2)
+  }
+  // Within its round.
+  const A = qx * qx + qy * qy + qz * qz
+  const B = 2 * (px * qx + py * qy + pz * qz)
+  const C = px * px + py * py + pz * pz - r * r
+  if (A < 1e-12) {
+    if (C > 0) return null
+  } else {
+    const disc = B * B - 4 * A * C
+    if (disc < 0) return null
+    const root = Math.sqrt(disc)
+    lo = Math.max(lo, (-B - root) / (2 * A))
+    hi = Math.min(hi, (-B + root) / (2 * A))
+  }
+  if (lo > hi || hi < 0) return null
+  return Math.max(lo, 0)
 }

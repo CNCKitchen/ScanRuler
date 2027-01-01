@@ -10,20 +10,9 @@ import { useId, useRef, useState } from 'react'
 import { MESH_EXPORT_FORMATS, type MeshFormat } from '../core/exportMesh'
 import type { DisplayUnits } from '../core/units'
 import { useUnits } from '../app/useUnits'
+import { useT } from '../i18n/react'
 import { useDismiss } from './useDismiss'
 import { useOpenUp } from './useOpenUp'
-
-const FORMAT_LABEL: Record<MeshFormat, string> = {
-  stl: 'STL in millimetres',
-  'stl-in': 'STL in inches',
-  '3mf': '3MF',
-}
-
-const FORMAT_TITLE: Record<MeshFormat, string> = {
-  stl: 'Binary STL in millimetres — every program reads it; the file does not say its units',
-  'stl-in': 'Binary STL in inches, every vertex divided by 25.4 — for a program that reads an STL as inches; the file does not say its units',
-  '3mf': '3MF — says it is in millimetres, keeps the part’s colours; slicers and most mesh editors read it',
-}
 
 /** The formats in the order offered: the STL in the display units first. */
 function formatsFor(units: DisplayUnits): readonly MeshFormat[] {
@@ -31,7 +20,7 @@ function formatsFor(units: DisplayUnits): readonly MeshFormat[] {
 }
 
 export function ExportMeshButton({
-  label = 'Export mesh',
+  label,
   testId,
   disabled,
   title,
@@ -49,6 +38,7 @@ export function ExportMeshButton({
 }) {
   const [open, setOpen] = useState(false)
   const units = useUnits()
+  const t = useT()
   const menuId = useId()
   useDismiss(open, () => setOpen(false), { outside: `[data-menu="${menuId}"]` })
   const list = useRef<HTMLDivElement>(null)
@@ -68,13 +58,13 @@ export function ExportMeshButton({
         onClick={() => setOpen((o) => !o)}
         title={title}
       >
-        {label} <i aria-hidden>▾</i>
+        {label ?? t('exportMesh.label')} <i aria-hidden>▾</i>
       </button>
       {open && !disabled && (
         <div className={'picklist' + (up ? ' up' : '')} role="menu" ref={list}>
           {formatsFor(units).map((f) => (
-            <button key={f} type="button" role="menuitem" className="pickoption" data-test={`${testId}-${f}`} title={FORMAT_TITLE[f]} onClick={() => choose(f)}>
-              {FORMAT_LABEL[f]}
+            <button key={f} type="button" role="menuitem" className="pickoption" data-test={`${testId}-${f}`} title={t(`exportMesh.${f}.title`)} onClick={() => choose(f)}>
+              {t(`exportMesh.${f}`)}
             </button>
           ))}
         </div>

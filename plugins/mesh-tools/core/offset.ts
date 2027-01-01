@@ -44,6 +44,8 @@ import { meanEdgeLength, vertexNormals } from './smooth'
 import { across, cornersOf, faceGeometry, nextCorner, rimPoints } from './meshCorners'
 import { evenMove, normalPasses, smoothedNormals } from './evenMove'
 import { type Clearance, mendFolds } from './mendFolds'
+import { MessageError, type Words } from '../../../src/i18n'
+import { msg } from '../words'
 export { MAX_STRETCH } from './evenMove'
 
 export interface OffsetSettings {
@@ -112,14 +114,14 @@ export function offsetMesh(
   indices: Uint32Array,
   vertexCount: number,
   settings: OffsetSettings,
-  onProgress?: (text: string) => void,
+  onProgress?: (text: Words) => void,
   surface?: () => DistanceSurface,
 ): EditedMesh & { report: OffsetReport } {
   const d = settings.distance
   if (!Number.isFinite(d) || d === 0) throw new Error('The distance must not be zero.')
   const triangles = indices.length / 3
   const region = settings.region ?? null
-  if (region && region.length === 0) throw new Error('Nothing is marked — mark the surface to move on the part first.')
+  if (region && region.length === 0) throw new MessageError(msg('mesh.offset.error.noMark'))
 
   const { normals, angles } = faceGeometry(positions, indices)
   // The triangles that move: all of them, or those with every corner marked
@@ -135,10 +137,10 @@ export function offsetMesh(
         count++
       }
     }
-    if (count === 0) throw new Error('No triangle is marked all round — mark more of the surface to move.')
+    if (count === 0) throw new MessageError(msg('mesh.offset.error.noTriangle'))
   } else moves.fill(1)
 
-  onProgress?.(d > 0 ? 'Expanding the surface…' : 'Shrinking the surface…')
+  onProgress?.(msg(d > 0 ? 'mesh.offset.progress.expand' : 'mesh.offset.progress.shrink'))
   const { offsets, corners } = cornersOf(indices, vertexCount)
   const facing = smoothedNormals(normals, indices, offsets, corners, normalPasses(positions, indices, d))
   // Each point of the moving surface and its move, from the moving faces
@@ -351,12 +353,12 @@ export function thickenMesh(
   vertexCount: number,
   thickness: number,
   side: ThickenSide,
-  onProgress?: (text: string) => void,
+  onProgress?: (text: Words) => void,
   surface?: () => DistanceSurface,
   holdRim = false,
 ): EditedMesh & { report: ThickenReport } {
   if (!(thickness > 0) || !Number.isFinite(thickness)) throw new Error('The thickness must be more than zero.')
-  onProgress?.('Thickening the surface…')
+  onProgress?.(msg('mesh.offset.progress.thicken'))
   const triangles = indices.length / 3
   const { normals, angles } = faceGeometry(positions, indices)
   const { offsets, corners } = cornersOf(indices, vertexCount)

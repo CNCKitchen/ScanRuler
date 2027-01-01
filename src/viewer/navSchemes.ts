@@ -8,6 +8,8 @@
 // Shared with meshStep (github.com/CNCKitchen/meshStep) so that both tools
 // navigate identically — one muscle memory across the whole toolchain.
 
+import { msg, type Words } from '../i18n'
+
 export type NavAction = 'orbit' | 'pan' | 'zoom'
 
 /** Pointer `buttons` bitmask values (MouseEvent.buttons). */
@@ -35,7 +37,7 @@ export interface ControlScheme {
    *  holding it, which orbits) flips the rest of the middle-drag to zoom. */
   catiaZoomTick?: boolean
   /** Short "how to move" line shown under the dropdown in the settings dialog. */
-  hint: string
+  hint: Words
 }
 
 // Button/modifier assignments verified against each tool's official docs
@@ -44,8 +46,8 @@ export interface ControlScheme {
 export const SCHEMES: ControlScheme[] = [
   {
     id: 'cnckitchen',
-    label: 'CNC Kitchen',
-    hint: 'left-drag orbit · right-drag pan · scroll zoom',
+    label: 'CNC Kitchen', // i18n-ok: a product's name
+    hint: msg('nav.scheme.cnckitchen.hint'),
     bindings: [
       { buttons: LMB, action: 'orbit' },
       { buttons: RMB, action: 'pan' },
@@ -53,9 +55,9 @@ export const SCHEMES: ControlScheme[] = [
   },
   {
     id: 'fusion',
-    label: 'Autodesk Fusion',
+    label: 'Autodesk Fusion', // i18n-ok: a product's name
     wheelZoomsOut: true,
-    hint: 'Shift+middle orbit · middle pan · scroll zoom (up = out)',
+    hint: msg('nav.scheme.fusion.hint'),
     bindings: [
       { buttons: MMB, shift: true, action: 'orbit' },
       { buttons: MMB, action: 'pan' },
@@ -64,9 +66,9 @@ export const SCHEMES: ControlScheme[] = [
   },
   {
     id: 'inventor',
-    label: 'Autodesk Inventor',
+    label: 'Autodesk Inventor', // i18n-ok: a product's name
     wheelZoomsOut: true,
-    hint: 'Shift+middle orbit · middle pan · scroll zoom (up = out)',
+    hint: msg('nav.scheme.inventor.hint'),
     bindings: [
       { buttons: MMB, shift: true, action: 'orbit' },
       { buttons: MMB, action: 'pan' },
@@ -74,8 +76,8 @@ export const SCHEMES: ControlScheme[] = [
   },
   {
     id: 'bambu',
-    label: 'Bambu Studio / Orca / Prusa',
-    hint: 'left-drag orbit · right-drag pan · scroll zoom',
+    label: 'Bambu Studio / Orca / Prusa', // i18n-ok: a product's name
+    hint: msg('nav.scheme.bambu.hint'),
     bindings: [
       { buttons: LMB, action: 'orbit' },
       { buttons: RMB, action: 'pan' },
@@ -85,7 +87,7 @@ export const SCHEMES: ControlScheme[] = [
   {
     id: 'blender',
     label: 'Blender',
-    hint: 'middle orbit · Shift+middle pan · scroll zoom',
+    hint: msg('nav.scheme.blender.hint'),
     bindings: [
       { buttons: MMB, action: 'orbit' },
       { buttons: MMB, shift: true, action: 'pan' },
@@ -96,7 +98,7 @@ export const SCHEMES: ControlScheme[] = [
     id: 'catia',
     label: 'CATIA',
     catiaZoomTick: true,
-    hint: 'middle pan · middle+hold left/right orbit · middle+click left/right then drag zoom',
+    hint: msg('nav.scheme.catia.hint'),
     bindings: [
       { buttons: MMB, action: 'pan' },
       { buttons: MMB | LMB, action: 'orbit' },
@@ -107,7 +109,7 @@ export const SCHEMES: ControlScheme[] = [
   {
     id: 'freecad',
     label: 'FreeCAD',
-    hint: 'middle pan · middle+left orbit · scroll zoom',
+    hint: msg('nav.scheme.freecad.hint'),
     bindings: [
       { buttons: MMB, action: 'pan' },
       { buttons: MMB | LMB, action: 'orbit' },
@@ -116,9 +118,9 @@ export const SCHEMES: ControlScheme[] = [
   },
   {
     id: 'nx',
-    label: 'Siemens NX',
+    label: 'Siemens NX', // i18n-ok: a product's name
     wheelZoomsOut: true,
-    hint: 'middle orbit · Shift+middle pan · Ctrl+middle zoom · scroll (up = out)',
+    hint: msg('nav.scheme.nx.hint'),
     bindings: [
       { buttons: MMB, action: 'orbit' },
       { buttons: MMB, shift: true, action: 'pan' },
@@ -130,7 +132,7 @@ export const SCHEMES: ControlScheme[] = [
   {
     id: 'onshape',
     label: 'Onshape',
-    hint: 'right-drag orbit · middle pan · scroll zoom',
+    hint: msg('nav.scheme.onshape.hint'),
     bindings: [
       { buttons: RMB, action: 'orbit' },
       { buttons: MMB, action: 'pan' },
@@ -140,7 +142,7 @@ export const SCHEMES: ControlScheme[] = [
   {
     id: 'rhino',
     label: 'Rhino',
-    hint: 'right-drag orbit · Shift+right pan · Ctrl+right zoom',
+    hint: msg('nav.scheme.rhino.hint'),
     bindings: [
       { buttons: RMB, action: 'orbit' },
       { buttons: RMB, shift: true, action: 'pan' },
@@ -151,7 +153,7 @@ export const SCHEMES: ControlScheme[] = [
   {
     id: 'sketchup',
     label: 'SketchUp',
-    hint: 'middle orbit · Shift+middle pan · scroll zoom',
+    hint: msg('nav.scheme.sketchup.hint'),
     bindings: [
       { buttons: MMB, action: 'orbit' },
       { buttons: MMB, shift: true, action: 'pan' },
@@ -159,8 +161,8 @@ export const SCHEMES: ControlScheme[] = [
   },
   {
     id: 'solidedge',
-    label: 'Solid Edge',
-    hint: 'middle orbit · Shift+middle pan · Alt+middle zoom',
+    label: 'Solid Edge', // i18n-ok: a product's name
+    hint: msg('nav.scheme.solidedge.hint'),
     bindings: [
       { buttons: MMB, action: 'orbit' },
       { buttons: MMB, shift: true, action: 'pan' },
@@ -171,7 +173,7 @@ export const SCHEMES: ControlScheme[] = [
     id: 'solidworks',
     label: 'SolidWorks',
     wheelZoomsOut: true,
-    hint: 'middle orbit · Ctrl+middle pan · Shift+middle zoom · scroll (up = out)',
+    hint: msg('nav.scheme.solidworks.hint'),
     bindings: [
       { buttons: MMB, action: 'orbit' },
       { buttons: MMB, ctrl: true, action: 'pan' },
@@ -181,7 +183,7 @@ export const SCHEMES: ControlScheme[] = [
   {
     id: 'tinkercad',
     label: 'Tinkercad',
-    hint: 'right-drag orbit · middle pan · scroll zoom',
+    hint: msg('nav.scheme.tinkercad.hint'),
     bindings: [
       { buttons: RMB, action: 'orbit' },
       { buttons: LMB, ctrl: true, action: 'orbit' },

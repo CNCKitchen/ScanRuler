@@ -7,13 +7,17 @@ import { useShallow } from 'zustand/react/shallow'
 import { useStore } from '../../../../src/state/store'
 import { useLength } from '../../../../src/app/useUnits'
 import { InfoDot } from '../../../../src/ui/InfoDot'
+import type { Words } from '../../../../src/i18n'
 import { patternAxes, patternCutOf, patternFoundOf } from '../../app/patternSetup'
+import { patternAxisWords } from '../../core/pattern'
 import { useMeshTools } from '../../state/meshStore'
+import { msg } from '../../words'
+import { useT } from '../../useT'
 import { ProgressBar } from '../ProgressBar'
 
 /** "X, Y or Z" — the directions the search names when it finds nothing. */
-function orList(names: readonly string[]): string {
-  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`
+function orList(names: readonly string[]): Words {
+  return names.length <= 1 ? (names[0] ?? '') : msg('mesh.extend.or', { first: names.slice(0, -1).join(', '), last: names[names.length - 1] })
 }
 
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0')
@@ -40,7 +44,8 @@ export function MagicExtendTool({ ready, busy, onExtend }: { ready: boolean; bus
     })),
   )
   const progress = useStore((s) => s.progress)
-  const statusText = useStore((s) => s.statusText)
+  const t = useT()
+  const statusText = t.words(useStore((s) => s.statusText))
   const len = useLength()
   const found = patternFoundOf(m)
   const others = (m.patternSurvey?.found ?? []).filter((f) => f !== found)
@@ -54,97 +59,79 @@ export function MagicExtendTool({ ready, busy, onExtend }: { ready: boolean; bus
   return (
     <div className="group" data-test="pattern-tool">
       <div className="sec-head">
-        Magic extend
-        <InfoDot title="Magic extend">
-          <p>
-            A part made of a repeating unit gets units added or taken out: a row of nine pen
-            holders becomes eleven or eight, a lid rack of ten fins becomes twelve — without going
-            back to CAD. The ends stay as they are.
-          </p>
-          <p>
-            The tool finds the repeat itself: the direction, the pitch, and the stretch of the part
-            that repeats. The units are tinted on the part and the cut is outlined. Choose how many
-            units to put in under <b>Units</b> — negative takes them out — and the part is shown as it
-            will be, the new units tinted stronger. The + and − beside the arrows on the cut do the
-            same. Drag an arrow on the cut, or click the part, to move the cut; it snaps to where the
-            part is the same a pitch further on, and <b>Reset</b> puts it back where the search placed
-            it. Once the units are in, the tool is put down.
-          </p>
-          <p>
-            It looks along X, Y and Z — after a datum alignment, the datum’s — and along the part’s
-            own axes where those lie at an angle, for a unit repeated in a straight line, the same in
-            every copy. The part must be closed. The edit is made on the edited copy;{' '}
-            <b>Ctrl+Z</b> puts it back.
-          </p>
+        {t('mesh.extend.name')}
+        <InfoDot title={t('mesh.extend.name')}>
+          <p>{t('mesh.extend.info.what')}</p>
+          <p>{t.rich('mesh.extend.info.how')}</p>
+          <p>{t.rich('mesh.extend.info.where')}</p>
         </InfoDot>
       </div>
 
       {m.patternStatus === 'running' && (
-        <ProgressBar testId="pattern-progress" fraction={progress} text={statusText || 'Searching the part…'} />
+        <ProgressBar testId="pattern-progress" fraction={progress} text={statusText || t('mesh.extend.searching')} />
       )}
       {m.patternStatus === 'failed' && (
         <p className="warnnote" data-test="pattern-failed">
-          {m.patternError}{' '}
+          {m.patternError === null ? null : t.words(m.patternError)}{' '}
           <button data-test="pattern-retry" onClick={m.retrySurvey}>
-            Retry
+            {t('mesh.extend.retry')}
           </button>
         </p>
       )}
       {m.patternStatus === 'ready' && !found && (
         <p className="hint" data-test="pattern-none">
-          No repeating unit found along {orList(patternAxes().map((a) => a.name))}. Magic extend looks for a unit repeated in a
-          straight line, the same in every copy.
+          {t('mesh.extend.none', { axes: orList(patternAxes().map((a) => a.name)) })}
         </p>
       )}
 
       {m.patternStatus === 'ready' && found && cut !== null && length !== null && (
         <>
           <p className="pattern-found" data-test="pattern-found">
-            Repeats along <b>{found.name}</b> every <b>{len.fmt(found.pitch, 2)}</b> — about {found.units} units
+            {t.rich('mesh.extend.found', { axis: patternAxisWords(found.name), pitch: len.fmt(found.pitch, 2), units: found.units })}
           </p>
           {others.length > 0 && (
             <div className="pattern-also" data-test="pattern-also">
               {others.map((f) => (
                 <button key={f.name} data-test="pattern-also-dir" disabled={busy} onClick={() => m.setPatternAlong(f.name)}>
-                  Also repeats along {f.name} ({len.fmt(f.pitch, 2)})
+                  {t('mesh.extend.also', { axis: patternAxisWords(f.name), pitch: len.fmt(f.pitch, 2) })}
                 </button>
               ))}
             </div>
           )}
 
           <div className="pattern-units" data-test="pattern-units">
-            <span>Units</span>
+            <span>{t('mesh.extend.units')}</span>
             {m.patternPending && <span className="spinner" />}
-            <button data-test="pattern-less" disabled={busy || count <= lowest} title="One unit fewer (−)" onClick={() => step(-1)}>
+            <button data-test="pattern-less" disabled={busy || count <= lowest} title={t('mesh.extend.less.title')} onClick={() => step(-1)}>
               −
             </button>
             <output data-test="pattern-count">{signed(count)}</output>
-            <button data-test="pattern-more" disabled={busy || count >= highest} title="One unit more (+)" onClick={() => step(1)}>
+            <button data-test="pattern-more" disabled={busy || count >= highest} title={t('mesh.extend.more.title')} onClick={() => step(1)}>
               +
             </button>
           </div>
 
           <div className="kv pattern-cut" data-test="pattern-cut">
-            <span className="name">Cut at {found.name}</span>
+            <span className="name">{t('mesh.extend.cut', { axis: patternAxisWords(found.name) })}</span>
             <b>{len.fmt(cut, 2)}</b>
             <button
               data-test="pattern-cut-reset"
               disabled={busy || m.patternAtAuto}
-              title="Put the cut back where the search placed it"
+              title={t('mesh.extend.cut.reset.title')}
               onClick={m.resetPatternAt}
             >
-              Reset
+              {t('common.reset')}
             </button>
           </div>
           <div className="kv" data-test="pattern-reach">
-            <span className="name">Part along {found.name}</span>
+            <span className="name">{t('mesh.extend.reach', { axis: patternAxisWords(found.name) })}</span>
             <b>
               {len.fmt(length, 2)} → {len.fmt(length + count * found.pitch, 2)}
             </b>
           </div>
           {m.patternError && (
             <p className="warnnote" data-test="pattern-error">
-              {m.patternError}
+              {t.words(m.patternError)}
             </p>
           )}
 
@@ -158,17 +145,17 @@ export function MagicExtendTool({ ready, busy, onExtend }: { ready: boolean; bus
             {m.editing ? (
               <>
                 <span className="spinner" />
-                {count > 0 ? 'Extending…' : 'Removing…'}
+                {count > 0 ? t('mesh.extend.extending') : t('mesh.extend.removing')}
               </>
             ) : count < 0 ? (
-              'Remove'
+              t('mesh.extend.remove')
             ) : (
-              'Extend'
+              t('mesh.extend.run')
             )}
           </button>
           {ready && count === 0 && (
             <p className="hint" data-test="pattern-hint">
-              Units are tinted on the part. Drag the arrows on the cut to move it, and use + and − beside them — or here — for units to add or take out.
+              {t('mesh.extend.hint')}
             </p>
           )}
         </>

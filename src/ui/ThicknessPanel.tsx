@@ -17,6 +17,7 @@ import { useLength } from '../app/useUnits'
 import { lengthInputText } from '../core/units'
 import { ProbeList } from './ProbeList'
 import { ScaleControls } from './ScaleControls'
+import { useT } from '../i18n/react'
 
 export function ThicknessPanel({
   onOpenScan,
@@ -33,7 +34,7 @@ export function ThicknessPanel({
   // Only what the panel shows and sets: the store is also written when a map
   // lands (stats, histogram, mapVersion), none of which this panel reads, and
   // the actions are stable, so picking them costs no re-render.
-  const t = useThickness(
+  const th = useThickness(
     useShallow((s) => ({
       bands: s.bands,
       clearProbes: s.clearProbes,
@@ -64,132 +65,106 @@ export function ThicknessPanel({
   )
   // Lengths are held in millimetres and shown in the units shown.
   const len = useLength()
+  const t = useT()
   const pulse = usePulse('measure-thickness')
 
-  const busy = scanBusy || t.status === 'running'
+  const busy = scanBusy || th.status === 'running'
   const ready = Boolean(scanName)
 
   return (
     <aside className="panel">
       <div className="group">
         <div className="sec-head">
-          Model
-          <InfoDot title="The scan">
-            <p>
-              The part as scanned — an <b>STL</b>, <b>PLY</b> or <b>OBJ</b> in millimetres.
-              Nothing else is needed here: wall thickness is a property of the part itself, so
-              there is no reference model and no alignment step.
-            </p>
-            <p>Drop it anywhere in the window. Nothing is uploaded.</p>
+          {t('thickness.model')}
+          <InfoDot title={t('thickness.model.info.title')}>
+            <p>{t.rich('thickness.model.info.part')}</p>
+            <p>{t('thickness.model.info.drop')}</p>
           </InfoDot>
         </div>
         <ModelSlot
           role="Scan"
           name={scanName}
-          detail={`${scanTriangles.toLocaleString('en-US')} triangles`}
+          detail={t('count.triangles', { n: scanTriangles })}
           dotColor="#8b9099"
           busy={busy}
           onOpen={onOpenScan}
         />
-        {!scanName && <p className="hint">Drop it anywhere in the window.</p>}
+        {!scanName && <p className="hint">{t('model.dropHint')}</p>}
       </div>
 
       <div className="group">
-        <div className="sec-head">Measurement</div>
+        <div className="sec-head">{t('thickness.measurement')}</div>
         <label className="field">
           <span>
-            Method
-            <InfoDot title="How thickness is measured">
-              <p>
-                <b>Ray along the normal</b> fires a ray straight into the material at each point
-                and takes how far it travels before it comes out the far side. Simple, and it is
-                what most tools mean by wall thickness.
-              </p>
-              <p>
-                <b>Sphere across the wall</b> places a sphere halfway along that ray and grows it
-                until it touches. It can never read longer than the ray and usually reads shorter,
-                because it is not tied to the ray's direction: it finds a wedge square across, and
-                the width of a block rather than the diagonal its corner points down.
-              </p>
-              <p>
-                Neither is wrong — the ray answers “how far through here”, the sphere answers “how
-                much material is actually there”.
-              </p>
+            {t('thickness.method')}
+            <InfoDot title={t('thickness.method.info.title')}>
+              <p>{t.rich('thickness.method.info.ray')}</p>
+              <p>{t.rich('thickness.method.info.sphere')}</p>
+              <p>{t('thickness.method.info.neither')}</p>
             </InfoDot>
           </span>
           <select
             data-test="thickness-method"
-            value={t.method}
+            value={th.method}
             disabled={busy}
-            onChange={(e) => t.setMethod(e.target.value as 'ray' | 'sphere')}
+            onChange={(e) => th.setMethod(e.target.value as 'ray' | 'sphere')}
           >
-            <option value="ray">Ray along the normal</option>
-            <option value="sphere">Sphere across the wall</option>
+            <option value="ray">{t('thickness.method.ray')}</option>
+            <option value="sphere">{t('thickness.method.sphere')}</option>
           </select>
         </label>
 
         <NumberField
-          label="Max. thickness"
+          label={t('thickness.max')}
           testId="thickness-max"
-          value={t.maxThickness}
+          value={th.maxThickness}
           step={1}
           min={0.001}
           kind="length"
           disabled={busy}
-          onCommit={t.setMaxThickness}
+          onCommit={th.setMaxThickness}
           hint={
             <>
-              <p>Where the search stops. Nothing thicker than this is measured.</p>
-              <p>
-                A point with nothing behind it inside this distance is left unmeasured rather than
-                reported, which is what keeps a ray escaping through an open rim from coming back
-                as a wall the length of the part.
-              </p>
+              <p>{t('thickness.max.hint.stop')}</p>
+              <p>{t('thickness.max.hint.unmeasured')}</p>
             </>
           }
         />
 
-        {t.method === 'ray' && (
+        {th.method === 'ray' && (
           <>
             <label className="field">
               <span>
-                Rays
-                <InfoDot title="Rays">
-                  <p>
-                    A single ray along the normal reads the wall square-on, which over-reads
-                    wherever the surface is not parallel to the one behind it — a chamfer, a
-                    tapered rib, the inside of a corner.
-                  </p>
-                  <p>
-                    Spreading extra rays through a cone around the normal and keeping the shortest
-                    finds the true way across instead. More rays cost measurement time.
-                  </p>
+                {t('thickness.rays')}
+                <InfoDot title={t('thickness.rays')}>
+                  <p>{t('thickness.rays.info.single')}</p>
+                  <p>{t('thickness.rays.info.cone')}</p>
                 </InfoDot>
               </span>
               <select
                 data-test="thickness-rays"
-                value={t.coneRays}
+                value={th.coneRays}
                 disabled={busy}
-                onChange={(e) => t.setConeRays(Number(e.target.value))}
+                onChange={(e) => th.setConeRays(Number(e.target.value))}
               >
                 {CONE_CHOICES.map((c) => (
                   <option key={c.rays} value={c.rays}>
-                    {c.label}
+                    {t(c.label)}
                   </option>
                 ))}
               </select>
             </label>
-            {t.coneRays > 0 && (
+            {th.coneRays > 0 && (
               <NumberField
-                label="Max. opening angle"
+                label={t('thickness.cone.angle')}
                 testId="thickness-cone-angle"
-                value={t.coneAngleDeg}
+                value={th.coneAngleDeg}
                 step={5}
                 min={0}
                 unit="°"
                 disabled={busy}
-                onCommit={t.setConeAngle}
-                hint="How far off the normal the cone of rays may look for a shorter way across the wall."
+                onCommit={th.setConeAngle}
+                hint={t('thickness.cone.angle.hint')}
               />
             )}
           </>
@@ -200,140 +175,124 @@ export function ThicknessPanel({
             type="checkbox"
             data-test="thickness-facing"
             disabled={busy}
-            checked={t.normalDeviationDeg !== null}
-            onChange={(e) => t.setNormalDeviation(e.target.checked ? 60 : null)}
+            checked={th.normalDeviationDeg !== null}
+            onChange={(e) => th.setNormalDeviation(e.target.checked ? 60 : null)}
           />
-          <span>Far surface must face back</span>
-          <InfoDot title="Far surface must face back">
-            <p>
-              A surface nearly edge-on to the ray is a rib the ray is running alongside, or the rim
-              of an open scan — not the far side of a wall.
-            </p>
-            <p>
-              With this on, such a hit is stepped over and the search carries on behind it, so the
-              wall reported is the one a caliper would find.
-            </p>
+          <span>{t('thickness.facing')}</span>
+          <InfoDot title={t('thickness.facing')}>
+            <p>{t('thickness.facing.info.rib')}</p>
+            <p>{t('thickness.facing.info.on')}</p>
           </InfoDot>
         </label>
-        {t.normalDeviationDeg !== null && (
+        {th.normalDeviationDeg !== null && (
           <NumberField
-            label="Max. deviation of normals"
+            label={t('thickness.facing.normals')}
             testId="thickness-normal-deviation"
-            value={t.normalDeviationDeg}
+            value={th.normalDeviationDeg}
             step={5}
             min={0}
             unit="°"
             disabled={busy}
-            onCommit={(v) => t.setNormalDeviation(v)}
-            hint="How far the surface a ray lands on may be from squarely facing it and still count as the other side of the wall. Anything beyond this is stepped over."
+            onCommit={(v) => th.setNormalDeviation(v)}
+            hint={t('thickness.facing.normals.hint')}
           />
         )}
 
         <button
           className={pulse ? 'primary block pulse' : 'primary block'}
           data-test="measure-thickness"
-          data-confirm={t.status === 'ready' ? undefined : 1}
+          data-confirm={th.status === 'ready' ? undefined : 1}
           disabled={!ready || busy}
           onClick={onMeasure}
         >
-          {t.status === 'running' ? (
+          {th.status === 'running' ? (
             <>
               <span className="spinner" />
-              Measuring…
+              {t('thickness.measuring')}
             </>
-          ) : t.status === 'ready' ? (
-            'Measure again'
+          ) : th.status === 'ready' ? (
+            t('thickness.measure.again')
           ) : (
-            'Measure wall thickness'
+            t('thickness.measure')
           )}
         </button>
-        <p className="hint">Everything above shapes the search, so changing it means measuring again.</p>
-        {t.message && <p className="alarmtext">{t.message}</p>}
+        <p className="hint">{t('thickness.measure.hint')}</p>
+        {th.message && <p className="alarmtext">{t.words(th.message)}</p>}
       </div>
 
-      {t.status === 'ready' && (
+      {th.status === 'ready' && (
         <>
           <div className="group">
             <div className="sec-head">
-              Colour scale
-              <InfoDot title="Colour scale">
-                <p>
-                  Red is thin, blue is thick. Both ends default to the spread of this part, so the
-                  first map you see uses the full range of colour on the walls it actually found.
-                </p>
-                <p>
-                  Anything past either end is drawn in a dark cap, so a wall beyond the scale
-                  cannot be mistaken for one sitting exactly on it.
-                </p>
-                <p>
-                  Moving the ends only re-paints — nothing here is re-measured, and nothing above
-                  changes.
-                </p>
+              {t('thickness.scale')}
+              <InfoDot title={t('thickness.scale')}>
+                <p>{t('thickness.scale.info.colours')}</p>
+                <p>{t('thickness.scale.info.caps')}</p>
+                <p>{t('thickness.scale.info.repaint')}</p>
               </InfoDot>
             </div>
             <NumberField
-              label="Thin end"
+              label={t('thickness.scale.low')}
               testId="thickness-low"
-              value={t.low}
+              value={th.low}
               step={0.1}
               min={0}
               kind="length"
-              onCommit={t.setLow}
-              hint="Wall thickness at the bottom of the scale — the red end. Anything thinner is drawn in a dark red cap."
+              onCommit={th.setLow}
+              hint={t('thickness.scale.low.hint')}
             />
             <NumberField
-              label="Thick end"
+              label={t('thickness.scale.high')}
               testId="thickness-high"
-              value={t.high}
+              value={th.high}
               step={0.1}
               min={0.001}
               kind="length"
-              onCommit={t.setHigh}
-              hint="Wall thickness at the top of the scale — the blue end. Anything thicker is drawn in a dark blue cap."
+              onCommit={th.setHigh}
+              hint={t('thickness.scale.high.hint')}
             />
             <ScaleControls
-              bands={t.bands}
-              onBands={t.setBands}
-              showHistogram={t.showHistogram}
-              onShowHistogram={t.setShowHistogram}
+              bands={th.bands}
+              onBands={th.setBands}
+              showHistogram={th.showHistogram}
+              onShowHistogram={th.setShowHistogram}
               histogramTestId="toggle-thickness-histogram"
             />
           </div>
 
           <div className="group">
-            <div className="sec-head">Minimum wall</div>
+            <div className="sec-head">{t('thickness.min')}</div>
             <NumberField
-              label="Thinner than"
+              label={t('thickness.limit')}
               testId="thickness-limit"
-              value={t.limit}
+              value={th.limit}
               step={0.1}
               min={0.0001}
               kind="length"
-              onCommit={t.setLimit}
+              onCommit={th.setLimit}
               hint={
                 <>
                   <p>
-                    The wall the <b>under {lengthInputText(t.limit, len.units)} {len.word()}</b> figure below the scale counts.
+                    {t.rich('thickness.limit.hint.wall', {
+                      limit: `${lengthInputText(th.limit, len.units)} ${len.word()}`,
+                    })}
                   </p>
-                  <p>
-                    It is a tally only and does not change the colours. Set the thin end of the
-                    scale to the same number if you want the map itself to call it out.
-                  </p>
+                  <p>{t('thickness.limit.hint.tally')}</p>
                 </>
               }
             />
           </div>
 
           <ProbeList
-            probes={t.probes}
+            probes={th.probes}
             rowTestId="thickness-probe-row"
             format={(v) => len.fmt(v, 3, { bare: true })}
-            onRemove={t.removeProbe}
-            onClear={t.clearProbes}
+            onRemove={th.removeProbe}
+            onClear={th.clearProbes}
           />
 
           <div className="divider" />
-          <CopyButton className="block" label="Copy report" onCopy={onCopy} />
+          <CopyButton className="block" label={t('deviation.copyReport')} onCopy={onCopy} />
         </>
       )}
     </aside>

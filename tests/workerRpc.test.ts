@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { WorkerRpc } from '../src/core/workerRpc'
+import { WorkerRpc, WorkerStopped } from '../src/core/workerRpc'
 import { MeshWorkerClient } from '../src/core/workerClient'
 import { unreadableSource } from '../src/core/sourceFile'
 import { EdgeClient } from '../src/core/flat/edgeClient'
@@ -78,6 +78,41 @@ describe('worker lifecycle', () => {
     expect(worker.terminated).toBe(true)
     expect(useTaskActivity.getState().tasks).toEqual({})
     await expect(rpc.request({ requestId: 3 })).rejects.toThrow('unavailable')
+  })
+  it('stops the work in hand without calling it a failure', async () => {
+    const worker = new FakeWorker()
+    const rpc = new WorkerRpc(() => worker as unknown as Worker, 'Test worker')
+    const failures: string[] = []
+    rpc.onFailure = (message) => failures.push(message)
+    const open = rpc.request({ requestId: 1 })
+    rpc.stop()
+    await expect(open).rejects.toBeInstanceOf(WorkerStopped)
+    expect(worker.terminated).toBe(true)
+    expect(failures).toEqual([])
+    expect(useTaskActivity.getState().tasks).toEqual({})
+    rpc.dispose()
+  })
+  it('starts the mesh worker again with the scan and the plugins’ models after a stop', async () => {
+    vi.stubGlobal('Worker', FakeWorker)
+    const client = new MeshWorkerClient()
+    client.restoreState = () => ({ scan: { name: 'scan.obj', file: new Blob([new Uint8Array([1])]), crease: { mode: 'off', angleDeg: 30 }, transform: null }, nominal: null })
+    const restored: string[] = []
+    client.onRestore(async (channel) => {
+      await channel.call('plugin-x', 'reinstate', null)
+      restored.push('plugin-x')
+    })
+    const long = client.pluginCall('plugin-x', 'long', null)
+    await tick()
+    const stopped = client.stop()
+    await expect(long).rejects.toBeInstanceOf(WorkerStopped)
+    await tick()
+    const replacement = FakeWorker.instances[1]
+    replacement.answer('loaded')
+    await tick()
+    expect(replacement.messages.map((m) => m.type)).toEqual(['load', 'plugin'])
+    replacement.onmessage!({ data: { type: 'plugin-ok', requestId: replacement.messages[1].requestId, result: null } })
+    await stopped
+    expect(restored).toEqual(['plugin-x'])
   })
   it('settles unreadable replies and cleans up synchronous clone failures', async () => {
     const worker = new FakeWorker()

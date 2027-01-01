@@ -35,6 +35,8 @@ import { surveyPieces, withoutTriangles } from './pieces'
 import { round125 } from './reduce'
 import { meanEdgeLength } from './smooth'
 import { triangleAreaSum } from '../../../src/core/geometry/centroid'
+import { MessageError } from '../../../src/i18n'
+import { msg } from '../words'
 
 /** The body a break is found in: signed closest points on its surface,
  *  negative inside — NominalSurface — and its bounding box. */
@@ -144,19 +146,14 @@ export function findBreak(
 
   const clipped = clipBelow(positions, indices, vertexCount, field, cutAway)
   if (clipped.indices.length === 0) {
-    throw new Error(
-      marked
-        ? // units-ok: built in the worker, also the agent's answer
-          `Nothing marked lies more than ${depth} mm inside the body — mark the break where the body reaches into the part.`
-        : // units-ok: built in the worker, also the agent's answer
-          `The scan nowhere lies more than ${depth} mm inside the body — is the body in place over the break, reaching into the part?`,
-    )
+    // units-ok: built in the worker, also the agent's answer
+    throw new MessageError(msg(marked ? 'mesh.trim.error.markedShallow' : 'mesh.trim.error.scanShallow', { depth: `${depth} mm` }))
   }
   const count = clipped.positions.length / 3
   const survey = surveyPieces(clipped.positions, clipped.indices, count, minPiece)
   if (survey.islands === survey.pieces) {
     // units-ok: built in the worker, also the agent's answer
-    throw new Error(`What lies more than ${depth} mm inside the body is only specks, none ${minPiece} mm across — is the body in place over the break?`)
+    throw new MessageError(msg('mesh.trim.error.specks', { depth: `${depth} mm`, size: `${minPiece} mm` }))
   }
   let mesh: { positions: Float32Array; indices: Uint32Array; vertexMap: Int32Array } = clipped
   if (survey.islands > 0) {

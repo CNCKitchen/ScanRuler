@@ -16,17 +16,30 @@ import { meshToolsSession } from './app/meshToolsSession'
 import { describeMesh } from './app/meshReadout'
 import { patternStepped } from './app/patternSetup'
 import './ui/mesh-tools.css'
+import { msg } from './words'
 
-const REDUCE_STEP: HintStep = { target: 'reduce-mesh', text: 'Part loaded — reduce the mesh' }
+const REDUCE_STEP: HintStep = { target: 'reduce-mesh', text: msg('mesh.hint.reduce') }
+
+/** The settings whose change in the panel is a step of the undo history,
+ *  each named by its own entry (mesh.history.<action>). */
+const SETTING_ACTIONS = [
+  'setTolerance', 'setMaxTriangles', 'setPieceSize', 'setCutRef', 'setCutOffset', 'setCutKeep', 'setCutCap', 'setMirrorRef', 'setMirrorOffset', 'setMirrorKeep', 'setMirrorMode',
+  'setStretchRef', 'setStretchAt', 'setStretchAmount', 'setStretchScope', 'setStretchPiece',
+  'setPatternAlong', 'setPatternAt', 'resetPatternAt', 'setPatternCount',
+  'setHoleSize', 'setFillMode', 'setSmoothScope', 'setSmoothSize', 'setSmoothLimit', 'setSmoothEdges', 'setOffsetScope',
+  'setOffsetDirection', 'setOffsetDistance', 'setBoolOp', 'toggleBoolSolid', 'setBoolSolids', 'setTrimSolid', 'toggleTrimSolid',
+  'setTrimOffset', 'setTrimDepth', 'setTrimFlip', 'setShellThickness', 'setShellSide', 'setScaleFactor', 'setScaleMinWall', 'setScaleMinTopBottom',
+  'setScaleGrow', 'setWrapGap', 'setWrapGrow', 'setWrapEdges', 'setBoreMode',
+] as const
 
 const plugin: ScanRulerPlugin = {
   id: 'mesh-tools',
-  name: 'Mesh Tools',
+  name: msg('mesh.tab.label'),
   workspace: {
     // The id the workspace has always had: project files saved in it say so.
     id: 'mesh',
-    label: 'Mesh Tools',
-    title: 'Clean the scan up — islands, holes, scatter — expand, shrink or hollow it, and reduce it to a light mesh for CAD held within a tolerance you set',
+    label: msg('mesh.tab.label'),
+    title: msg('mesh.tab.title'),
     icon: 'wsMesh',
     order: 20,
     // Two steps deep: the app's own, the scan, then a reduction — walked
@@ -35,6 +48,22 @@ const plugin: ScanRulerPlugin = {
       const reduced = useMeshTools((s) => s.report !== null || s.tool !== 'reduce' || reductionApplied(s))
       const busy = useMeshTools((s) => s.status === 'running' || s.editing)
       return { step: reduced ? 'done' : REDUCE_STEP, busy }
+    },
+    // A reduction, a wrap, a trim or an edit of the mesh: named on the card
+    // in the middle of the viewport. An edit is read in as a scan, so the
+    // app's card is up for it already; this says what it is doing rather
+    // than "loading".
+    useBusy() {
+      const editing = useMeshTools((s) => s.editing)
+      const editingText = useMeshTools((s) => s.editingText)
+      const reducing = useMeshTools((s) => s.status === 'running')
+      const wrapping = useMeshTools((s) => s.wrapStatus === 'running')
+      const wrapStage = useMeshTools((s) => s.wrapStage)
+      const trimming = useMeshTools((s) => s.trimStatus === 'running')
+      if (editing) return { label: editingText ?? msg('mesh.boolean.working') }
+      if (wrapping) return { label: msg('mesh.wrap.running'), note: wrapStage }
+      if (trimming) return { label: msg('mesh.trim.running') }
+      return reducing ? { label: msg('mesh.status.reducing') } : null
     },
   },
   keyboard: {
@@ -65,6 +94,11 @@ const plugin: ScanRulerPlugin = {
         const next = patternStepped(m, e.key === '+' || e.key === '=' ? 1 : -1)
         if (next === null || m.editing || m.patternStatus !== 'ready') return false
         m.setPatternCount(next)
+        return true
+      }
+      // Escape lets the bore Hole size has chosen go, before the tool.
+      if (e.key === 'Escape' && m.tool === 'bore' && m.boreAt !== null && !m.editing) {
+        m.chooseBore(null)
         return true
       }
       // Escape stops a wrap being worked out.
@@ -104,14 +138,9 @@ const plugin: ScanRulerPlugin = {
       actions: [
         {
           store: useMeshTools,
-          label: 'Mesh Tools',
-          names: ['setTolerance', 'setMaxTriangles', 'setPieceSize', 'setCutRef', 'setCutOffset', 'setCutKeep', 'setCutCap', 'setMirrorRef', 'setMirrorOffset', 'setMirrorKeep', 'setMirrorMode',
-            'setStretchRef', 'setStretchAt', 'setStretchAmount', 'setStretchScope', 'setStretchPiece',
-            'setPatternAlong', 'setPatternAt', 'resetPatternAt', 'setPatternCount',
-            'setHoleSize', 'setFillMode', 'setSmoothScope', 'setSmoothSize', 'setSmoothLimit', 'setSmoothEdges', 'setOffsetScope',
-            'setOffsetDirection', 'setOffsetDistance', 'setBoolOp', 'toggleBoolSolid', 'setBoolSolids', 'setTrimSolid', 'toggleTrimSolid',
-            'setTrimOffset', 'setTrimDepth', 'setTrimFlip', 'setShellThickness', 'setShellSide', 'setScaleFactor', 'setScaleMinWall', 'setScaleMinTopBottom',
-            'setScaleGrow', 'setWrapGap', 'setWrapGrow', 'setWrapEdges'],
+          label: msg('mesh.tab.label'),
+          names: SETTING_ACTIONS,
+          labels: Object.fromEntries(SETTING_ACTIONS.map((name) => [name, msg(`mesh.history.${name}`)])),
         },
       ],
       blocked: () => {

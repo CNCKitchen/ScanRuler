@@ -14,8 +14,9 @@
 // line colour. Here each fragment works out how far it is from the nearest
 // edge of its own triangle and darkens itself there, in the same pass that
 // shades it: no second draw call, no line buffers, one byte per vertex of
-// extra geometry (see core/geometry/wireSlots.ts), and lines that fade out
-// on their own where the triangles get too small to show them.
+// extra geometry (see core/geometry/wireSlots.ts), and lines that run
+// together into an even shade on their own where the triangles get too
+// small to show them.
 
 import * as THREE from 'three'
 
@@ -49,6 +50,18 @@ export function wireUniforms(): WireUniforms {
   return { uWire: { value: 0 } }
 }
 
+/** How many of the canvas's pixels a pixel of the page spans, for every
+ *  material that draws the mesh: the shader measures in the former, and a
+ *  line is meant to be as wide on a dense display as on a plain one. One
+ *  object for all of them — each viewport writes its own ratio before it
+ *  draws (see setWirePixelRatio). */
+const wirePixelRatio = { value: typeof window === 'undefined' ? 1 : Math.min(window.devicePixelRatio || 1, 2) }
+
+/** Tell the mesh lines the pixel ratio of the canvas about to be drawn. */
+export function setWirePixelRatio(ratio: number): void {
+  wirePixelRatio.value = ratio
+}
+
 /** Vertex side: the corner slot comes in as one byte and goes out as its
  *  one-hot form in two vec4s, which the rasteriser then interpolates into the
  *  fragment's barycentric weights. */
@@ -56,34 +69,73 @@ const WIRE_GLSL_VERTEX = 'attribute float wireSlot;\nvarying vec4 vWireA;\nvaryi
 const WIRE_GLSL_VERTEX_BODY = `vWireA = step( abs( vec4( wireSlot ) - vec4( 0.0, 1.0, 2.0, 3.0 ) ), vec4( 0.5 ) );
 	vWireB = step( abs( vec4( wireSlot ) - vec4( 4.0, 5.0, 6.0, 7.0 ) ), vec4( 0.5 ) );`
 
+/** Half the width of a mesh line, in pixels of the page: an edge is drawn
+ *  from the triangles on both sides of it, so a line is twice this wide. */
+export const WIRE_HALF_WIDTH = 0.25
+/** The narrowest half a line is drawn at, in pixels of the canvas, before
+ *  it is drawn fainter instead: a line one pixel of the display wide. That
+ *  is the finest there is — narrower and it is grey however dark it is
+ *  drawn — and it keeps the mesh well under the edges a workspace draws over
+ *  it (a pixel and a half of the page and up), so with both on those edges
+ *  still stand out. */
+export const WIRE_HALF_WIDTH_MIN = 0.5
+/** The most of a dense mesh's surface its lines may take, and what is left
+ *  of that once the triangles are smaller than a pixel — see wireEdge. */
+export const WIRE_COVER = 0.5
+export const WIRE_COVER_FAR = 0.3
+
 /**
  * Fragment side. A corner's weight falls to zero along the edge opposite it,
- * and the screen-space derivative of that weight says how many pixels one
- * unit of it spans — so weight over derivative is the distance to that edge
- * in pixels, and the least of them over the three corners is the distance to
- * the nearest edge. The slots this triangle does not use are zero everywhere
- * with no derivative at all, and are pushed out of the running.
+ * and the length of its screen-space gradient says how many pixels one unit
+ * of it spans — so weight over gradient is the distance to that edge in
+ * pixels, and the least of them over the three corners is the distance to
+ * the nearest edge. The length of the gradient, not fwidth: fwidth adds the
+ * two axes' rates and overstates a slanted edge's by up to √2, which drew a
+ * diagonal line that much thinner than one along an axis. The slots this
+ * triangle does not use are zero everywhere with no gradient at all, and are
+ * pushed out of the running.
  *
- * The same derivative gives the triangle's size on screen. Where it is down
- * to a couple of pixels the lines would cover the face, so they fade out
- * instead: from a distance a dense scan stays a shaded part, and the mesh
- * comes up as the view zooms in.
+ * The same gradients give the triangle's size on screen: each is one over a
+ * height of the triangle in pixels. Its size is read off the largest height
+ * (the least gradient) — a third of it is the radius of the circle inside an
+ * even triangle — so a long thin triangle out of CAD counts as long, not as
+ * thin. A band of half the line's width along all three edges covers about
+ * twice that half width over that radius of the triangle. Where the lines
+ * would cover more of the face than WIRE_COVER they are drawn narrower, down
+ * to WIRE_HALF_WIDTH_MIN, and dark all the way: a faint line reads as a
+ * grey wash over the part, not as an edge. Only past that are they drawn
+ * fainter, so the part darkens no further however small the triangles get:
+ * from further off the lines run together into an even shade —
+ * WIRE_COVER_FAR once a triangle is under a pixel — and neither vanish nor
+ * turn a dense scan black.
  */
 const WIRE_GLSL_PREAMBLE = `uniform float uWire;
+uniform float uWirePixelRatio;
 varying vec4 vWireA;
 varying vec4 vWireB;
+vec4 wireRate( vec4 w ) {
+	vec4 x = dFdx( w );
+	vec4 y = dFdy( w );
+	return sqrt( x * x + y * y );
+}
 vec4 wirePixels( vec4 w, vec4 d ) {
 	return mix( vec4( 1.0e4 ), w / max( d, 1.0e-7 ), step( 1.0e-7, d ) );
 }
 float wireEdge() {
-	vec4 dA = fwidth( vWireA );
-	vec4 dB = fwidth( vWireB );
+	vec4 dA = wireRate( vWireA );
+	vec4 dB = wireRate( vWireB );
 	vec4 pA = wirePixels( vWireA, dA );
 	vec4 pB = wirePixels( vWireB, dB );
 	float px = min( min( min( pA.x, pA.y ), min( pA.z, pA.w ) ), min( min( pB.x, pB.y ), min( pB.z, pB.w ) ) );
-	float line = 1.0 - smoothstep( 0.0, 0.7, px );
-	float density = max( max( max( dA.x, dA.y ), max( dA.z, dA.w ) ), max( max( dB.x, dB.y ), max( dB.z, dB.w ) ) );
-	return line * ( 1.0 - smoothstep( 0.3, 0.7, density ) );
+	vec4 rA = mix( vec4( 1.0e4 ), dA, step( 1.0e-7, dA ) );
+	vec4 rB = mix( vec4( 1.0e4 ), dB, step( 1.0e-7, dB ) );
+	float radius = 1.0 / ( 3.0 * max( min( min( min( rA.x, rA.y ), min( rA.z, rA.w ) ), min( min( rB.x, rB.y ), min( rB.z, rB.w ) ) ), 1.0e-7 ) );
+	float most = mix( ${WIRE_COVER.toFixed(2)}, ${WIRE_COVER_FAR.toFixed(2)}, smoothstep( 1.0, 3.0, 1.0 / radius ) );
+	float fits = 0.5 * most * radius;
+	float thinnest = ${WIRE_HALF_WIDTH_MIN.toFixed(2)};
+	float halfWidth = clamp( fits, thinnest, max( ${WIRE_HALF_WIDTH.toFixed(2)} * uWirePixelRatio, thinnest ) );
+	float line = 1.0 - smoothstep( halfWidth - 0.5, halfWidth + 0.5, px );
+	return line * min( 1.0, fits / halfWidth );
 }
 `
 
@@ -111,6 +163,7 @@ export interface ShaderPatch {
  *  of the splices does not matter. */
 export function spliceWireframe(shader: ShaderPatch, uniforms: WireUniforms): void {
   shader.uniforms.uWire = uniforms.uWire
+  shader.uniforms.uWirePixelRatio = wirePixelRatio
   shader.vertexShader =
     WIRE_GLSL_VERTEX +
     shader.vertexShader.replace(

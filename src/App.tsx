@@ -32,7 +32,6 @@ import {
 } from './core/section/frame'
 import { chainBounds, projectCut } from './core/section/slice'
 import { shadowFlatFits } from './core/section/shadow'
-import { elementKindInfo } from './core/elements/kinds'
 import { creationMethod, takesSurface } from './core/elements/construct'
 import { extensionOf, fitWindow, isExtendable, sideValue } from './core/elements/extend'
 import { roleOf } from './core/elements/refs'
@@ -70,7 +69,9 @@ import { FlatPanel } from './ui/FlatPanel'
 import { FlatViewer } from './ui/FlatViewer'
 import type { FlatScene } from './viewer/FlatScene'
 import { MapLegend, type LegendStat } from './ui/MapLegend'
-import { fetchSampleScan } from './app/sampleScan'
+import { fetchSample, fetchSampleScan } from './app/sampleScan'
+import { focus } from './app/focus'
+import type { MeshUnits } from './core/meshUnits'
 import { StartPane, type StartSlot } from './ui/StartPane'
 import { CompareView } from './ui/CompareView'
 import { usePreDeformPreview } from './state/preDeformPreviewStore'
@@ -81,6 +82,8 @@ import { SplitPicker } from './ui/SplitPicker'
 import { MARK_COLOR, mapHeld, useDeviation } from './state/deviationStore'
 import { usePrefs } from './state/prefsStore'
 import { boundLength, useLength } from './app/useUnits'
+import { msg, wordsOf } from './i18n'
+import { useT } from './i18n/react'
 import { lengthInputText, unitWord, type DisplayUnits } from './core/units'
 import { useShell } from './state/shellStore'
 import { useMark } from './state/markStore'
@@ -101,7 +104,7 @@ import { commandRunning } from './commands/activity'
 import { takePairingLink } from './commands/agentLink'
 import { creaseNote } from './app/scanImport'
 import { useFlatSceneSync, type SheetView } from './app/useFlatSceneSync'
-import { buildFlatCsvFile, drawnSummary, flatExportStem, flatReportInput } from './app/flatReport'
+import { buildFlatCsvFile, drawnWords, flatExportStem, flatReportInput } from './app/flatReport'
 import { sheetAlignment, sheetElements, sheetFrame, sheetLoupeActive, sheetNotes, sheetPoseOf, sheetScale } from './app/flatSheet'
 import { HintsProvider, useHintChip } from './app/useHints'
 import { useGlobalShortcuts } from './app/useGlobalShortcuts'
@@ -132,6 +135,7 @@ export default function App() {
 }
 
 function Workbench() {
+  const t = useT()
   const clientRef = useRef<MeshWorkerClient | null>(null)
   if (!clientRef.current) clientRef.current = new MeshWorkerClient()
   const sceneRef = useRef<SceneManager | null>(null)
@@ -163,11 +167,11 @@ function Workbench() {
    *  measurements on the scan in place, which a new scan clears — opening
    *  one let them go without a word (pull request 23, issue 34). An agent
    *  opens through scan.open, whose discard says it. */
-  const openFile = (file: File) =>
-    openScan(file, undefined, () => {
+  const openFile = (file: File, units?: MeshUnits) =>
+    openScan(file, units, () => {
       const s = useStore.getState()
       const held = s.elements.length + s.dimensions.length + s.sections.length
-      return held === 0 || window.confirm(`Opening ${file.name} replaces the scan, and the ${held === 1 ? 'measurement' : `${held} measurements`} on it — elements, dimensions and sections — go with it. Continue?`)
+      return held === 0 || window.confirm(t('stage.replaceScan', { n: held, file: file.name }))
     })
   // In development the viewport, the worker and the Measure store are
   // reachable from the console and the browser checks — nothing in a
@@ -256,9 +260,9 @@ function Workbench() {
           mesh.wireSlots,
           mesh.copyOf,
         )
-        useStore.getState().setStatus(creaseNote(mesh.crease, crease) ?? 'Sharp edges drawn sharp.')
+        useStore.getState().setStatus(creaseNote(mesh.crease, crease) ?? msg('status.crease.sharp'))
       } catch (e) {
-        useStore.getState().setStatus(e instanceof Error ? e.message : String(e))
+        useStore.getState().setStatus(wordsOf(e))
       }
     }, CREASE_SETTLE_MS)
     return () => {
@@ -288,12 +292,12 @@ function Workbench() {
     clearHistory()
   }
 
-  const openImage = (file: File, shouldStart?: () => boolean) => runImport(imports, 'Reading image…', async () => {
+  const openImage = (file: File, shouldStart?: () => boolean) => runImport(imports, msg('flat.app.reading'), async () => {
     const image = await prepareImage(file)
     commitImage(image)
     useShell.getState().setWorkspace('flat')
     void runEdgeDetect()
-    useStore.getState().setStatus(image.pages > 1 ? `Image loaded — page 1 of ${image.pages} of ${file.name}.` : `Image loaded — ${file.name}.`)
+    useStore.getState().setStatus(image.pages > 1 ? msg('flat.app.loaded.page', { pages: image.pages, file: file.name }) : msg('flat.app.loaded', { file: file.name }))
   }, shouldStart)
 
   /** An image the person opens: asked about first when the image sheet holds
@@ -303,7 +307,7 @@ function Workbench() {
       const f = useFlat.getState()
       const sheet = f.subject.kind === 'image' ? f : f.sheets.image
       const held = sheet ? sheet.elements.length + sheet.dimensions.length + sheet.counts.length + sheet.notes.length : 0
-      return held === 0 || window.confirm(`Opening ${file.name} replaces the image, and the ${held === 1 ? 'item' : `${held} items`} measured on it — elements, dimensions, counts and notes — go with it. Continue?`)
+      return held === 0 || window.confirm(t('flat.app.replace', { n: held, file: file.name }))
     })
 
   /** A section laid flat for the 2D sheet: its cut projected into its own
@@ -468,7 +472,7 @@ function Workbench() {
   // The report and the CSV are written in the units shown.
   const handleFlatCopyReport = () => {
     void navigator.clipboard.writeText(buildFlatReport(flatReportInput(usePrefs.getState().units)))
-    useStore.getState().setStatus('2D measurement report copied to the clipboard.')
+    useStore.getState().setStatus(msg('flat.app.copied'))
   }
 
   const handleFlatExportCsv = () => saveBuilt(buildFlatCsvFile(usePrefs.getState().units))
@@ -525,9 +529,8 @@ function Workbench() {
     const input = flatDrawingInput()
     if (!input) return null
     const name = `${flatExportStem()}-sheet.svg`
-    const summary = drawnSummary(input)
     const { buildFlatSvg } = await import('./core/flat/svg')
-    return { name, mimeType: 'image/svg+xml', bytes: textBytes(buildFlatSvg(input)), status: `Sheet exported to ${name} — ${summary}.` }
+    return { name, mimeType: 'image/svg+xml', bytes: textBytes(buildFlatSvg(input)), status: msg('flat.app.export.svg', { name, summary: drawnWords(input) }) }
   }
   const handleFlatExportSvg = () => runExport(async () => saveBuilt(await buildFlatSvgFile()))
 
@@ -544,7 +547,7 @@ function Workbench() {
     const { buildFlatDxf, DXF_EDGE_TOLERANCE } = await import('./core/flat/dxf')
     const tolerance = DXF_EDGE_TOLERANCE[input.unit]
     // The thinning said in the file's units on a sheet in millimetres.
-    const thinned = input.unit === 'px' ? `${tolerance} px` : `${lengthInputText(tolerance, units)} ${unitWord(units)}`
+    const thinned = input.unit === 'px' ? `${tolerance} px` : `${lengthInputText(tolerance, units)} ${unitWord(units)}` // i18n-ok: a figure and its unit
     const dxf = buildFlatDxf({
       ...input,
       origin,
@@ -555,7 +558,7 @@ function Workbench() {
       name,
       mimeType: 'application/dxf',
       bytes: textBytes(dxf),
-      status: `Drawing exported to ${name} — ${drawnSummary(input, input.edgePieces ? '' : `thinned to ${thinned}`, s.showEdges)}.`,
+      status: msg('flat.app.export.dxf', { name, summary: drawnWords(input, input.edgePieces ? '' : thinned, s.showEdges) }),
     }
   }
   const handleFlatExportDxf = () => runExport(async () => saveBuilt(await buildFlatDxfFile(usePrefs.getState().units)))
@@ -575,7 +578,7 @@ function Workbench() {
     if (dev.marking) {
       if (useShell.getState().workspace === 'deviation' && dev.source === 'element' && dev.targetScope === 'marked') {
         const marked = sceneRef.current?.paintedVertices() ?? new Uint32Array(0)
-        historyAction('Deviation: mark region', () => {
+        historyAction(msg('history.deviation.markRegion'), () => {
           elementScope.current = marked
           dev.markScope(marked.length)
         })
@@ -611,9 +614,7 @@ function Workbench() {
     useStore.getState().startAlignment()
     useStore
       .getState()
-      .setStatus(
-        'Step 1 — pick 3 points on the face the part stands on, or choose a measured element.',
-      )
+      .setStatus(msg('status.align.step1'))
   }
 
   // The exports live in src/app/exports.ts — they read the stores directly,
@@ -655,8 +656,15 @@ function Workbench() {
     openNominal(file, undefined, {}, () => {
       const d = useDeviation.getState()
       if (!d.nominalName) return true
-      const lose = [d.align ? 'the best-fit alignment to it' : null, d.probes.length > 0 ? `${d.probes.length === 1 ? 'the pin' : `${d.probes.length} pins`} on its map` : null].filter(Boolean)
-      return lose.length === 0 || window.confirm(`Opening ${file.name} replaces the reference part. Lost with it: ${lose.join(' and ')}. Continue?`)
+      const pins = d.probes.length
+      if (!d.align && pins === 0) return true
+      return window.confirm(
+        d.align && pins > 0
+          ? t('deviation.app.replace.both', { n: pins, file: file.name })
+          : d.align
+            ? t('deviation.app.replace.align', { file: file.name })
+            : t('deviation.app.replace.pins', { n: pins, file: file.name }),
+      )
     })
 
   // ---- Deviation from a fitted element -------------------------------------
@@ -665,7 +673,7 @@ function Workbench() {
   /** Switch the element map between measuring the whole scan and measuring a
    *  hand-marked region of it. Choosing the marked scope opens the marking
    *  tools with whatever region was chosen before back on the part. */
-  const handleScopeChange = (scope: 'all' | 'marked') => historyAction('Deviation: change region', () => {
+  const handleScopeChange = (scope: 'all' | 'marked') => historyAction(msg('history.deviation.changeRegion'), () => {
     const dev = useDeviation.getState()
     if (scope === 'marked') {
       dev.setTargetScope('marked')
@@ -699,7 +707,7 @@ function Workbench() {
   }
 
   /** Rub the whole region out and start marking it afresh. */
-  const handleScopeClear = () => historyAction('Deviation: clear region', () => {
+  const handleScopeClear = () => historyAction(msg('history.deviation.clearRegion'), () => {
     sceneRef.current?.clearPaint()
     useMark.getState().setCount(0)
     elementScope.current = new Uint32Array(0)
@@ -742,7 +750,7 @@ function Workbench() {
       const at = { value, x: hit.clientX, y: hit.clientY }
       return Number.isFinite(value)
         ? { ...at, text: `${formatSigned(value, len.units)} ${len.word()}`, muted: false }
-        : { ...at, text: 'no scan behind the reference', muted: true }
+        : { ...at, text: t('deviation.app.hover.noScan'), muted: true }
     }
     const onThickness = workspace === 'thickness'
     const values = onThickness
@@ -765,8 +773,8 @@ function Workbench() {
       text: matched
         ? `${formatSigned(value, len.units)} ${len.word()}`
         : dev.source === 'element'
-          ? 'too far off the element'
-          : 'no reference in range',
+          ? t('deviation.app.hover.offElement')
+          : t('deviation.app.hover.noReference'),
       muted: !matched,
     }
   }
@@ -811,7 +819,7 @@ function Workbench() {
       }
     }
     if (!best) {
-      useStore.getState().setStatus('Nothing measured inside that window to pin.')
+      useStore.getState().setStatus(msg('deviation.app.pin.nothing'))
       return
     }
     const point = sceneRef.current?.vertexPoint(best.vertex, best.onReference)
@@ -858,9 +866,7 @@ function Workbench() {
     }
     if (!store.draft) {
       store.setStatus(
-        store.dimDraft
-          ? 'Nothing selectable there — click a fitted element (coloured surface or shape).'
-          : 'Pick an element type in the panel to start a new fit.',
+        msg(store.dimDraft ? 'status.nothingSelectable' : 'status.pickKind'),
       )
       return
     }
@@ -911,9 +917,9 @@ function Workbench() {
     const section = store.sectionDraft
     if (!section) return
     if (!section.axis) {
-      store.setStatus('Choose what to cut across first — an element or a coordinate plane — then click the scan to move the plane there.')
+      store.setStatus(msg('status.section.axisFirst'))
     } else if (isShadow(section)) {
-      store.setStatus('A shadow is the same outline wherever its plane lies — it is drawn in the middle of the part.')
+      store.setStatus(msg('status.section.shadowAnywhere'))
     } else {
       const offset = offsetThrough(section.axis, point)
       if (offset !== null) store.setSectionDraftOffset(offset)
@@ -960,9 +966,7 @@ function Workbench() {
           moveSectionTo(hit.point)
           return
         }
-        store.setStatus(
-          `${el.name} has no direction to cut across — choose a plane, cylinder, cone, line or circle.`,
-        )
+        store.setStatus(msg('status.section.noDirection', { name: el.name }))
         return
       }
       store.setSectionDraftRef(store.sectionDraft.ref === id ? null : id)
@@ -973,9 +977,7 @@ function Workbench() {
       if (method.mode !== 'construct') return
       if (blockedRefs(store.draft.editId, store.elements).has(id)) {
         store.setStatus(
-          id === store.draft.editId
-            ? `${el.name} cannot be built on itself.`
-            : `${el.name} is built on the element being edited — it cannot be a source of it.`,
+          msg(id === store.draft.editId ? 'status.source.itself' : 'status.source.dependent', { name: el.name }),
         )
         return
       }
@@ -995,7 +997,7 @@ function Workbench() {
           (!sl.kinds || sl.kinds.includes(el.kind)),
       )
       if (slot >= 0) store.setDraftRef(slot, id)
-      else store.setStatus(`No open slot takes ${el.name} in this construction.`)
+      else store.setStatus(msg('status.source.noSlot', { name: el.name }))
       return
     }
     if (store.alignDraft) {
@@ -1036,15 +1038,18 @@ function Workbench() {
       }
     }
     store.setStatus(
-      method.mode === 'construct'
-        ? `Editing ${el.name} — change its sources or numbers, then save.`
-        : draft.selection
-          ? `Editing ${el.name} — add to or rub out the marked surface, then save.`
-          : method.mode === 'pick'
-            ? draft.kind === 'point'
-              ? `Editing ${el.name} — click the scan to move the point, then save.`
-              : `Editing ${el.name} — click the scan to pick a fresh set of points, then save.`
-            : `Editing ${el.name} — click the scan to re-pick the surface, then save.`,
+      msg(
+        method.mode === 'construct'
+          ? 'status.edit.construct'
+          : draft.selection
+            ? 'status.edit.marked'
+            : method.mode === 'pick'
+              ? draft.kind === 'point'
+                ? 'status.edit.point'
+                : 'status.edit.picks'
+              : 'status.edit.surface',
+        { name: el.name },
+      ),
     )
   }
 
@@ -1053,7 +1058,7 @@ function Workbench() {
   const handleDimensionPick = (slot: number) => {
     clearPreview()
     useStore.getState().beginDimensionPick(slot)
-    useStore.getState().setStatus('Click the point on the scan you want to measure to.')
+    useStore.getState().setStatus(msg('status.pickPoint'))
   }
 
   /** Switch between clicking a point and marking the surface by hand. Both
@@ -1066,9 +1071,7 @@ function Workbench() {
     clearPaint()
     store.setSelectMode(mode)
     if (store.draft) store.setDraftPicks([])
-    store.setStatus(
-      mode === 'paint' ? PICK_MARK_TOOL_STATUS : 'Click a point on the surface you want to measure.',
-    )
+    store.setStatus(mode === 'paint' ? PICK_MARK_TOOL_STATUS : msg('status.pickSurface'))
   }
 
   /** The box emptied and the kind kept in hand — Escape's first step on a
@@ -1081,7 +1084,7 @@ function Workbench() {
     clearPaint()
     store.restartDraft()
     const method = creationMethod(draft.kind, draft.method)
-    store.setStatus(method.mode === 'construct' ? 'Select the source elements in the panel.' : method.hint)
+    store.setStatus(method.mode === 'construct' ? msg('status.selectSources') : method.hint)
   }
 
   const handleUndoPick = () => {
@@ -1124,7 +1127,13 @@ function Workbench() {
     useStore
       .getState()
       .setStatus(
-        `${editing ? 'The edit is' : `The ${elementKindInfo(draft.kind).noun} is`} back with its ${selection.length.toLocaleString('en-US')} marked points — add to or rub out the marking, then ${editing ? 'save' : 'create'}.`,
+        editing
+          ? msg('status.restored.edit', { n: selection.length })
+          : msg('status.restored.new', {
+              kind: draft.kind,
+              noun: msg(`kind.${draft.kind}.noun`),
+              n: selection.length,
+            }),
       )
   }
 
@@ -1138,9 +1147,7 @@ function Workbench() {
     clearPaint()
     useStore
       .getState()
-      .setStatus(
-        'Click the element or coordinate plane to cut along in the viewport, or choose it in the panel.',
-      )
+      .setStatus(msg('status.section.start'))
   }
 
   const handleEditSection = (id: number) => {
@@ -1151,7 +1158,7 @@ function Workbench() {
     if (sec)
       useStore
         .getState()
-        .setStatus(`Editing ${sec.name} — slide or tilt the plane, click the scan to move it there, or choose another element, then save.`)
+        .setStatus(msg('status.section.edit', { name: sec.name }))
   }
 
   const handleDeleteSection = (id: number) => useStore.getState().removeSection(id)
@@ -1175,7 +1182,9 @@ function Workbench() {
     useStore
       .getState()
       .setStatus(
-        `${sec?.name ?? 'Section'} ${editing ? 'updated' : 'created'} — measure it in the 2D Measure workspace.`,
+        msg(editing ? 'status.section.updated' : 'status.section.created', {
+          name: sec?.name ?? msg('status.aSection'),
+        }),
       )
   }
 
@@ -1406,9 +1415,17 @@ function Workbench() {
     runThickness,
   })
 
-  const dragging = useDragDrop({ openFile, openNominal: openNominalAsking, openImage: openImageAsking, openProject })
+  // A build that is one workspace (app/focus.ts) takes a model and nothing
+  // else: a project or a flatbed image belongs to parts of the app it has
+  // not got on screen.
+  const only = focus()
+  const modelsOnly = async () => useStore.getState().setError(msg('shell.load.modelsOnly'))
+  const anyFile = only
+    ? { openFile, openNominal: openNominalAsking, openImage: modelsOnly, openProject: modelsOnly }
+    : { openFile, openNominal: openNominalAsking, openImage: openImageAsking, openProject }
+  const dragging = useDragDrop(anyFile)
   // A file the address names — a shared link — goes the same way as a drop.
-  useOpenFromAddress({ openFile, openNominal: openNominalAsking, openImage: openImageAsking, openProject })
+  useOpenFromAddress(anyFile)
 
   // The commands an agent runs (src/commands) work through the session, and
   // through the same handlers as the buttons for what only the browser has:
@@ -1549,11 +1566,11 @@ function Workbench() {
   const deviationLegend: { scale: FieldScale; stats: LegendStat[] | null } = {
     scale: deviationScale({ low: rangeLow ?? -range, high: range }, maxDistance, bands),
     stats: stats && [
-      { label: 'min', value: mm(stats.min) },
-      { label: 'max', value: mm(stats.max) },
-      { label: 'mean', value: mm(stats.mean) },
-      { label: 'RMS', value: wall(stats.rms) },
-      { label: 'sigma', value: wall(stats.sigma) },
+      { label: t('deviation.app.legend.min'), value: mm(stats.min) },
+      { label: t('deviation.app.legend.max'), value: mm(stats.max) },
+      { label: t('deviation.app.legend.mean'), value: mm(stats.mean) },
+      { label: t('deviation.app.legend.rms'), value: wall(stats.rms) },
+      { label: t('deviation.app.legend.sigma'), value: wall(stats.sigma) },
       {
         label: `±${wall(stats.tolerance)}`,
         value: stats.measured
@@ -1561,7 +1578,7 @@ function Workbench() {
           : '—',
       },
       {
-        label: 'matched',
+        label: t('deviation.app.legend.matched'),
         value: `${stats.measured.toLocaleString('en-US')} / ${stats.total.toLocaleString('en-US')}`,
         wide: true,
       },
@@ -1572,22 +1589,22 @@ function Workbench() {
   const thickShowHistogram = useThickness((s) => s.showHistogram)
   const thicknessLegend: { stats: LegendStat[] | null } = {
     stats: thickStats && [
-      { label: 'min', value: wall(thickStats.min) },
-      { label: 'max', value: wall(thickStats.max) },
-      { label: 'mean', value: wall(thickStats.mean) },
-      { label: 'sigma', value: wall(thickStats.sigma) },
+      { label: t('thickness.app.legend.min'), value: wall(thickStats.min) },
+      { label: t('thickness.app.legend.max'), value: wall(thickStats.max) },
+      { label: t('thickness.app.legend.mean'), value: wall(thickStats.mean) },
+      { label: t('thickness.app.legend.sigma'), value: wall(thickStats.sigma) },
       {
-        label: `under ${lengthInputText(thickStats.limit, len.units)}`,
+        label: t('thickness.app.legend.under', { limit: lengthInputText(thickStats.limit, len.units) }),
         value: thickStats.measured
           ? `${((thickStats.belowLimit / thickStats.measured) * 100).toFixed(1)} %`
           : '—',
       },
       {
-        label: 'thin pts',
+        label: t('thickness.app.legend.thin'),
         value: thickStats.belowLimit.toLocaleString('en-US'),
       },
       {
-        label: 'measured',
+        label: t('thickness.app.legend.measured'),
         value: `${thickStats.measured.toLocaleString('en-US')} / ${thickStats.total.toLocaleString('en-US')}`,
         wide: true,
       },
@@ -1640,8 +1657,9 @@ function Workbench() {
     hoverSink.current = fn
   }).current
   const scanSlot: StartSlot = {
-    role: 'Scan',
-    what: 'The part as measured',
+    role: 'Scan', // i18n-ok: the tile's id, which its ring and its tests go by
+    label: active?.startPane?.part ? t.words(active.startPane.part.label) : t('start.scan'),
+    what: active?.startPane?.part ? t.words(active.startPane.part.what) : t('start.scan.what'),
     name: fileName,
     onOpen: (f) => void openFile(f),
   }
@@ -1650,8 +1668,9 @@ function Workbench() {
       ? [
           scanSlot,
           {
-            role: 'Reference',
-            what: 'The nominal CAD part — mesh or STEP',
+            role: 'Reference', // i18n-ok: the tile's id, which its ring and its tests go by
+            label: t('deviation.app.start.reference'),
+            what: t('deviation.app.start.reference.what'),
             name: nominalName,
             accept: REFERENCE_ACCEPT,
             onOpen: (f) => void openNominalAsking(f),
@@ -1665,10 +1684,13 @@ function Workbench() {
   // needs has its own row in the panel to say so. In 3D Measure, elements
   // built with no scan — a plane off the XY plane — are such a part.
   const needsModels = !fileName && !(workspace === 'elements' && (draft !== null || elements.length > 0))
+  const ownSample = only?.sample
   const openSample = () =>
-    fetchSampleScan()
-      .then(openFile)
-      .catch((e: unknown) => useStore.setState({ errorText: e instanceof Error ? e.message : String(e) }))
+    (ownSample ? fetchSample(ownSample.url, ownSample.name) : fetchSampleScan())
+      // A sample of the build's own says what it is in, where its format
+      // does not: nobody should be asked the units of a part they were given.
+      .then((file) => openFile(file, ownSample?.units))
+      .catch((e: unknown) => useStore.setState({ errorText: wordsOf(e) }))
 
   return (
     <div className="app">
@@ -1681,8 +1703,8 @@ function Workbench() {
         onOpenImage={openImageAsking}
         savable={(fileName !== null && vertexCountLoaded) || flatImageName !== null || runtimes.some((r) => r.canSave)}
       />
-      <RecoveryBar recovery={recovery} />
-      <ConnectorBar />
+      {!only && <RecoveryBar recovery={recovery} />}
+      {!only && <ConnectorBar />}
       <div className="mid">
         {onDeviation ? (
           <DeviationPanel
@@ -1815,7 +1837,7 @@ function Workbench() {
             {!splitOpen && !previewOpen && pluginSplit}
             {(splitOpen || previewOpen) && (
               <div className="splitcap">
-                <b>Scan</b>
+                <b>{t('split.scan')}</b>
                 <span>{fileName}</span>
               </div>
             )}
@@ -1916,8 +1938,8 @@ function Workbench() {
               // less material than the ideal shape accounts for.
               ends={
                 source === 'element'
-                  ? { high: 'too much material', low: 'too little material' }
-                  : { high: 'outside the reference', low: 'inside the reference' }
+                  ? { high: t('deviation.app.ends.element.high'), low: t('deviation.app.ends.element.low') }
+                  : { high: t('deviation.app.ends.reference.high'), low: t('deviation.app.ends.reference.low') }
               }
             />
           )}
@@ -1936,12 +1958,13 @@ function Workbench() {
           )}
           {onFlat && !flatImageName && flatSubject.kind === 'image' && (
             <StartPane
-              title="Measuring a flatbed scan"
-              blurb="Scan the part face-down on a flatbed scanner and open the image — then fit points, lines and circles to its edges and measure between them, the way a measuring microscope does. PNG, JPEG or a PDF straight from the scanner, at the highest optical resolution you have. Everything stays in this browser."
+              title={t('flat.app.start.title')}
+              blurb={t('flat.app.start.blurb')}
               slots={[
                 {
-                  role: 'Image',
-                  what: 'The flatbed scan of the part',
+                  role: 'Image', // i18n-ok: the tile's id, which its ring and its tests go by
+                  label: t('flat.image'),
+                  what: t('flat.app.start.what'),
                   name: flatImageName,
                   accept: IMAGE_ACCEPT,
                   onOpen: (f) => void openImageAsking(f),
@@ -1957,25 +1980,26 @@ function Workbench() {
                   ? active.startPane.title
                   : onDeviation
                   ? source === 'element'
-                    ? 'Deviation from a fitted element'
-                    : 'Deviation from a nominal part'
+                    ? t('deviation.app.start.element.title')
+                    : t('deviation.app.start.reference.title')
                   : onThickness
-                    ? 'Wall thickness'
-                    : 'Fitting elements'
+                    ? t('thickness.app.start.title')
+                    : t('start.measure.title')
               }
               blurb={
                 active?.startPane
                   ? active.startPane.blurb
                   : onDeviation
                   ? source === 'element'
-                    ? 'Load a scan, fit a plane, cylinder or sphere on it in the 3D Measure workspace, then map how far the surface strays from that ideal. No reference model, no alignment. STL, PLY, OBJ, 3MF, GLB or STEP, in millimetres — everything stays in this browser.'
-                    : 'Load both, then best-fit the scan onto the reference and read the difference off the part. Scan and reference as STL, PLY, OBJ, 3MF or GLB in millimetres or a STEP file straight from CAD — everything stays in this browser.'
+                    ? t('deviation.app.start.element.blurb')
+                    : t('deviation.app.start.reference.blurb')
                   : onThickness
-                    ? 'Load a scan and measure how thick its walls are, everywhere at once. No reference model, no alignment. STL, PLY, OBJ, 3MF, GLB or STEP, in millimetres — everything stays in this browser.'
-                      : 'Load a scan, then pick features on it to fit spheres, cylinders and planes and measure between them. STL, PLY, OBJ, 3MF, GLB or STEP, in millimetres — everything stays in this browser.'
+                    ? t('thickness.app.start.blurb')
+                      : t('start.measure.blurb')
               }
               slots={startSlots}
-              onOpenSample={openSample}
+              onOpenSample={ownSample === null ? undefined : openSample}
+              sample={ownSample ?? undefined}
             />
           )}
           {(onDeviation || onThickness || Boolean(active?.hoverReadout)) && !picking && <HoverReadout register={registerHover} />}
@@ -1987,7 +2011,7 @@ function Workbench() {
               the stage and both go with it; the 2D sheet has no surface for
               the bar's switches to act on. */}
           <div className="stagecorner">
-            {!picking && <SupportCard />}
+            {!picking && !only && <SupportCard />}
             {!picking && !onFlat && <ViewBar partKeys={active?.partKeys} sideKeys={active?.viewKeys} scanKey={active?.scanKey} hideModelKeys={active?.hideModelKeys} viewDirection={() => sceneRef.current?.viewDirection() ?? [0, 0, -1]} stageCentre={() => sceneRef.current?.stageCentre() ?? [0, 0, 0]} />}
           </div>
           {/* With no card on the stage any more, the step that is still
@@ -1995,24 +2019,24 @@ function Workbench() {
               loaded, or the element that has yet to be chosen. */}
           {onDeviation && source === 'reference' && !picking && fileName && !nominalName && (
             <div className="hintchip" data-test="need-reference-chip">
-              Scan loaded — open the reference model in the panel, or drop it anywhere
+              {t('deviation.app.chip.needReference')}
             </div>
           )}
           {onDeviation && source === 'reference' && !picking && !align && fileName && nominalName && (
             <div className="hintchip" data-test="ready-chip">
-              Both models loaded — align to fit the scan onto the reference
+              {t('deviation.app.chip.ready')}
             </div>
           )}
           {onDeviation && source === 'element' && !picking && fileName && targetId === null && (
             <div className="hintchip" data-test="need-element-chip">
               {elements.some((e) => e.fit && e.kind !== 'point' && e.kind !== 'line')
-                ? 'Click the element to measure against — or choose it in the panel'
-                : 'No plane, cylinder or sphere yet — fit one in the 3D Measure workspace'}
+                ? t('deviation.app.chip.needElement')
+                : t('hint.deviation.noTarget')}
             </div>
           )}
           {onThickness && !picking && !hasThicknessMap && fileName && (
             <div className="hintchip" data-test="thickness-ready-chip">
-              Part loaded — measure its wall thickness in the panel
+              {t('thickness.app.chip.ready')}
             </div>
           )}
           {/* Not a hint but an alarm: every number this workspace shows rests
@@ -2021,19 +2045,19 @@ function Workbench() {
           {onFlat && flatSubject.kind === 'image' && flatImageName && flatCalSource !== 'measured' && (
             <div className="warnchip" data-test="flat-uncalibrated-chip">
               {flatCalSource === 'metadata'
-                ? 'UNCALIBRATED — sizes use the file’s nominal dpi. Calibrate against a known length in the panel.'
-                : 'UNCALIBRATED — the file declares no scale, so sizes are pixels. Calibrate against a known length in the panel.'}
+                ? t('flat.app.uncalibrated.metadata')
+                : t('flat.app.uncalibrated.none')}
             </div>
           )}
-          {stageHint && workspace === 'elements' && <div className="hintchip">{stageHint}</div>}
+          {stageHint && workspace === 'elements' && <div className="hintchip">{t.words(stageHint)}</div>}
           {!stageHint && workspace === 'elements' && fileName && hintText && (
             <div className="hintchip" data-test="hint-chip">
-              {hintText}
+              {t.words(hintText)}
             </div>
           )}
           {markHint && !picking && (
             <div className="hintchip" data-test="mark-chip">
-              {markHint}
+              {t.words(markHint)}
             </div>
           )}
           {/* What another workspace's plugin has to say about this one — see
@@ -2044,12 +2068,12 @@ function Workbench() {
             </div>
           )}
           <BusyOverlay />
-          {errorText && <div className="toast">{errorText}</div>}
+          {errorText && <div className="toast">{t.words(errorText)}</div>}
           {dragging && (
             <div className="drop-overlay">
               {onFlat
-                ? 'Drop your PNG / JPEG / PDF scan here'
-                : `Drop your STL / PLY / OBJ / 3MF / GLB${onDeviation ? ' / STEP' : ''} here`}
+                ? t('flat.app.drop')
+                : t('start.dropOverlay', { formats: onDeviation ? 'STL / PLY / OBJ / 3MF / GLB / STEP' : 'STL / PLY / OBJ / 3MF / GLB' })}
             </div>
           )}
         </div>

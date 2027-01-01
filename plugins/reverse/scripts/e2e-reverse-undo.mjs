@@ -23,7 +23,7 @@ try {
     const pause = (ms = 40) => new Promise((resolve) => setTimeout(resolve, ms))
     const wait = async (predicate, name) => {
       for (let i = 0; i < 1500; i++) { await pause(); if (predicate()) return }
-      throw new Error(`${name}: ${measure.getState().errorText ?? measure.getState().statusText}; ${JSON.stringify(results)}`)
+      throw new Error(`${name}: ${JSON.stringify(measure.getState().errorText ?? measure.getState().statusText)}; ${JSON.stringify(results)}`)
     }
     const drop = (file) => {
       const dataTransfer = new DataTransfer(); dataTransfer.items.add(file)

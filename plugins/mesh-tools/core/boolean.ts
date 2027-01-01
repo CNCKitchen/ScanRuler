@@ -23,6 +23,8 @@
 // a place that is not that vertex's place.
 
 import type { ManifoldToplevel, Manifold, Mesh } from 'manifold-3d'
+import { MessageError, type Message, type Words } from '../../../src/i18n'
+import { msg } from '../words'
 import { compactEdit, type EditedMesh } from './edit'
 import { halfEdges } from './boundary'
 
@@ -104,12 +106,12 @@ function withNumbers(positions: Float32Array, number: (v: number) => number): Fl
 }
 
 /** The tools a piece of their union is made of, as a sentence's subject:
- *  "The solid" when they have no names, "Cylinder 1", "Cylinder 1 and
- *  Cylinder 2" — and whether the verb takes the plural. */
-function subjectOf(names: readonly string[]): { who: string; many: boolean } {
-  if (names.length === 0) return { who: 'The solid', many: false }
-  if (names.length === 1) return { who: names[0], many: false }
-  return { who: `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`, many: true }
+ *  "Cylinder 1", "Cylinder 1 and Cylinder 2" — and how many they are, which
+ *  the sentence takes its form by: none when they have no names, and it
+ *  says "The solid" itself. */
+function subjectOf(names: readonly string[]): { who: Words; n: number } {
+  if (names.length <= 1) return { who: names[0] ?? '', n: names.length }
+  return { who: msg('mesh.boolean.error.names', { first: names.slice(0, -1).join(', '), last: names[names.length - 1] }), n: names.length }
 }
 
 /** The area of the triangles each original a mesh's runs came from left in
@@ -138,12 +140,13 @@ function areaByOriginal(mesh: Mesh): Map<number, number> {
  *  part in ten thousand off at the most. */
 const SHARE_NONE = 1e-4
 
-function describeOpen(c: Closedness, what: string, fix: string): string | null {
-  if (c.open === 0 && c.bad === 0) return null
-  const parts: string[] = []
-  if (c.open > 0) parts.push(`${c.open.toLocaleString('en-US')} open edge${c.open === 1 ? '' : 's'}`)
-  if (c.bad > 0) parts.push(`${c.bad.toLocaleString('en-US')} edge${c.bad === 1 ? '' : 's'} shared by more than two triangles`)
-  return `${what} is not closed — ${parts.join(' and ')}. A boolean needs a closed mesh: ${fix}`
+/** What keeps a mesh open — "3 open edges and 1 edge shared by more than
+ *  two triangles" — as the panel and the refusal say it after "The mesh is
+ *  not closed —"; null for a closed one. */
+export function openEdgesWords(c: Closedness): Message | null {
+  const open = c.open > 0 ? msg('mesh.boolean.edges.open', { n: c.open }) : null
+  const shared = c.bad > 0 ? msg('mesh.boolean.edges.shared', { n: c.bad }) : null
+  return open && shared ? msg('mesh.boolean.edges.both', { open, shared }) : (open ?? shared)
 }
 
 /**
@@ -167,8 +170,8 @@ export function booleanMesh(
 ): EditedMesh & { report: BooleanReport } {
   if (tools.length === 0) throw new Error('No solid to make one with the mesh.')
   const { vertexCount } = subject
-  const open = describeOpen(closedness(subject.indices, vertexCount), 'The mesh', 'close its holes with Fill holes first.')
-  if (open) throw new Error(open)
+  const open = openEdgesWords(closedness(subject.indices, vertexCount))
+  if (open) throw new MessageError(msg('mesh.boolean.error.notClosed', { edges: open }))
 
   // Manifolds live in the WebAssembly heap and are let go by hand; a Mesh
   // is plain arrays.
@@ -182,21 +185,21 @@ export function booleanMesh(
     try {
       a = keep(new wasm.Manifold(new wasm.Mesh({ numProp: PROPS, vertProperties: withNumbers(subject.positions, (v) => v), triVerts: subject.indices })))
     } catch (e) {
-      throw new Error(`The mesh could not be read as a closed solid (${e instanceof Error ? e.message : String(e)}) — its triangles may cross each other. Fill holes and Smooth can help; so can a cut that takes off a damaged patch.`)
+      throw new MessageError(msg('mesh.boolean.error.unreadable', { why: e instanceof Error ? e.message : String(e) }))
     }
-    if (a.status() !== 'NoError') throw new Error(`The mesh could not be read as a closed solid (${a.status()}).`)
+    if (a.status() !== 'NoError') throw new MessageError(msg('mesh.boolean.error.unreadable.status', { why: a.status() }))
 
     const solids = tools.map((tool) => {
-      const notClosed = `${subjectOf(tool.name ? [tool.name] : []).who} did not come out as a closed mesh — is it a solid body, not a surface?`
+      const notClosed = msg('mesh.boolean.error.solidOpen', { named: tool.name ? 'yes' : 'no', who: tool.name ?? '' })
       const toolMesh = new wasm.Mesh({ numProp: PROPS, vertProperties: withNumbers(tool.positions, () => -1), triVerts: tool.indices })
       toolMesh.merge()
       let b: Manifold
       try {
         b = keep(new wasm.Manifold(toolMesh))
       } catch {
-        throw new Error(notClosed)
+        throw new MessageError(notClosed)
       }
-      if (b.status() !== 'NoError' || b.isEmpty()) throw new Error(notClosed)
+      if (b.status() !== 'NoError' || b.isEmpty()) throw new MessageError(notClosed)
       return b
     })
     // The tools as one, in the pieces of it that stand apart — each an
@@ -210,8 +213,8 @@ export function booleanMesh(
     const b = pieces.length === 1 ? pieces[0] : keep(wasm.Manifold.compose(pieces))
 
     const result = keep(op === 'subtract' ? a.subtract(b) : op === 'add' ? a.add(b) : a.intersect(b))
-    if (result.status() !== 'NoError') throw new Error(`The boolean failed (${result.status()}).`)
-    if (result.isEmpty()) throw new Error(op === 'intersect' ? 'The solid and the mesh do not overlap — nothing would be left.' : 'Nothing would be left of the mesh.')
+    if (result.status() !== 'NoError') throw new MessageError(msg('mesh.boolean.error.failed', { why: result.status() }))
+    if (result.isEmpty()) throw new MessageError(msg(op === 'intersect' ? 'mesh.boolean.error.noOverlap' : 'mesh.boolean.error.nothingLeft'))
 
     const out: Mesh = result.getMesh()
     const props = out.vertProperties
@@ -284,10 +287,8 @@ export function booleanMesh(
         const all = share > 1 - SHARE_NONE
         if (!(none || (op === 'subtract' && all))) continue
         const names = tools.length === 1 ? (tools[0].name ? [tools[0].name] : []) : tools.flatMap((tool, i) => (tool.name && overlaps(wasm, solids[i], piece) ? [tool.name] : []))
-        const { who, many } = subjectOf(names)
-        if (op === 'subtract' && all) throw new Error(`${who} ${many ? 'lie' : 'lies'} wholly inside the mesh — taking ${many ? 'them' : 'it'} away would seal a hollow inside the part, not open a hole. Move ${many ? 'their' : 'its'} end out through the surface first.`)
-        if (op === 'subtract') throw new Error(`${who} ${many ? 'do' : 'does'} not reach the mesh — there is nothing to take away.`)
-        throw new Error(`${who} ${many ? 'lie' : 'lies'} wholly inside the mesh — there is nothing to add.`)
+        const subject = subjectOf(names)
+        throw new MessageError(msg(op === 'subtract' ? (all ? 'mesh.boolean.error.sealed' : 'mesh.boolean.error.misses') : 'mesh.boolean.error.inside', subject))
       }
     }
     const edited = compactEdit(all, indices, vertexCount)

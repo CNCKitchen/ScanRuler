@@ -415,6 +415,7 @@ export function outlineProfile(points: ArrayLike<number>, about: ProfileAbout, o
 
   const [ox, oy] = about.origin
   const len = Math.hypot(about.dir[0], about.dir[1])
+  // i18n-ok: a program fault, for the caller
   if (!(len > 0)) throw new RangeError('The profile axis needs a direction.')
   const ux = about.dir[0] / len
   const uy = about.dir[1] / len

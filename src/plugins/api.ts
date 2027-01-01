@@ -18,6 +18,7 @@ import type { ScanSource } from '../app/scanSwap'
 import type { Rigid } from '../core/deviation/rigid'
 import type { FieldScale } from '../core/field/colormap'
 import type { HintResult } from '../core/hints'
+import type { Words } from '../i18n'
 import type { MeshUnits } from '../core/meshUnits'
 import type { ElementKind } from '../core/types'
 import type { MeshWorkerClient, ReferenceDeviationResult } from '../core/workerClient'
@@ -67,9 +68,9 @@ export interface WorkspaceTab {
   /** The workspace's id — the shell store's `workspace` while it is open,
    *  and what a project file says it was saved in. */
   id: string
-  label: string
+  label: Words
   /** The tab's tooltip under its label: what the workspace is for, in a sentence. */
-  title: string
+  title: Words
   icon: IconName
   /** Where the tab stands among the plugins' tabs, which follow the app's
    *  own; lower comes first. */
@@ -82,6 +83,25 @@ export interface WorkspaceTab {
    * no hints at all.
    */
   useHintStep?(): { step: HintResult; busy: boolean }
+  /**
+   * What the workspace is working on, as a React hook — or null while it is
+   * not. Said in the middle of the viewport (ui/BusyOverlay), on the same card
+   * the app's own loading and fitting use, so a long job looks the same in
+   * every workspace. Asked of every plugin on every render, in the same
+   * order; only the workspace on screen's answer is shown.
+   */
+  useBusy?(): WorkspaceBusy | null
+}
+
+/** A workspace's job in the middle of the viewport: see WorkspaceTab.useBusy. */
+export interface WorkspaceBusy {
+  /** What is being done: "Finding faces…". */
+  label: Words
+  /** How far it has got, 0–1, for a bar under the spinner; null when it
+   *  does not say. */
+  progress?: number | null
+  /** A line under it: which piece, which pass. */
+  note?: Words | null
 }
 
 /** The large buffers the app keeps per scan vertex, outside every store: the
@@ -139,10 +159,13 @@ export interface PluginHost {
 
 /** What a workspace shows on an empty stage, before there is a part. */
 export interface StartPaneContent {
-  title: string
-  blurb: string
+  title: Words
+  blurb: Words
   /** A way past the door, for a workspace that can work with no model. */
-  skip?: { label: string; title: string; onClick: () => void }
+  skip?: { label: Words; title: Words; onClick: () => void }
+  /** What the scan's tile is called and says of itself, in a workspace
+   *  whose part is not a scan; the app's own words when omitted. */
+  part?: { label: Words; what: Words }
 }
 
 /**
@@ -202,11 +225,13 @@ export interface PluginRuntime {
   /** The workspace's hand on the view bar's Scan key: whether the scan is
    *  shown, and whether it is transparent, in place of the app's own
    *  settings — for a workspace that shows or ghosts the scan its own way.
-   *  The menu's mesh and back-face switches stay the app's; `menu` adds
-   *  the workspace's own rows under them (PartOption, a way of colouring
-   *  the scan, say), and `menuChanged` says one of them stands otherwise
-   *  than the workspace opens with, for the key's dot. */
-  scanKey?: { shown?: ViewSwitch; seeThrough?: ViewSwitch; menu?: ReactNode; menuChanged?: boolean }
+   *  The menu's mesh and back-face switches stay the app's — `meshNormal`
+   *  says how the mesh switch stands as the workspace opens, for one that
+   *  opens with the mesh drawn; `menu` adds the workspace's own rows under
+   *  them (PartOption, a way of colouring the scan, say), and `menuChanged`
+   *  says one of them stands otherwise than the workspace opens with, for
+   *  the key's dot. */
+  scanKey?: { shown?: ViewSwitch; seeThrough?: ViewSwitch; meshNormal?: boolean; menu?: ReactNode; menuChanged?: boolean }
   /** The workspace's own parts in the view bar, as keys after the Scan key
    *  in its housing — PartKey from ui/PartKey, a click showing the part and
    *  its menu how it is drawn. */
@@ -248,7 +273,7 @@ export interface ScanRulerPlugin {
    *  are keyed by it. */
   id: string
   /** The plugin's name as a person reads it. */
-  name: string
+  name: Words
   /** Still in beta: left out — not installed at all — until switched on in
    *  Settings, where it is offered under its workspace's label. A project
    *  opened while it is off keeps its part of the file, as in a build

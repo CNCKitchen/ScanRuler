@@ -128,6 +128,42 @@ stage it works like a small parametric CAD tool.
 
 ![The Mesh Tools workspace: the bracket scan with its holes filled, the edited copy coloured by its distance from the scan and the new patches shown grey](docs/images/mesh.png)
 
+### STL to CAD
+
+**STL to CAD** turns a mesh exported from CAD back into the CAD it came from:
+a closed STEP solid of true planes, cylinders, cones, spheres, tori and
+B-splines instead of triangles. It is part of the app at
+<https://scanruler.com/>; its code is not in this repository.
+
+We benchmarked it in December 2026 against seven open-source converters, each
+on its latest version with default settings. The test set was 163 meshes of
+114 parts: 65 STLs as published for the Voron 2.4, Voron Trident and Positron
+printers, and 98 meshes of other STEP parts at two resolutions. Every result
+was compared face by face with the part's own CAD. STL to CAD made the most
+meshes usable and had the lowest median time per mesh, about 1 s.
+
+| Converter | Usable: published STLs | Usable: all meshes | Exact | Time for all 163 |
+|---|--:|--:|--:|--:|
+| **ScanRuler STL to CAD** | **59 / 65** | **128 / 163** | **50** | 15 min |
+| Mesh-Mix-S2C 3.0.0 | 45 | 102 | 36 | 131 min |
+| untessellator-rs 0.5.0 | 6 | 46 | 40 | 51 min |
+| mesh2cad (gregfranco) | 17 | 43 | 21 | 150 min |
+| mesh2cad (akrtek) 0.2.0 | 13 | 34 | 19 | 63 min |
+| demeshify | 3 | 21 | 14 | 87 min |
+| stl2step 1.11.0 | 3 | 19 | 15 | 103 min |
+| FabSTEP 1.0 | 2 | 14 | 12 | 37 min |
+
+*Exact*: every face within 1 µm of the original. *Usable*: exact, or a valid
+solid with at least 95 % of its area on the right kind of surface, under 2 %
+left as triangles, and at most 1.5 times the original's faces. One more
+converter we tested is not in the table, because it made none of the 65
+published STLs usable. Most of the set was also used while developing STL to
+CAD. On the held-out part of it (38 meshes of ABC dataset models) it made 28
+usable, against 23 for Mesh-Mix-S2C. One of those 28 was fixed after an
+earlier run of this benchmark showed the fault.
+
+![One Voron 2.4 part, the front skirt, as its published STL and as converted by STL to CAD, Mesh-Mix-S2C and untessellator-rs, every face coloured by its kind of surface](docs/images/stl-to-cad.png)
+
 ## Getting started
 
 1. **Open a scan**: drag it anywhere into the window, or press **Load**.
@@ -161,6 +197,20 @@ files, projects and agent answers stay in millimetres.
 | **Reports** | Plain text to the clipboard (*Copy summary*, *Copy report*) |
 
 ## Good to know
+
+- **Project revision names**: Save suggests `Part-001.scanruler`, then `-002`,
+  continuing from the opened file or last successfully dispatched save in this
+  session. Opening `Part-9.scanruler` suggests `Part-010.scanruler`; numbering
+  continues past 999. Renaming the project starts a new sequence. No folders
+  are scanned, so higher revisions elsewhere are not detected. Browser download
+  settings still control locations, overwrite prompts and any renamed filename.
+  ScanRuler cannot detect download cancellation or a filename changed in a
+  browser save dialog; reopen that saved file to continue its chosen name.
+  Recovery starts from the project title, not a synthetic checkpoint filename.
+  This feature does not require the separate remembered-location contribution.
+  Agent commands returning project bytes keep their existing unnumbered names.
+  **Settings → Files → Number saved projects** switches the numbering off: every
+  save then suggests the project's own name.
 
 - **Activity status** (bottom left): **READY** means no tracked work is active;
   **WORKING** names the active phase and shows a percentage only when measured.
@@ -449,8 +499,8 @@ it as well. The one third-party exception is Reverse engineer's CAD kernel,
 CASCADE exception): it is loaded as a separate, replaceable file, not linked,
 and keeps its own license.
 
-scanruler.com also carries a workspace in beta that is not in this repository
-and not under this license.
+scanruler.com also carries workspaces that are not in this repository and not
+under this license.
 
 The bundled fonts are under SIL OFL 1.1 (license files in
 [public/fonts/](public/fonts/)). The colour maps other than jet are the tables

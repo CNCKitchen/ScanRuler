@@ -11,6 +11,8 @@ import { drawnFit } from '../../../src/core/elements/assumed'
 import { offeredSolids, useSolids, type OfferedSolid } from '../../../src/app/solids'
 import { useStore, type Element } from '../../../src/state/store'
 import { elementSolid } from '../core/primitiveMesh'
+import { MessageError, t as onScreen, type Words } from '../../../src/i18n'
+import { msg } from '../words'
 
 const SOLID_KINDS: ReadonlySet<string> = new Set(['cylinder', 'cone', 'sphere'])
 
@@ -33,11 +35,11 @@ export function elementSolids(elements: readonly Element[]): OfferedSolid[] {
       {
         key: `element:${e.id}`,
         name: e.name,
-        source: '3D Measure',
+        source: onScreen('history.area.measure'),
         version: hashOf(JSON.stringify(fit)),
         mesh: async (chord: number) => {
           const mesh = elementSolid(fit, chord)
-          if (!mesh) throw new Error(`${e.name} has no volume to make a solid of.`)
+          if (!mesh) throw new MessageError(msg('mesh.session.solid.noVolume', { name: e.name }))
           return mesh
         },
       },
@@ -56,9 +58,9 @@ export function booleanSolids(
 
 /** Solids' names as a list in words: "Cylinder 1", "Cylinder 1 and
  *  Solid 2", "Cylinder 1, Cylinder 2 and Solid 2". */
-export function namesOf(names: readonly string[]): string {
+export function namesOf(names: readonly string[]): Words {
   if (names.length <= 1) return names[0] ?? ''
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  return msg('mesh.session.names', { list: names.slice(0, -1).join(', '), last: names[names.length - 1] })
 }
 
 /** The measured solids on offer as one string, the same for as long as

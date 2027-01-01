@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { create } from 'zustand'
+import type { Words } from '../i18n'
 
 export interface TaskProgress {
-  text: string
+  /** What the task is doing, said by the status strip in the language on
+   *  screen. */
+  text: Words
   percent: number | null
 }
 

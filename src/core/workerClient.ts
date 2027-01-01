@@ -7,6 +7,7 @@
 // import has replaced the models it was about; scanVersion and
 // nominalVersion are there for callers to tell.
 
+import type { Words } from '../i18n'
 import { WorkerRpc } from './workerRpc'
 import { readSourceFile } from './sourceFile'
 import type { MeshCentroid } from './geometry/centroid'
@@ -150,7 +151,7 @@ export class MeshWorkerClient {
    *  have been moved by the same transforms since. A restart reads the scan
    *  back in under its whole alignment at once, which rounds differently. */
   private renderParity = true
-  onProgress: ((text: string, fraction?: number) => void) | null = null
+  onProgress: ((text: Words, fraction?: number) => void) | null = null
   /** Poses from part-way through an alignment. Not a request result — they
    *  arrive while the request is still open, so they must not settle it. */
   onAlignProgress: ((transform: Rigid, iteration: number, meanDistance: number) => void) | null =
@@ -246,6 +247,16 @@ export class MeshWorkerClient {
     const requestId = this.nextId++
     const res = await this.request<{ result: T }>({ type: 'plugin', requestId, plugin, op, payload }, transfer)
     return res.result
+  }
+
+  /** Stop what the worker is doing, without waiting for it to finish — a
+   *  plugin's long request, say: the worker is shut down, every request
+   *  open rejects with WorkerStopped (core/workerRpc), and it is started
+   *  again with the scan, the reference and every plugin's onRestore put
+   *  back. Resolves once it is back. */
+  async stop(): Promise<void> {
+    this.rpc.stop()
+    await this.ready()
   }
 
   /** Put something of a plugin's back in the worker after it restarts, once

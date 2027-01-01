@@ -5,6 +5,7 @@
 // painted by the same loop — through whichever colour map the operator has
 // chosen in the settings, the same one for every map and every legend.
 
+import { msg, type Words } from '../../i18n'
 import { CIVIDIS, INFERNO, MAGMA, MAKO, PLASMA, ROCKET, TURBO, VIRIDIS } from './colormapData'
 
 export type Rgb = readonly [number, number, number]
@@ -31,7 +32,7 @@ export interface Colormap {
   id: ColormapId
   label: string
   /** What it looks like and what it is for, in a line. */
-  hint: string
+  hint: Words
   /** Evenly spaced colours from the low end of the ramp to the high, three
    *  bytes each, read between by straight lines. */
   stops: Uint8Array
@@ -67,7 +68,7 @@ export const COLORMAPS: readonly Colormap[] = [
   {
     id: 'jet',
     label: 'Jet',
-    hint: 'Blue through cyan, green and yellow to red, a saturated green in the middle — the inspection-software classic. Uneven in lightness, so cyan and yellow show as bands the part does not have',
+    hint: msg('settings.colormap.jet.hint'),
     stops: JET,
     under: [0, 0, 110],
     over: [130, 0, 0],
@@ -75,7 +76,7 @@ export const COLORMAPS: readonly Colormap[] = [
   {
     id: 'viridis',
     label: 'Viridis',
-    hint: 'Dark blue through teal and green to yellow. Perceptually uniform — an even step in the reading is an even step in colour — and as legible to colour-blind eyes and in greyscale',
+    hint: msg('settings.colormap.viridis.hint'),
     stops: VIRIDIS,
     under: BLUE,
     over: RED,
@@ -83,7 +84,7 @@ export const COLORMAPS: readonly Colormap[] = [
   {
     id: 'magma',
     label: 'Magma',
-    hint: 'Black through purple and pink to pale cream. Perceptually uniform and colour-blind safe',
+    hint: msg('settings.colormap.magma.hint'),
     stops: MAGMA,
     under: BLUE,
     over: GREEN,
@@ -91,7 +92,7 @@ export const COLORMAPS: readonly Colormap[] = [
   {
     id: 'plasma',
     label: 'Plasma',
-    hint: 'Indigo through magenta and orange to yellow — no black end. Perceptually uniform and colour-blind safe',
+    hint: msg('settings.colormap.plasma.hint'),
     stops: PLASMA,
     under: [0, 0, 0],
     over: GREEN,
@@ -99,7 +100,7 @@ export const COLORMAPS: readonly Colormap[] = [
   {
     id: 'inferno',
     label: 'Inferno',
-    hint: 'Black through purple, red and orange to pale yellow. Perceptually uniform and colour-blind safe',
+    hint: msg('settings.colormap.inferno.hint'),
     stops: INFERNO,
     under: BLUE,
     over: GREEN,
@@ -107,7 +108,7 @@ export const COLORMAPS: readonly Colormap[] = [
   {
     id: 'cividis',
     label: 'Cividis',
-    hint: 'Navy through grey to yellow, made to look the same to red–green colour blindness as to anyone else. Perceptually uniform',
+    hint: msg('settings.colormap.cividis.hint'),
     stops: CIVIDIS,
     under: BLUE,
     over: RED,
@@ -115,7 +116,7 @@ export const COLORMAPS: readonly Colormap[] = [
   {
     id: 'mako',
     label: 'Mako',
-    hint: 'Black through deep blue and teal to mint. Perceptually uniform and colour-blind safe',
+    hint: msg('settings.colormap.mako.hint'),
     stops: MAKO,
     under: BLUE,
     over: RED,
@@ -123,7 +124,7 @@ export const COLORMAPS: readonly Colormap[] = [
   {
     id: 'rocket',
     label: 'Rocket',
-    hint: 'Black through purple and red to cream. Perceptually uniform and colour-blind safe',
+    hint: msg('settings.colormap.rocket.hint'),
     stops: ROCKET,
     under: BLUE,
     over: GREEN,
@@ -131,7 +132,7 @@ export const COLORMAPS: readonly Colormap[] = [
   {
     id: 'turbo',
     label: 'Turbo',
-    hint: 'A rainbow like jet, dark blue through green to dark red, but smooth — without the bands jet shows. Not for red–green colour blindness',
+    hint: msg('settings.colormap.turbo.hint'),
     stops: TURBO,
     under: BLUE,
     over: [255, 90, 170],
@@ -269,5 +270,5 @@ export function legendGradient(
       parts.push(`${cssRgb(rgb)} ${((i / 64) * 100).toFixed(2)}%`)
     }
   }
-  return `linear-gradient(to ${toward}, ${parts.join(', ')})`
+  return `linear-gradient(to ${toward}, ${parts.join(', ')})` // i18n-ok: CSS
 }

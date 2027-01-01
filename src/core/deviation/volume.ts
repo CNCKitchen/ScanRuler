@@ -27,6 +27,7 @@ import { emptyHit, NominalSurface } from './surface'
 import { WindingTree } from './winding'
 import { subdivideForMap, type ReferenceSamples } from './onReference'
 import { edgeKey, rimLoops, type RimLoop } from '../geometry/openEdges'
+import { msg, type Words } from '../../i18n'
 
 export interface VolumeMesh {
   positions: Float32Array
@@ -79,7 +80,7 @@ export interface VolumeDeviationOptions {
   scanSurface?: NominalSurface
   scanTree?: WindingTree
   /** What it is doing, and how far it has got over all, 0 to 1. */
-  onProgress?: (text: string, fraction: number) => void
+  onProgress?: (text: Words, fraction: number) => void
 }
 
 export interface VolumeRegion {
@@ -225,11 +226,11 @@ export function volumeDeviation(o: VolumeDeviationOptions): VolumeDeviation {
   const timings = { tree: 0, surface: 0, model: 0, offered: 0, coarse: 0, patch: 0, fine: 0, band: 0, components: 0, depth: 0, total: 0 }
 
   let t = performance.now()
-  progress('Building the winding trees…', 0)
+  progress(msg('deviation.progress.volume.trees'), 0)
   const scanTree = o.scanTree ?? new WindingTree(o.scan.positions, o.scan.indices, { beta: o.beta ?? DEFAULT_VOLUME_BETA })
   timings.tree = performance.now() - t
   t = performance.now()
-  progress('Preparing the surfaces…', 0.01)
+  progress(msg('deviation.progress.volume.surfaces'), 0.01)
   const scanSurface = o.scanSurface ?? new NominalSurface(o.scan.positions, o.scan.indices)
   // The reference is only asked which of its triangles is nearest a
   // region's deepest point. A tree of its own order (indirect) answers in
@@ -276,7 +277,7 @@ export function volumeDeviation(o: VolumeDeviationOptions): VolumeDeviation {
   // surface in pieces it can gather.
   const loops = o.scanRims ?? rimLoops(o.scan.indices)
   t = performance.now()
-  progress('Finding what of the reference no scan stands near…', 0.02)
+  progress(msg('deviation.progress.volume.unscanned'), 0.02)
   let offered: VolumeMesh | null = null
   // The same reference cut both ways, for telling where the patch borders
   // on scanned reference: stamped from one cut, the two meet only where
@@ -332,7 +333,7 @@ export function volumeDeviation(o: VolumeDeviationOptions): VolumeDeviation {
 
   // Inside the reference.
   t = performance.now()
-  progress('Finding the inside of the reference…', 0.05)
+  progress(msg('deviation.progress.volume.inside'), 0.05)
   const { inside: model, referenceOpen } = modelInside(o.reference, ox, oy, oz, h, nx, ny, nz)
   let modelCells = 0
   for (let i = 0; i < n; i++) modelCells += model[i]
@@ -348,7 +349,7 @@ export function volumeDeviation(o: VolumeDeviationOptions): VolumeDeviation {
 
   // Coarse, then cell by cell where the coarse value cannot be trusted.
   t = performance.now()
-  progress('Reading the scan on a coarse grid…', 0.06)
+  progress(msg('deviation.progress.volume.coarse'), 0.06)
   const cx = Math.ceil(nx / COARSE), cy = Math.ceil(ny / COARSE), cz = Math.ceil(nz / COARSE)
   const cn = cx * cy * cz
   const coarse = new Float32Array(cn)
@@ -361,7 +362,7 @@ export function volumeDeviation(o: VolumeDeviationOptions): VolumeDeviation {
         coarse[i + cx * (j + cy * k)] = scanSign * rawScan(x, y, z)
       }
     }
-    if (k % 4 === 0) progress('Reading the scan on a coarse grid…', 0.06 + (0.04 * k) / cz)
+    if (k % 4 === 0) progress(msg('deviation.progress.volume.coarse'), 0.06 + (0.04 * k) / cz)
   }
   timings.coarse = performance.now() - t
   const coarseQueries = cn
@@ -390,7 +391,7 @@ export function volumeDeviation(o: VolumeDeviationOptions): VolumeDeviation {
     // the material (the wall of a pocket the part has not) with no scan
     // behind it borders on scanned surface all round: it is no hole of the
     // scan's, and patched it would hide the very error it makes.
-    progress('Closing the scan’s holes with the reference…', 0.1)
+    progress(msg('deviation.progress.volume.holes'), 0.1)
     stampInto(pieces?.scanned ?? o.reference, null, F_REF)
     stampInto(pieces?.bare ?? offered, null, F_PATCH)
     const near = Math.max(RIM_NEAR_CELLS * h, RIM_NEAR_MM)
@@ -467,7 +468,7 @@ export function volumeDeviation(o: VolumeDeviationOptions): VolumeDeviation {
   const patchTree = patch ? new WindingTree(patch.positions, patch.indices, { beta: o.beta ?? DEFAULT_VOLUME_BETA }) : null
   const patchSurface = patch ? new NominalSurface(patch.positions, patch.indices) : null
   if (patchTree) {
-    progress('Closing the scan’s holes with the reference…', 0.14)
+    progress(msg('deviation.progress.volume.holes'), 0.14)
     for (let k = 0; k < cz; k++) {
       for (let j = 0; j < cy; j++) {
         for (let i = 0; i < cx; i++) {
@@ -481,7 +482,7 @@ export function volumeDeviation(o: VolumeDeviationOptions): VolumeDeviation {
   const winding = (x: number, y: number, z: number): number => scanSign * rawScan(x, y, z) + (patchTree ? patchTree.at(x, y, z) : 0)
 
   t = performance.now()
-  progress('Reading the scan near its surface…', 0.2)
+  progress(msg('deviation.progress.volume.near'), 0.2)
   // A coarse cell is read again where a scan or patch triangle crosses it —
   // the winding number jumps there — and where its value is near ½, with
   // its neighbours: near a hole it eases across cells. Away from both every
@@ -579,13 +580,13 @@ export function volumeDeviation(o: VolumeDeviationOptions): VolumeDeviation {
         }
       }
     }
-    if (bk % 2 === 0) progress('Reading the scan near its surface…', 0.2 + (0.72 * bk) / cz)
+    if (bk % 2 === 0) progress(msg('deviation.progress.volume.near'), 0.2 + (0.72 * bk) / cz)
   }
   timings.fine = performance.now() - t
 
   // Within the tolerance of the scan's surface: noise.
   t = performance.now()
-  progress('Dropping what lies within the tolerance…', 0.92)
+  progress(msg('deviation.progress.volume.tolerance'), 0.92)
   const hit = emptyHit()
   for (let k = 0, c = 0; k < nz; k++) {
     for (let j = 0; j < ny; j++) {
@@ -613,7 +614,7 @@ export function volumeDeviation(o: VolumeDeviationOptions): VolumeDeviation {
 
   // Regions.
   t = performance.now()
-  progress('Grouping the cells into regions…', 0.95)
+  progress(msg('deviation.progress.volume.grouping'), 0.95)
   const cellVolume = h * h * h
   const regions: VolumeRegion[] = []
   const found: { kind: number; cells: Int32Array }[] = []
@@ -653,7 +654,7 @@ export function volumeDeviation(o: VolumeDeviationOptions): VolumeDeviation {
 
   // What each region says.
   t = performance.now()
-  progress('Measuring the regions…', 0.96)
+  progress(msg('deviation.progress.volume.measuring'), 0.96)
   const nearest = { point: new THREE.Vector3(), distance: 0, faceIndex: -1 }
   const probe = new THREE.Vector3()
   const patchHit = emptyHit()

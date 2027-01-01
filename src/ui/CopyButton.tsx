@@ -4,6 +4,7 @@
 // a copy right before unmount must not set state on a component that is gone.
 
 import { useEffect, useState } from 'react'
+import { useT } from '../i18n/react'
 
 export function CopyButton({
   label,
@@ -20,6 +21,7 @@ export function CopyButton({
   // still up restarts the two seconds instead of quietly doing nothing.
   const [clicks, setClicks] = useState(0)
   const [copied, setCopied] = useState(false)
+  const t = useT()
   useEffect(() => {
     if (clicks === 0) return
     setCopied(true)
@@ -35,7 +37,7 @@ export function CopyButton({
         setClicks((n) => n + 1)
       }}
     >
-      {copied ? 'Copied ✓' : label}
+      {copied ? t('common.copied') : label}
     </button>
   )
 }

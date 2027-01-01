@@ -242,3 +242,20 @@
   opacity: 0.35;
   cursor: default;
 }
+
+/* Hole size's tag on the stage: the diameter of the bore under the cursor,
+   or chosen, at the end of its wall (meshScene dressBores) — in the orange
+   that wall is lit in. */
+.bore-tag {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  background: #ff6d00;
+  padding: 1px 6px;
+  border-radius: 8px;
+  transform: translate(12px, -12px);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  white-space: nowrap;
+}

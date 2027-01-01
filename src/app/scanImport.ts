@@ -7,7 +7,7 @@
 import type { RefObject } from 'react'
 import { boundsOf } from '../core/geometry/bounds'
 import { creaseSetting, type CreaseReport, type CreaseSetting } from '../core/geometry/crease'
-import { unitsLabel, type MeshUnits } from '../core/meshUnits'
+import type { MeshUnits } from '../core/meshUnits'
 import type { LoadedScan, MeshWorkerClient } from '../core/workerClient'
 import { isStepFile } from '../core/formats'
 import { useDeviation } from '../state/deviationStore'
@@ -26,45 +26,43 @@ import { forgetAllSurfaces } from './surfaces'
 import { usePrefs } from '../state/prefsStore'
 import { fmtLen, lengthInputText, unitWord } from '../core/units'
 import { noTrueSize } from '../core/scanScale'
+import { msg, sentences, type Message } from '../i18n'
 
 const LARGE_TRIANGLE_WARNING = 5_000_000
 
 /** What became of the sharp-edge split, for the status line. Null when it
  *  went as asked and there is nothing to add. */
-export function creaseNote(report: CreaseReport, crease: CreaseSetting): string | null {
-  if (report.skipped === 'budget') {
-    return `Sharp edges are shaded smooth: drawing every edge from ${crease.angleDeg}° on sharp would add more vertices than the scan has — try a larger angle.`
-  }
-  if (report.skipped === 'scan') {
-    return 'This mesh reads as a scan, so its edges are shaded smooth — set Sharp edges to Always to split them regardless, from an angle the noise does not reach.'
-  }
-  if (report.skipped === 'off') return 'Sharp edges shaded smooth.'
-  if (report.added === 0) {
-    return crease.mode === 'on' ? `No edges of ${crease.angleDeg}° or more to split on this mesh.` : 'Sharp edges drawn sharp.'
-  }
-  return `Edges from ${crease.angleDeg}° on drawn sharp — ${report.added.toLocaleString('en-US')} vertices split.`
+export function creaseNote(report: CreaseReport, crease: CreaseSetting): Message | null {
+  const deg = crease.angleDeg
+  if (report.skipped === 'budget') return msg('status.crease.budget', { deg })
+  if (report.skipped === 'scan') return msg('status.crease.scan')
+  if (report.skipped === 'off') return msg('status.crease.off')
+  if (report.added === 0) return crease.mode === 'on' ? msg('status.crease.none', { deg }) : msg('status.crease.sharp')
+  return msg('status.crease.split', { deg, n: report.added })
 }
 
 /** What the scan's file said besides its geometry, for the status line:
- *  the texture it wears or still wants, how a STEP part was cut. Empty for
- *  a plain mesh. */
-export function scanFileNote(mesh: LoadedScan): string {
-  const parts: string[] = []
+ *  the texture it wears or still wants, how a STEP part was cut. Sentences,
+ *  none for a plain mesh. */
+export function scanFileNote(mesh: LoadedScan): Message[] {
+  const parts: Message[] = []
   const t = mesh.texture
-  if (t?.kind === 'applied') parts.push(`Coloured from ${t.images.join(', ')}.`)
-  else if (t?.kind === 'missing') {
-    parts.push(`This OBJ has a texture (${t.files.join(', ')}) that did not come with it — open the OBJ, its .mtl and the image together (select all three, or drop their folder) to see the scan in colour.`)
-  }
+  if (t?.kind === 'applied') parts.push(msg('status.loaded.coloured', { files: t.images.join(', ') }))
+  else if (t?.kind === 'missing') parts.push(msg('status.loaded.textureMissing', { files: t.files.join(', ') }))
   if (mesh.step) {
     const { surfaceDeviation, unsound, faces, gaps } = mesh.step
     const units = usePrefs.getState().units
-    parts.push(`Cut from STEP to ${lengthInputText(surfaceDeviation, units)} ${unitWord(units)}.`)
+    parts.push(msg('status.loaded.step', { tolerance: `${lengthInputText(surfaceDeviation, units)} ${unitWord(units)}` }))
     if (unsound) {
-      const missing = faces?.length ? `${faces.length} surface${faces.length === 1 ? '' : 's'} did not convert` : 'The conversion is incomplete'
-      parts.push(`${missing}${gaps?.length ? ` — the part is open at ${gaps.length === 1 ? 'one place' : `${gaps.length} places`}` : ''}.`)
+      const places = gaps?.length ? msg('status.loaded.step.places', { n: gaps.length }) : null
+      if (faces?.length) {
+        parts.push(places ? msg('status.loaded.step.faces.open', { n: faces.length, places }) : msg('status.loaded.step.faces', { n: faces.length }))
+      } else {
+        parts.push(places ? msg('status.loaded.step.incomplete.open', { places }) : msg('status.loaded.step.incomplete'))
+      }
     }
   }
-  return parts.length > 0 ? `${parts.join(' ')} ` : ''
+  return parts
 }
 
 export interface ScanImportDeps {
@@ -147,7 +145,7 @@ export function scanImport({ clientRef, sceneRef, sources, imports, maps, clearP
   const openScan = async (file: File, units?: MeshUnits, shouldStart?: () => boolean): Promise<void> => {
     const read = units ?? (await meshUnitsFor(file.name))
     if (!read) return
-    await runImport(imports, isStepFile(file.name) ? 'Reading STEP file — tessellating the CAD surfaces…' : 'Reading file…', async () => {
+    await runImport(imports, msg(isStepFile(file.name) ? 'status.reading.step' : 'status.reading'), async () => {
       const client = clientRef.current!
       const crease = creaseSetting(useStore.getState())
       const prepared = await prepareScan(client, sceneRef.current, file, crease, undefined, read)
@@ -156,20 +154,24 @@ export function scanImport({ clientRef, sceneRef, sources, imports, maps, clearP
         await client.commitImport({ scan: prepared.id, ...(useDeviation.getState().nominalFromSession ? { nominal: null } : {}) })
         commitScan(prepared)
         const mesh = prepared.mesh
-        const creaseWord = mesh.crease.skipped === 'budget' ? ` ${creaseNote(mesh.crease, crease)}` : ''
-        const unitsWord = read !== 'mm' ? `Read in ${unitsLabel(read).toLowerCase()} and converted to millimetres. ` : ''
         // A photogrammetry scan has no true size: said at once, since
         // everything measured before it is scaled is measured in no unit.
         const across = 2 * useStore.getState().modelSize
         const none = noTrueSize(useStore.getState().fileName, across, false)
-        const sizeWord = none
-          ? ` ${none.why === 'meshroom' ? 'Photogrammetry gives a part no true size' : `It is ${fmtLen(across, usePrefs.getState().units, 3)} across — its units look off`}: Scale part, under Alignment, sets it from a length measured on the real part.`
-          : ''
-        useStore.getState().setStatus(
-          unitsWord + scanFileNote(mesh) +
-          (mesh.triangleCount > LARGE_TRIANGLE_WARNING
-            ? `Large mesh (${mesh.triangleCount.toLocaleString('en-US')} triangles) — fits may take a moment. Pick an element type to start.`
-            : 'Pick an element type in the panel to start measuring.') + creaseWord + sizeWord)
+        const budget = mesh.crease.skipped === 'budget' ? creaseNote(mesh.crease, crease) : null
+        useStore.getState().setStatus(sentences([
+          ...(read !== 'mm' ? [msg('status.loaded.units', { units: read })] : []),
+          ...scanFileNote(mesh),
+          mesh.triangleCount > LARGE_TRIANGLE_WARNING
+            ? msg('status.loaded.large', { n: mesh.triangleCount })
+            : msg('status.loaded.ready'),
+          ...(budget ? [budget] : []),
+          ...(none
+            ? [none.why === 'meshroom'
+              ? msg('status.loaded.noSize.meshroom')
+              : msg('status.loaded.noSize.off', { across: fmtLen(across, usePrefs.getState().units, 3) })]
+            : []),
+        ]))
       } finally {
         prepared.view.dispose()
         await client.discardImport([prepared.id])

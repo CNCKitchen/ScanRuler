@@ -24,6 +24,8 @@
 // — a sheet that never closed — stays open, and the count says so.
 
 import type { Vec3 } from '../../../src/core/types'
+import { MessageError } from '../../../src/i18n'
+import { msg } from '../words'
 import { orthoBasis } from '../../../src/core/fit/linalg'
 import { clipCrossed, compactEdit, edgeCrossings, type EditedMesh } from './edit'
 import { fillPlanarLoops } from './planar'
@@ -57,8 +59,8 @@ export function cutMesh(
   cap: boolean,
 ): EditedMesh & { report: CutReport } {
   const plane = planeSides(positions, indices, vertexCount, origin, normal)
-  if (!plane.anyGoes) throw new Error('The plane cuts nothing off — all of the scan is on the side that stays.')
-  if (!plane.anyStays) throw new Error('Nothing of the scan is on the side that stays — flip the side to keep.')
+  if (!plane.anyGoes) throw new MessageError(msg('mesh.cut.error.nothingOff'))
+  if (!plane.anyStays) throw new MessageError(msg('mesh.cut.error.nothingStays'))
   const { out, all, onPlane, removed, split } = clip(positions, indices, vertexCount, plane, false)
 
   let capped = 0

@@ -20,6 +20,8 @@ import type { SmartScaleReport, SmartScaleSettings } from './smartScale'
 import type { SmoothReport, SmoothSettings } from './smooth'
 import type { StretchReport, StretchSettings } from './stretch'
 import type { DensifyReport } from './densify'
+import type { Bore, BoreMode, BorePick, BoreReport } from './bores'
+import type { DisplayUnits } from '../../../src/core/units'
 import type { TrimReport, TrimSettings } from './trimToScan'
 
 /** The plugin's id, which its worker part answers to. */
@@ -45,10 +47,17 @@ export type PieceCount = Omit<PieceSurvey, 'islandMask' | 'islandCentres'>
  *  makes a band of it longer or shorter along a direction (core/stretch);
  *  Magic extend puts whole units of a repeating part in, or takes them out
  *  (core/pattern); Smart scale scales it, its walls kept printable
- *  (core/smartScale). */
+ *  (core/smartScale); Hole size makes the bore `pick` names `diameter`
+ *  across — its wall moved, saying what does fit in `units` when it does
+ *  not (core/bores), or by `mode` 'boolean' material cut away or added
+ *  (core/boreBoolean).
+ *  Delete and Flip take the triangles with all three
+ *  corners in `vertices`, or — `triangles` given, three vertices each — just
+ *  those: the marking on screen tells the sides of a sharp edge apart, which
+ *  its vertices alone do not (core/edit namedTriangles). */
 export type ScanEditRequest =
-  | { type: 'delete-marked'; vertices: Uint32Array }
-  | { type: 'flip'; vertices?: Uint32Array }
+  | { type: 'delete-marked'; vertices: Uint32Array; triangles?: Uint32Array }
+  | { type: 'flip'; vertices?: Uint32Array; triangles?: Uint32Array }
   | { type: 'cut'; origin: Vec3; normal: Vec3; cap: boolean }
   | { type: 'mirror'; origin: Vec3; normal: Vec3; mode: MirrorMode }
   | { type: 'fill-holes'; maxSize: number; mode: FillMode; at?: Vec3 }
@@ -61,6 +70,7 @@ export type ScanEditRequest =
   | { type: 'stretch'; settings: StretchSettings }
   | { type: 'pattern'; settings: PatternSettings }
   | { type: 'smart-scale'; settings: SmartScaleSettings }
+  | { type: 'resize-bore'; pick: BorePick; diameter: number; mode?: BoreMode; units?: DisplayUnits }
 
 /** What an edit did, tool by tool. */
 export type MeshEditReport =
@@ -78,6 +88,7 @@ export type MeshEditReport =
   | { kind: 'stretch'; report: StretchReport }
   | { kind: 'pattern'; report: PatternReport }
   | { kind: 'scale'; report: SmartScaleReport }
+  | { kind: 'bore'; report: BoreReport }
 
 /** The mesh as an edit leaves it, in scan coordinates, and every old
  *  vertex's new number — −1 for one that went. The worker's own mesh is left
@@ -163,6 +174,10 @@ export interface MeshToolsOps {
    *  the rest: the holes as segments, six floats an edge, the middle of
    *  each, and the rims left open. Nothing changes. */
   holes: { payload: { maxSize: number }; result: { survey: HoleSurvey; holes: Float32Array; centres: Float32Array; open: Float32Array } }
+  /** The mesh's round holes and bosses (core/bores), and the triangles of
+   *  each one's wall, nine floats each, `offsets` saying where each bore's
+   *  start — what they are drawn and picked by. Nothing changes. */
+  bores: { payload: Record<string, never>; result: { bores: Bore[]; walls: Float32Array; offsets: Uint32Array } }
   /** The cap a cut at this plane would close the part with, and what of the
    *  cut it would leave open. Nothing changes. */
   'cut-preview': { payload: { origin: Vec3; normal: Vec3 }; result: CutPreview }

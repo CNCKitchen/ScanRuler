@@ -10,7 +10,8 @@ import { useLength } from '../../../../src/app/useUnits'
 import { ExportMeshButton } from '../../../../src/ui/ExportMeshButton'
 import type { MeshFormat } from '../../../../src/core/exportMesh'
 import { reductionStale, useMeshTools } from '../../state/meshStore'
-import { count, SHARE, typedLen } from '../meshFormat'
+import { SHARE, typedLen } from '../meshFormat'
+import { useT } from '../../useT'
 
 export function ReduceTool({
   ready,
@@ -40,6 +41,8 @@ export function ReduceTool({
       tolerance: s.tolerance,
     })),
   )
+  const t = useT()
+  const count = (n: number) => t('number.count', { n })
   const stale = useMeshTools(reductionStale)
   const pulse = usePulse('reduce-mesh')
   const r = m.report
@@ -51,31 +54,16 @@ export function ReduceTool({
     <>
       <div className="group">
         <div className="sec-head">
-          Reduce mesh
-          <InfoDot title="Reducing a scan for CAD">
-            <p>
-              A scan is millions of triangles, and CAD chokes on it. This makes a light mesh to model
-              over instead: edges collapsed wherever the surface lets them go, so a flat face ends as
-              a few large triangles and a fillet keeps the ones it needs. The scan itself stays as it
-              is.
-            </p>
-            <p>
-              The result is a preview. <b>Reduce again</b> starts over from the mesh as it stands, not
-              from the result, so a result that came out too coarse costs nothing. <b>Apply</b> makes
-              it the edited copy, one step of the undo history, from where <b>Use for analysis</b>{' '}
-              takes it into every workspace.
-            </p>
-            <p>
-              The <b>tolerance</b> decides how far it may stray. The result is not trusted but
-              measured, both ways — every scan point to the reduced mesh, and the reduced mesh back
-              to the scan — and wherever it strays past the tolerance the scan is pinned there and
-              reduced again, until {SHARE} of each side lies within it.
-            </p>
+          {t('mesh.reduce.title')}
+          <InfoDot title={t('mesh.reduce.info.title')}>
+            <p>{t('mesh.reduce.info.what')}</p>
+            <p>{t.rich('mesh.reduce.info.preview')}</p>
+            <p>{t.rich('mesh.reduce.info.tolerance', { share: SHARE })}</p>
           </InfoDot>
         </div>
 
         <NumberField
-          label="Tolerance"
+          label={t('mesh.reduce.tolerance')}
           testId="reduce-tolerance"
           value={m.tolerance}
           step={0.01}
@@ -85,18 +73,14 @@ export function ReduceTool({
           onCommit={m.setTolerance}
           hint={
             <>
-              <p>How far the reduced mesh may stray from the scan, either side of it.</p>
-              <p>
-                It starts sized to the part. Below the scan's own scatter a tighter tolerance buys
-                little: the reduction has to keep the noise, and keeps nearly every triangle to do
-                it.
-              </p>
+              <p>{t('mesh.reduce.tolerance.hint.what')}</p>
+              <p>{t('mesh.reduce.tolerance.hint.scatter')}</p>
             </>
           }
         />
 
         <NumberField
-          label="Triangle limit"
+          label={t('mesh.reduce.limit')}
           testId="reduce-max-triangles"
           value={m.maxTriangles}
           step={1000}
@@ -106,17 +90,8 @@ export function ReduceTool({
           onCommit={m.setMaxTriangles}
           hint={
             <>
-              <p>
-                What the CAD system on the other end takes. Fusion warns above about{' '}
-                <b>10,000</b> facets when a mesh is converted to BRep; SOLIDWORKS imports up to{' '}
-                <b>500,000</b> as a solid or surface body, one face per facet — and slows down long
-                before that. As a reference to model over, most take far more.
-              </p>
-              <p>
-                The tolerance comes first. Only when holding it needs more triangles than the limit
-                is the mesh reduced further, to the limit — and the result then says how far it
-                strays instead.
-              </p>
+              <p>{t.rich('mesh.reduce.limit.hint.cad')}</p>
+              <p>{t('mesh.reduce.limit.hint.first')}</p>
             </>
           }
         />
@@ -131,117 +106,108 @@ export function ReduceTool({
           {m.status === 'running' ? (
             <>
               <span className="spinner" />
-              Reducing…
+              {t('mesh.reduce.running')}
             </>
           ) : r ? (
-            'Reduce again'
+            t('mesh.reduce.run.again')
           ) : (
-            'Reduce'
+            t('mesh.reduce.run')
           )}
         </button>
-        <p className="hint">Both figures shape the reduction, so changing them means reducing again.</p>
-        {m.message && <p className="alarmtext">{m.message}</p>}
+        <p className="hint">{t('mesh.reduce.both')}</p>
+        {m.message && <p className="alarmtext">{t.words(m.message)}</p>}
       </div>
 
       {r && (
         <div className="group" data-test="reduce-result">
           <div className="dro hero">
             <div className="dro-label">
-              <span>Reduced mesh</span>
-              <span>{r.held ? `within ±${tol}` : 'past the tolerance'}</span>
+              <span>{t('mesh.reduce.result')}</span>
+              <span>{r.held ? t('mesh.reduce.result.within', { tolerance: tol }) : t('mesh.reduce.result.past')}</span>
             </div>
             <div className="dro-window" data-test="reduce-triangles">
               <b>{count(r.triangles)}</b>
-              <span>TRIANGLES</span>
+              <span>{t('mesh.reduce.result.triangles')}</span>
             </div>
             <div className="dro-note">
-              from {count(r.inputTriangles)} ·{' '}
-              {((r.triangles / r.inputTriangles) * 100).toFixed(r.triangles / r.inputTriangles < 0.01 ? 2 : 1)} %
-              of the scan · {count(r.vertices)} vertices
+              {t('mesh.reduce.result.from', {
+                from: count(r.inputTriangles),
+                percent: ((r.triangles / r.inputTriangles) * 100).toFixed(r.triangles / r.inputTriangles < 0.01 ? 2 : 1),
+                vertices: count(r.vertices),
+              })}
             </div>
           </div>
 
           <div className="kv" data-test="reduce-within">
-            <span className="name">Scan within ±{tol}</span>
+            <span className="name">{t('mesh.reduce.within', { tolerance: tol })}</span>
             <b>{((r.within / r.measured) * 100).toFixed(2)} %</b>
           </div>
           <div className="kv" data-test="reduce-p999">
-            <span className="name">{SHARE} of the scan within</span>
+            <span className="name">{t('mesh.reduce.p999', { share: SHARE })}</span>
             <b>{mm(r.p999)}</b>
           </div>
           <div className="kv">
-            <span className="name">Furthest scan point</span>
+            <span className="name">{t('mesh.reduce.max')}</span>
             <b>{mm(r.max)}</b>
           </div>
           <div className="kv">
             <span className="name">
-              Mesh off the scan, {SHARE}
-              <InfoDot title="Measured both ways">
-                <p>
-                  The figures above measure every scan point to the reduced mesh: detail it lost.
-                  This one measures the reduced mesh back to the scan — its vertices and the middle
-                  of each of its triangles — which catches a patch of it standing proud of a surface
-                  that is not there.
-                </p>
-                <p>Furthest: {mm(r.backMax)}.</p>
+              {t('mesh.reduce.back', { share: SHARE })}
+              <InfoDot title={t('mesh.reduce.back.info.title')}>
+                <p>{t('mesh.reduce.back.info.what')}</p>
+                <p>{t('mesh.reduce.back.info.furthest', { distance: mm(r.backMax) })}</p>
               </InfoDot>
             </span>
             <b>{mm(r.backP999)}</b>
           </div>
           <div className="kv">
-            <span className="name">RMS</span>
+            <span className="name">{t('mesh.reduce.rms')}</span>
             <b>{mm(r.rms)}</b>
           </div>
 
           {r.capped && !r.held && (
             <p className="warnnote" data-test="reduce-capped">
-              ⚠ Held to {count(r.settings.maxTriangles)} triangles, fewer than ±
-              {tol} needs — {SHARE} of the scan is within {mm(r.p999)} of it
-              instead. Raise the limit or the tolerance to have both.
+              {t('mesh.reduce.capped.past', { triangles: count(r.settings.maxTriangles), tolerance: tol, share: SHARE, distance: mm(r.p999) })}
             </p>
           )}
           {r.capped && r.held && (
             <p className="hint" data-test="reduce-capped">
-              Reduced to the {count(r.settings.maxTriangles)}-triangle limit, and still within ±
-              {tol}.
+              {t('mesh.reduce.capped.held', { triangles: count(r.settings.maxTriangles), tolerance: tol })}
             </p>
           )}
           {!r.capped && !r.held && (
             <p className="warnnote" data-test="reduce-not-held">
-              ⚠ ±{tol} could not be held everywhere — {SHARE} of the scan is
-              within {mm(r.p999)} of it. A tolerance under the scan's own scatter leaves little to
-              reduce.
+              {t('mesh.reduce.notHeld', { tolerance: tol, share: SHARE, distance: mm(r.p999) })}
             </p>
           )}
           {stale && (
             <p className="hint" data-test="reduce-stale">
-              The settings have changed since this was reduced — reduce again to use them. Apply and
-              the export take the mesh on screen.
+              {t('mesh.reduce.stale')}
             </p>
           )}
 
           <div className="divider" />
           <p className="hint" data-test="reduce-preview">
-            A preview: nothing has changed yet. Too coarse? Tighten the tolerance and reduce again.
+            {t('mesh.reduce.preview')}
           </p>
           <div className="toolrow">
-            <button data-test="reduce-discard" disabled={busy} onClick={onDiscard} title="Put the reduced mesh away — the mesh it was made of is as it was">
-              Discard
+            <button data-test="reduce-discard" disabled={busy} onClick={onDiscard} title={t('mesh.reduce.discard.title')}>
+              {t('mesh.reduce.discard')}
             </button>
             <ExportMeshButton
               testId="export-reduced-mesh"
               disabled={busy}
               onExport={onExport}
-              title="Save the reduced mesh as an STL or a 3MF where the part now stands — any alignment or move you applied comes with it"
+              title={t('mesh.reduce.export.title')}
             />
             <button
               className="primary"
               data-test="reduce-apply"
               disabled={busy}
               onClick={onApply}
-              title="Make the reduced mesh the edited copy, ready for Use for analysis — Ctrl+Z puts the mesh back"
+              title={t('mesh.reduce.apply.title')}
             >
-              Apply
+              {t('common.apply')}
             </button>
           </div>
         </div>

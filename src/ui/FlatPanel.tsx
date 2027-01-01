@@ -9,12 +9,14 @@
 import { useState } from 'react'
 import { toDpi } from '../core/flat/calibration'
 import { flatDefaultMethod } from '../core/flat/construct'
-import { datumFrame, describeShown, fitInFrame } from '../core/flat/datum'
+import { datumFrame, fitInFrame, shownState } from '../core/flat/datum'
 import { FLAT_KIND_LABELS } from '../core/flat/elements'
-import { formatFlatDetail, formatFlatPrimary } from '../core/flat/summary'
+import { FLAT_DETAIL_JOIN, flatDetailWords, flatPrimaryWords } from '../core/flat/summary'
 import type { FlatElementKind } from '../core/flat/types'
-import { IMAGE_ACCEPT, IMAGE_FORMATS } from '../core/formats'
+import { IMAGE_ACCEPT } from '../core/formats'
 import { describeCut, sectionRefName, tiltOf } from '../core/section/frame'
+import type { Words } from '../i18n'
+import { useT } from '../i18n/react'
 import {
   flatCountColor,
   flatEditorOpen,
@@ -55,6 +57,7 @@ export function FlatPanel({
   onExportSvg: () => void
   onExportDxf: () => void
 }) {
+  const t = useT()
   const imageName = useFlat((s) => s.imageName)
   const imageWidth = useFlat((s) => s.imageWidth)
   const imageHeight = useFlat((s) => s.imageHeight)
@@ -94,6 +97,8 @@ export function FlatPanel({
   const editedNote = editingNoteId === null ? undefined : notes.find((n) => n.id === editingNoteId)
   const flat = useFlat
   const frame = datum ? datumFrame(datum, pxPerMm, mirror) : null
+  // How the sheet is shown while it is turned or mirrored; null as it lies.
+  const shown = shownState(turns, mirror)
   // What is on the sheet: the image, or one of the sections cut in the 3D
   // workspace — which live in that workspace's store, named after the
   // elements they were cut along.
@@ -128,7 +133,7 @@ export function FlatPanel({
   // The reference's true size, and what applying against it last said. Local:
   // they belong to the tool being open, not to the workspace.
   const [trueSize, setTrueSize] = useState(100)
-  const [calError, setCalError] = useState<string | null>(null)
+  const [calError, setCalError] = useState<Words | null>(null)
   const [profileName, setProfileName] = useState('')
   const [chosenProfile, setChosenProfile] = useState('')
 
@@ -148,35 +153,25 @@ export function FlatPanel({
     <aside className="panel">
       <div className="group">
         <div className="sec-head">
-          {sections.length > 0 ? 'Source' : 'Image'}
-          <InfoDot title="What is measured">
-            <p>
-              A flatbed scan of the part — a <b>PNG</b>, <b>JPEG</b> or <b>PDF</b> straight from the
-              scanner (of a PDF, the scan on its first page). Scan at the highest optical resolution
-              you have; the pixels are the measurement.
-            </p>
-            <p>Drop it anywhere in the window. Nothing is uploaded.</p>
-            <p>
-              Or a <b>section</b>: the 3D scan cut with a plane in the 3D Measure workspace. Its
-              edges lie on the sheet at true size already, so there is nothing to calibrate,
-              and they are snapped to, fitted and measured exactly like an image&apos;s. One source
-              is on the sheet at a time; each keeps its own elements, dimensions and alignment, and
-              finds them again when it comes back.
-            </p>
+          {t(sections.length > 0 ? 'flat.source' : 'flat.image')}
+          <InfoDot title={t('flat.source.info.title')}>
+            <p>{t.rich('flat.source.info.image')}</p>
+            <p>{t('flat.source.info.drop')}</p>
+            <p>{t.rich('flat.source.info.section')}</p>
           </InfoDot>
         </div>
         {sections.length > 0 && (
           <label className="field">
-            <span>Measure</span>
+            <span>{t('flat.source.measure')}</span>
             <select
               data-test="flat-source"
               value={sheetKeyOf(subject)}
               onChange={(e) => flat.getState().setSubject(subjectFromKey(e.target.value))}
             >
-              <option value="image">{imageName ? `Image — ${imageName}` : 'Flatbed image'}</option>
+              <option value="image">{imageName ? t('flat.source.option.image', { name: imageName }) : t('flat.source.option.noImage')}</option>
               {sections.map((sec) => (
                 <option key={sec.id} value={`section:${sec.id}`}>
-                  {sec.name} — {cutOf(sec)}
+                  {t('flat.source.option.section', { name: sec.name, cut: cutOf(sec) })}
                 </option>
               ))}
             </select>
@@ -186,20 +181,20 @@ export function FlatPanel({
           <ModelSlot
             role="Image"
             name={imageName}
-            detail={`${imageWidth.toLocaleString('en-US')} × ${imageHeight.toLocaleString('en-US')} px`}
+            detail={t('flat.image.size', { width: t('number.count', { n: imageWidth }), height: t('number.count', { n: imageHeight }) })}
             dotColor="#8b9099"
             busy={imageBusy}
             accept={IMAGE_ACCEPT}
-            formats={IMAGE_FORMATS}
+            formats={t('flat.image.formats')}
             onOpen={onOpenImage}
           />
         )}
-        {!onSection && !imageName && <p className="hint">Drop it anywhere in the window.</p>}
+        {!onSection && !imageName && <p className="hint">{t('model.dropHint')}</p>}
         {activeSection && (
           <p className="hint" data-test="flat-section-status">
-            <b>{activeSection.name}</b>: {scanName ?? 'the scan'} cut {cutOf(activeSection)}. The sheet
-            is at the scan&apos;s true size, origin at the cutting plane&apos;s centre — set an
-            alignment to read coordinates off a feature.
+            {scanName
+              ? t.rich('flat.section.status', { kind: activeSection.kind ?? 'cut', name: activeSection.name, scan: scanName, cut: cutOf(activeSection) })
+              : t.rich('flat.section.status.unnamed', { kind: activeSection.kind ?? 'cut', name: activeSection.name, cut: cutOf(activeSection) })}
           </p>
         )}
       </div>
@@ -207,23 +202,11 @@ export function FlatPanel({
       {imageName && !onSection && (
         <div className="group">
           <div className="sec-head">
-            Calibration
-            <InfoDot title="Calibration">
-              <p>
-                Every length this workspace reports is pixels divided by this scale. The
-                file's own dpi is only <b>nominal</b> — scanner transports are off by real
-                fractions of a percent — so measure the scale off something true: scan a gauge
-                block, calliper-measured part or gauge pin along with the part.
-              </p>
-              <p>
-                <b>Known distance</b> takes two picks across the reference and its true length.
-                <b> Known diameter</b> takes three or more picks around a circle's edge and its
-                true diameter.
-              </p>
-              <p>
-                Scanners err differently along the two axes. Calibrating X and Y separately
-                needs a reference laid along each axis in turn.
-              </p>
+            {t('flat.cal.title')}
+            <InfoDot title={t('flat.cal.title')}>
+              <p>{t.rich('flat.cal.info.scale')}</p>
+              <p>{t.rich('flat.cal.info.modes')}</p>
+              <p>{t('flat.cal.info.axes')}</p>
             </InfoDot>
           </div>
 
@@ -231,14 +214,18 @@ export function FlatPanel({
             {calSource === 'measured' && pxPerMm
               ? pxPerMm.x === pxPerMm.y
                 ? inches
-                  ? `Calibrated: ${toDpi(pxPerMm.x).toFixed(2)} px/in.`
-                  : `Calibrated: ${pxPerMm.x.toFixed(4)} px/${len.word()} (≈${toDpi(pxPerMm.x).toFixed(1)} dpi).`
+                  ? t('flat.cal.status.calibrated', { scale: toDpi(pxPerMm.x).toFixed(2), unit: len.word() })
+                  : t('flat.cal.status.calibrated.dpi', { scale: pxPerMm.x.toFixed(4), unit: len.word(), dpi: toDpi(pxPerMm.x).toFixed(1) })
                 : inches
-                  ? `Calibrated: X ${toDpi(pxPerMm.x).toFixed(2)} · Y ${toDpi(pxPerMm.y).toFixed(2)} px/in.`
-                  : `Calibrated: X ${pxPerMm.x.toFixed(4)} · Y ${pxPerMm.y.toFixed(4)} px/${len.word()}.`
+                  ? t('flat.cal.status.calibrated.xy', { x: toDpi(pxPerMm.x).toFixed(2), y: toDpi(pxPerMm.y).toFixed(2), unit: len.word() })
+                  : t('flat.cal.status.calibrated.xy', { x: pxPerMm.x.toFixed(4), y: pxPerMm.y.toFixed(4), unit: len.word() })
               : calSource === 'metadata' && meta
-                ? `Nominal, from the file: ${(meta.x * 25.4).toFixed(0)} dpi — ${len.fmt(imageWidth / meta.x, 1, { bare: true })} × ${len.fmt(imageHeight / meta.y, 1)}.`
-                : 'The file declares no physical resolution — sizes are pixels until calibrated.'}
+                ? t('flat.cal.status.nominal', {
+                    dpi: (meta.x * 25.4).toFixed(0),
+                    width: len.fmt(imageWidth / meta.x, 1, { bare: true }),
+                    height: len.fmt(imageHeight / meta.y, 1),
+                  })
+                : t('flat.cal.status.none')}
           </p>
 
           {!calibrating && (
@@ -251,7 +238,7 @@ export function FlatPanel({
                   flat.getState().startCalibration('distance')
                 }}
               >
-                Calibrate on a known distance
+                {t('flat.cal.distance')}
               </button>
               <button
                 className="block"
@@ -261,7 +248,7 @@ export function FlatPanel({
                   flat.getState().startCalibration('diameter')
                 }}
               >
-                Calibrate on a known diameter
+                {t('flat.cal.diameter')}
               </button>
               <label className="checkrow">
                 <input
@@ -270,7 +257,7 @@ export function FlatPanel({
                   checked={splitAxes}
                   onChange={(e) => flat.getState().setSplitAxes(e.target.checked)}
                 />
-                <span>Calibrate X and Y separately</span>
+                <span>{t('flat.cal.split')}</span>
               </label>
             </>
           )}
@@ -280,14 +267,14 @@ export function FlatPanel({
               <p className="hint" data-test="flat-cal-collecting">
                 {calibrating.mode === 'distance'
                   ? picks < 2
-                    ? `Click the two ends of the reference on the image (${picks}/2). Zoom in first — the picks are the measurement.`
-                    : 'Both ends picked — enter the true distance and apply.'
+                    ? t('flat.cal.collect.distance', { have: picks })
+                    : t('flat.cal.collect.distance.ready')
                   : picks < 3
-                    ? `Click points around the reference circle's edge (${picks}, need 3+).`
-                    : `${picks} points around the edge — more spread the error. Enter the true diameter and apply.`}
+                    ? t('flat.cal.collect.diameter', { have: picks })
+                    : t('flat.cal.collect.diameter.ready', { n: picks })}
               </p>
               <NumberField
-                label={calibrating.mode === 'distance' ? 'True distance' : 'True diameter'}
+                label={t(calibrating.mode === 'distance' ? 'flat.cal.trueDistance' : 'flat.cal.trueDiameter')}
                 testId="flat-cal-true"
                 value={trueSize}
                 step={1}
@@ -302,7 +289,7 @@ export function FlatPanel({
                 disabled={!enough}
                 onClick={apply}
               >
-                Apply calibration
+                {t('flat.cal.apply')}
               </button>
               <div className="toolrow">
                 <button
@@ -310,21 +297,18 @@ export function FlatPanel({
                   disabled={picks === 0}
                   onClick={() => flat.getState().undoCalPick()}
                 >
-                  Undo pick
+                  {t('flat.cal.undoPick')}
                 </button>
                 <button data-test="flat-cal-cancel" onClick={() => flat.getState().cancelCalibration()}>
-                  Cancel
+                  {t('common.cancel')}
                 </button>
               </div>
             </>
           )}
-          {calError && <p className="alarmtext">{calError}</p>}
+          {calError && <p className="alarmtext">{t.words(calError)}</p>}
 
-          <div className="sec-head">Scanner profiles</div>
-          <p className="hint">
-            A measured calibration describes the scanner at one resolution, not the image — save
-            it once, apply it to every scan from that scanner.
-          </p>
+          <div className="sec-head">{t('flat.profiles')}</div>
+          <p className="hint">{t('flat.profiles.hint')}</p>
           {profiles.length > 0 && (
             <div className="toolrow">
               <select
@@ -332,7 +316,7 @@ export function FlatPanel({
                 value={chosenProfile}
                 onChange={(e) => setChosenProfile(e.target.value)}
               >
-                <option value="">Choose profile…</option>
+                <option value="">{t('flat.profiles.choose')}</option>
                 {profiles.map((p) => (
                   <option key={p.name} value={p.name}>
                     {p.name}
@@ -344,7 +328,7 @@ export function FlatPanel({
                 disabled={!chosenProfile}
                 onClick={() => flat.getState().applyProfile(chosenProfile)}
               >
-                Apply
+                {t('common.apply')}
               </button>
               <button
                 data-test="flat-profile-delete"
@@ -354,7 +338,7 @@ export function FlatPanel({
                   setChosenProfile('')
                 }}
               >
-                Delete
+                {t('common.delete')}
               </button>
             </div>
           )}
@@ -363,7 +347,7 @@ export function FlatPanel({
               <input
                 type="text"
                 data-test="flat-profile-name"
-                placeholder="e.g. V600 @ 600 dpi"
+                placeholder={t('flat.profiles.placeholder')}
                 value={profileName}
                 onChange={(e) => setProfileName(e.target.value)}
               />
@@ -375,7 +359,7 @@ export function FlatPanel({
                   setProfileName('')
                 }}
               >
-                Save
+                {t('flat.profiles.save')}
               </button>
             </div>
           )}
@@ -385,58 +369,16 @@ export function FlatPanel({
       {hasSheet && counting === null && !placingNote && !editedNote && (
         <div className="group">
           <div className="sec-head">
-            Create element
-            <InfoDot title="Elements">
-              <p>
-                Every measurement here starts with an element — a point, a line, a circle, an arc
-                or a spline. Dimensions are then measured between them, never between raw pixels.
-              </p>
-              <p>
-                An element is <b>picked</b>, by clicking the points it runs through — with{' '}
-                <b>Snap to edge</b> on, every click and drag lands on the nearest detected edge
-                at subpixel — or on the center of a circle, an arc or a point when one is within
-                reach — and <b>Alt</b> inverts that for one pick; any pin can be dragged
-                afterwards; <b>fitted to an edge</b> from one click on it, the way a fit from a
-                click works on the scan — the line or circle grows along the detected edge from
-                the point you clicked and stops where the edge bends away, at a corner or into a
-                fillet, so a click on one side of a part takes that side and a click on a hole's
-                rim takes the hole; <b>fitted to an edge region</b>, by clicking a detected edge
-                to take all of it or dragging a box over it and letting every edge point inside
-                feed the fit; or <b>constructed</b> from elements you already have — a midpoint, a
-                circle's center, the intersection of two lines, the circle through the centers of
-                a bolt pattern. A construction's sources are clicked on the sheet or chosen in the
-                box.
-              </p>
-              <p>
-                Which of those a kind offers appears as <i>Created</i> once you choose it.
-              </p>
-              <p>
-                The kind stays in hand after <b>Create</b>, ready for the next one, as a sketch
-                tool does — <b>Cancel</b> or <b>Esc</b> puts it down; on a box with picks in it,
-                <b> Esc</b> first empties the box.
-              </p>
-              <p>
-                A <b>spline</b> is the free curve a CAD sketch draws through fit points — a cam
-                profile, an outline no arc fits. Click its points in order along the edge (they
-                snap like any pick), click on the curve to insert a point there, and drag the
-                <b> tangent handle</b> at any point to bend the curve through it the way you
-                would in CAD; click a handle to let it go automatic again. Click the first point
-                again to close the curve on itself, and it leaves the tool as a real spline in
-                the SVG and the STEP file.
-              </p>
-              <p>
-                <b>Count</b> is a tally rather than a fit: click the features one after another
-                — the teeth of a gear, the holes in a flange — and each click wears the next
-                number, pinned where you clicked.
-              </p>
-              <p>
-                <b>Text</b> pins a free note to the sheet — a remark, a part number — wherever you
-                click; drag it to move it, click it to change what it says.
-              </p>
-              <p>
-                <b>Enter</b> or a <b>middle click</b> creates whatever is pending; <b>Esc</b>{' '}
-                discards it.
-              </p>
+            {t('flat.create')}
+            <InfoDot title={t('panel.create.info.title')}>
+              <p>{t('flat.create.info.start')}</p>
+              <p>{t.rich('flat.create.info.how')}</p>
+              <p>{t.rich('flat.create.info.created')}</p>
+              <p>{t.rich('flat.create.info.inHand')}</p>
+              <p>{t.rich('flat.create.info.spline')}</p>
+              <p>{t.rich('flat.create.info.count')}</p>
+              <p>{t.rich('flat.create.info.text')}</p>
+              <p>{t.rich('flat.create.info.keys')}</p>
             </InfoDot>
           </div>
           <div className="kindrow featurekeys">
@@ -453,7 +395,7 @@ export function FlatPanel({
                 onClick={() => flat.getState().startDraft(k, flatDefaultMethod(k, onSection))}
               >
                 <Icon name={FLAT_KIND_ICON[k]} />
-                <span>{FLAT_KIND_LABELS[k]}</span>
+                <span>{t.words(FLAT_KIND_LABELS[k])}</span>
               </button>
             ))}
             {/* A tally or a text takes the stage from the kind in hand: the
@@ -467,7 +409,7 @@ export function FlatPanel({
               }}
             >
               <Icon name="count" />
-              <span>Count</span>
+              <span>{t('flat.kind.count')}</span>
             </button>
             <button
               data-test="flat-fit-text"
@@ -478,7 +420,7 @@ export function FlatPanel({
               }}
             >
               <Icon name="note" />
-              <span>Text</span>
+              <span>{t('flat.kind.text')}</span>
             </button>
           </div>
         </div>
@@ -486,11 +428,11 @@ export function FlatPanel({
 
       {placingNote && (
         <div className="draftbox" data-test="flat-note-placing">
-          <div className="sec-head">New text</div>
-          <p className="hint">Click the image where the text should sit.</p>
+          <div className="sec-head">{t('flat.note.new')}</div>
+          <p className="hint">{t('flat.note.place')}</p>
           <div className="toolrow">
             <button data-test="flat-note-cancel" onClick={() => flat.getState().cancelNote()}>
-              Cancel
+              {t('common.cancel')}
             </button>
           </div>
         </div>
@@ -498,15 +440,15 @@ export function FlatPanel({
 
       {editedNote && (
         <div className="draftbox" data-test="flat-note-editor">
-          <div className="sec-head">Text</div>
+          <div className="sec-head">{t('flat.kind.text')}</div>
           <label className="field">
-            <span>Says</span>
+            <span>{t('flat.note.says')}</span>
             <input
               type="text"
               autoFocus
               data-test="flat-note-text"
               value={editedNote.text}
-              placeholder="Type here…"
+              placeholder={t('flat.note.placeholder')}
               onChange={(e) => flat.getState().setNoteText(editedNote.id, e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') flat.getState().finishNote()
@@ -518,17 +460,17 @@ export function FlatPanel({
               }}
             />
           </label>
-          <p className="hint">Drag the label on the image to move it.</p>
+          <p className="hint">{t('flat.note.drag')}</p>
           <button
             className="primary block"
             data-test="flat-note-done"
             onClick={() => flat.getState().finishNote()}
           >
-            Done
+            {t('flat.note.done')}
           </button>
           <div className="toolrow">
             <button data-test="flat-note-delete" onClick={() => flat.getState().deleteNote(editedNote.id)}>
-              Delete
+              {t('common.delete')}
             </button>
           </div>
         </div>
@@ -540,12 +482,12 @@ export function FlatPanel({
         <div className="draftbox" style={{ borderLeftColor: countColor }}>
           <div className="sec-head">
             <span className="dot" style={{ background: countColor }} />
-            {editedCount ? `Edit ${editedCount.name}` : 'New count'}
+            {editedCount ? t('draft.title.edit', { name: editedCount.name }) : t('flat.count.new')}
           </div>
           <p className="hint" data-test="flat-count-status">
             {counting.picks.length === 0
-              ? 'Click the first feature on the image.'
-              : `${counting.picks.length} counted — click the next feature, or ${editedCount ? 'save' : 'create'} it.`}
+              ? t('flat.count.first')
+              : t(editedCount ? 'flat.count.next.save' : 'flat.count.next.create', { n: counting.picks.length })}
           </p>
           <label className="checkrow">
             <input
@@ -554,11 +496,11 @@ export function FlatPanel({
               checked={snapToEdge}
               onChange={(e) => flat.getState().setSnapToEdge(e.target.checked)}
             />
-            <span>Snap to edge</span>
+            <span>{t('flat.snap')}</span>
           </label>
           <div className="dro">
             <div className="dro-label">
-              <span>Tally</span>
+              <span>{t('flat.count.tally')}</span>
             </div>
             <div
               className={'dro-window ' + (counting.picks.length > 0 ? 'ready' : 'empty')}
@@ -575,7 +517,7 @@ export function FlatPanel({
             disabled={counting.picks.length === 0}
             onClick={() => flat.getState().finishCount()}
           >
-            {editedCount ? 'Save changes' : 'Create count'}
+            {t(editedCount ? 'common.saveChanges' : 'flat.count.create')}
           </button>
           <div className="toolrow">
             <button
@@ -583,10 +525,10 @@ export function FlatPanel({
               disabled={counting.picks.length === 0}
               onClick={() => flat.getState().undoCountPick()}
             >
-              Undo point
+              {t('draft.undoPoint')}
             </button>
             <button data-test="flat-count-cancel" onClick={() => flat.getState().cancelCount()}>
-              Cancel
+              {t('common.cancel')}
             </button>
           </div>
         </div>
@@ -595,14 +537,14 @@ export function FlatPanel({
       {elements.length + counts.length + notes.length > 0 && (
         <div className="group">
           <div className="g-label">
-            <span>Elements</span>
+            <span>{t('panel.elements')}</span>
             <ShowAllButton
               anyVisible={
                 elements.some((e) => e.visible) ||
                 counts.some((c) => c.visible) ||
                 notes.some((n) => n.visible)
               }
-              what="elements"
+              titles={{ hide: t('panel.elements.hideAll'), show: t('panel.elements.showAll') }}
               testId="flat-elements-show-all"
               onSet={(v) => flat.getState().setAllElementsVisible(v)}
             />
@@ -616,11 +558,11 @@ export function FlatPanel({
               visible={el.visible}
               reading={
                 el.fit ? (
-                  <b title={formatFlatDetail(el.fit, unit, len.units)}>
-                    {formatFlatPrimary(fitInFrame(el.fit, frame), unit, len.units)}
+                  <b title={flatDetailWords(el.fit, unit, len.units).map(t.words).join(FLAT_DETAIL_JOIN)}>
+                    {t.words(flatPrimaryWords(fitInFrame(el.fit, frame), unit, len.units))}
                   </b>
                 ) : (
-                  <b className="warn" title={el.error ?? undefined}>
+                  <b className="warn" title={el.error ? t.words(el.error) : undefined}>
                     ⚠
                   </b>
                 )
@@ -649,10 +591,10 @@ export function FlatPanel({
           {notes.map((n) => (
             <ElementRow
               key={`note-${n.id}`}
-              name={n.text.trim() === '' ? 'Text' : n.text}
+              name={n.text.trim() === '' ? t('flat.kind.text') : n.text}
               color="var(--dim)"
               visible={n.visible}
-              reading={<span className="note-row-kind">text</span>}
+              reading={<span className="note-row-kind">{t('flat.note.row')}</span>}
               selected={editingNoteId === n.id}
               editorOpen={editorOpen && editingNoteId !== n.id}
               onEdit={() => flat.getState().editNote(n.id)}
@@ -669,9 +611,9 @@ export function FlatPanel({
         <>
           <div className="divider" />
           <div className="toolrow">
-            <CopyButton label="Copy report" disabled={!hasMeasurements} onCopy={onCopy} />
+            <CopyButton label={t('flat.export.copy')} disabled={!hasMeasurements} onCopy={onCopy} />
             <button data-test="flat-export-csv" disabled={!hasMeasurements} onClick={onExportCsv}>
-              Export CSV
+              {t('flat.export.csv')}
             </button>
           </div>
           <div className="toolrow">
@@ -679,72 +621,46 @@ export function FlatPanel({
               data-test="flat-export-svg"
               disabled={!drawable}
               onClick={onExportSvg}
-              title="Save the sheet as an SVG at true scale — the edges while they are shown and the visible elements, aligned and turned as shown — for a vector editor, a laser or a print at 1:1"
+              title={t('flat.export.svg.title')}
             >
-              Export SVG
+              {t('flat.export.svg')}
             </button>
             <button
               data-test="flat-export-dxf"
               disabled={!drawable}
               onClick={onExportDxf}
-              title={`Save the sheet as a DXF for CAD — ${
-                inches ? 'inches' : 'millimetres'
-              } on a sheet with a scale, y up, the origin on the alignment; every fit as its own entity, the edges while they are shown as polylines thinned to a sketch's worth`}
+              title={t('flat.export.dxf.title', { units: len.units })}
             >
-              Export DXF
+              {t('flat.export.dxf')}
             </button>
           </div>
-          <p className="hint">
-            The sheet as a drawing at true scale, aligned and turned as shown. SVG for a vector
-            editor or a print at 1:1; DXF for CAD, the origin on the alignment and the edges
-            thinned to a sketch's worth.
-          </p>
+          <p className="hint">{t('flat.export.hint')}</p>
         </>
       )}
 
       {hasSheet && (
         <div className="group">
           <div className="sec-head">
-            Alignment
-            <InfoDot title="Alignment">
-              <p>
-                Aligns the sheet to the part instead of to the scanner glass: the first pick is
-                the <b>origin</b>, the second sets <b>+X</b>. The sheet turns so that +X runs to
-                the right of the screen, and coordinates and line angles read from the origin
-                along it from then on. Distances and angles between elements never change under
-                an alignment.
-              </p>
-              <p>
-                Both picks snap to detected edges like any other pick — put the origin on a
-                corner or a circle center, run X along a reference edge. The grid shows where
-                the axes lie.
-              </p>
-              <p>
-                <b>Rotate 90°</b> turns the sheet on the stage a quarter turn at a time on top of
-                that — the image or the section as it is looked at, not the frame. Coordinates,
-                the grid and every measurement stay where they are on the part.
-              </p>
-              <p>
-                <b>Mirror</b> flips the sheet on the stage left-to-right or top-to-bottom, as it
-                is shown. A flatbed scan is the part seen through the glass; mirrored, it is the
-                part seen from above, the way a drawing shows it. Nothing measured moves —
-                distances, diameters and angles between elements are what they were — and an
-                alignment reads right-handed as shown, +X to the right and +Y up the screen, so
-                coordinates and line angles compare with a drawing. The drawing exports come out
-                mirrored the same way.
-              </p>
+            {t('flat.align.title')}
+            <InfoDot title={t('flat.align.title')}>
+              <p>{t.rich('flat.align.info.what')}</p>
+              <p>{t('flat.align.info.snap')}</p>
+              <p>{t.rich('flat.align.info.rotate')}</p>
+              <p>{t.rich('flat.align.info.mirror')}</p>
             </InfoDot>
           </div>
           <p className="hint" data-test="flat-datum-status">
-            {datumPicking
-              ? datumPicking.picks.length === 0
-                ? 'Click the origin on the sheet.'
-                : 'Now click a point along +X — the grid follows the cursor.'
-              : datum
-                ? 'Aligned to the part — +X runs right, coordinates read from the origin.'
-                : onSection
-                  ? 'Section frame — origin at the centre of the cut.'
-                  : "Image frame — origin at the image's bottom-left corner."}
+            {t(
+              datumPicking
+                ? datumPicking.picks.length === 0
+                  ? 'flat.align.status.origin'
+                  : 'flat.align.status.x'
+                : datum
+                  ? 'flat.align.status.aligned'
+                  : onSection
+                    ? 'flat.align.status.section'
+                    : 'flat.align.status.image',
+            )}
           </p>
           {!datumPicking ? (
             <div className="toolrow">
@@ -753,19 +669,19 @@ export function FlatPanel({
                 disabled={calibrating !== null}
                 onClick={() => flat.getState().startDatum()}
               >
-                {datum ? 'Re-set alignment' : 'Set alignment'}
+                {t(datum ? 'flat.align.reset' : 'flat.align.set')}
               </button>
               <button
                 data-test="flat-datum-clear"
                 disabled={!datum}
                 onClick={() => flat.getState().clearDatum()}
               >
-                Clear
+                {t('common.clear')}
               </button>
             </div>
           ) : (
             <button className="block" data-test="flat-datum-cancel" onClick={() => flat.getState().cancelDatum()}>
-              Cancel
+              {t('common.cancel')}
             </button>
           )}
           {datum && (
@@ -776,56 +692,52 @@ export function FlatPanel({
                 checked={showGrid}
                 onChange={(e) => flat.getState().setShowGrid(e.target.checked)}
               />
-              <span>Show grid</span>
+              <span>{t('flat.align.grid')}</span>
             </label>
           )}
           <div className="toolrow">
             <button
               className="withicon"
               data-test="flat-turn-ccw"
-              title="Turn the sheet a quarter turn counter-clockwise"
+              title={t('flat.turn.ccw.title')}
               onClick={() => flat.getState().turnSheet(1)}
             >
               <Icon name="rotateCcw" size={18} />
-              Rotate 90°
+              {t('flat.turn')}
             </button>
             <button
               className="withicon"
               data-test="flat-turn-cw"
-              title="Turn the sheet a quarter turn clockwise"
+              title={t('flat.turn.cw.title')}
               onClick={() => flat.getState().turnSheet(-1)}
             >
               <Icon name="rotateCw" size={18} />
-              Rotate 90°
+              {t('flat.turn')}
             </button>
           </div>
           <div className="toolrow">
             <button
               className="withicon"
               data-test="flat-mirror-lr"
-              title="Mirror the sheet left-to-right (horizontally), as it is shown — a scan seen through the glass, shown as from above"
+              title={t('flat.mirror.lr.title')}
               onClick={() => flat.getState().mirrorSheet('left-right')}
             >
               <Icon name="mirror" size={18} />
-              Mirror
+              {t('flat.mirror')}
             </button>
             <button
               className="withicon"
               data-test="flat-mirror-tb"
-              title="Mirror the sheet top-to-bottom (vertically), as it is shown"
+              title={t('flat.mirror.tb.title')}
               onClick={() => flat.getState().mirrorSheet('top-bottom')}
             >
               <Icon name="mirrorTB" size={18} />
-              Mirror
+              {t('flat.mirror')}
             </button>
           </div>
-          {(turns !== 0 || mirror) && (
+          {shown && (
             <p className="hint" data-test="flat-turn-status">
-              {`Shown ${describeShown(turns, mirror)} — ${
-                mirror
-                  ? 'nothing measured moves; an alignment reads +Y up as shown.'
-                  : 'measurements are unchanged.'
-              }`}
+              {t(`flat.shown.${shown}`)}
             </p>
           )}
         </div>
@@ -834,24 +746,14 @@ export function FlatPanel({
       {onSection && (
         <div className="group">
           <div className="sec-head">
-            Section edges
-            <InfoDot title="Section edges">
-              <p>
-                The polylines the cutting plane produced through the scan, drawn in teal over
-                the sheet. They are what picks snap to and what an edge-region fit consumes —
-                no detector runs, the cut is the edge.
-              </p>
-              <p>
-                The chains are as fine as the scan&apos;s triangles: coarse on a decimated mesh,
-                subpixel-dense on a fine one. Chains shorter than{' '}
-                {inches ? '0.04 in' : 'a millimetre'} are dropped.
-              </p>
+            {t('flat.edges.section')}
+            <InfoDot title={t('flat.edges.section')}>
+              <p>{t('flat.edges.section.info.what')}</p>
+              <p>{t('flat.edges.section.info.fine', { units: len.units })}</p>
             </InfoDot>
           </div>
           <p className="hint" data-test="flat-edge-status">
-            {edgeStatus === 'ready'
-              ? `${edgeCount.toLocaleString('en-US')} edge chains from the cut.`
-              : 'Cutting the scan…'}
+            {edgeStatus === 'ready' ? t('flat.edges.section.count', { n: edgeCount }) : t('flat.edges.cutting')}
           </p>
           <label className="checkrow">
             <input
@@ -860,7 +762,7 @@ export function FlatPanel({
               checked={showEdges}
               onChange={(e) => flat.getState().setShowEdges(e.target.checked)}
             />
-            <span>Show section edges</span>
+            <span>{t('flat.edges.section.show')}</span>
           </label>
           <CombControls where="sheet" />
         </div>
@@ -869,28 +771,21 @@ export function FlatPanel({
       {imageName && !onSection && (
         <div className="group">
           <div className="sec-head">
-            Edge detection
-            <InfoDot title="Edge detection">
-              <p>
-                The image is swept once for edges — where brightness turns over — and each edge
-                comes out as a chain of subpixel points, drawn in teal over the scan. Fits will
-                consume these chains; the overlay shows what they would have to work with.
-              </p>
-              <p>
-                Sensitivity decides how faint an edge still counts. Push it up if a real edge is
-                missing, down if noise and paper texture come up as edges.
-              </p>
+            {t('flat.edges.detect')}
+            <InfoDot title={t('flat.edges.detect')}>
+              <p>{t('flat.edges.detect.info.what')}</p>
+              <p>{t('flat.edges.detect.info.sensitivity')}</p>
             </InfoDot>
           </div>
           <p className="hint" data-test="flat-edge-status">
             {edgeStatus === 'running'
-              ? 'Detecting edges…'
+              ? t('flat.edges.detecting')
               : edgeStatus === 'ready'
-                ? `${edgeCount.toLocaleString('en-US')} edge chains found.`
-                : 'No edges detected yet.'}
+                ? t('flat.edges.found', { n: edgeCount })
+                : t('flat.edges.none')}
           </p>
           <label className="field">
-            <span>Sensitivity</span>
+            <span>{t('flat.edges.sensitivity')}</span>
             <input
               type="range"
               data-test="flat-edge-sensitivity"
@@ -909,7 +804,7 @@ export function FlatPanel({
               checked={showEdges}
               onChange={(e) => flat.getState().setShowEdges(e.target.checked)}
             />
-            <span>Show detected edges</span>
+            <span>{t('flat.edges.show')}</span>
           </label>
           <CombControls where="sheet" />
         </div>

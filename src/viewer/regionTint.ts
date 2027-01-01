@@ -7,7 +7,8 @@
 // stopping at it. The compositor therefore keeps a second byte per vertex: one
 // where the vertex wears a colour of its own — an element's tint, the preview,
 // a measured map — and zero on bare scan. That mask is interpolated too, and
-// thresholded just under one the way the marking's is: only a triangle tinted
+// thresholded just under one the way the marking's is (maskWhole, in
+// paintTint.ts): only a triangle tinted
 // at all three corners keeps its vertex colours, everything else is painted
 // the bare surface colour, and the border falls on triangle edges. A measured
 // map sets the mask everywhere, which is what keeps a map smooth.
@@ -56,4 +57,4 @@ export const TINT_GLSL_VERTEX_BODY = 'vTint = tint;\nvSurface = surface;'
  *  colours are in. */
 export const TINT_GLSL_PREAMBLE = 'uniform vec3 uSurfaceColor;\nuniform float uSurfaceOwn;\nvarying float vTint;\nvarying vec3 vSurface;\n'
 export const TINT_GLSL_FRAGMENT =
-  'if ( vTint < 0.998 ) diffuseColor.rgb = uSurfaceOwn > 0.5 ? sRGBTransferEOTF( vec4( vSurface, 1.0 ) ).rgb : uSurfaceColor;'
+  'if ( ! maskWhole( vTint ) ) diffuseColor.rgb = uSurfaceOwn > 0.5 ? sRGBTransferEOTF( vec4( vSurface, 1.0 ) ).rgb : uSurfaceColor;'

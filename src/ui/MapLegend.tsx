@@ -12,6 +12,7 @@ import { colormapById, cssRgb, legendGradient, scaleCaps, type FieldScale } from
 import type { FieldHistogram } from '../core/field/stats'
 import { usePrefs } from '../state/prefsStore'
 import { useLength } from '../app/useUnits'
+import { useT } from '../i18n/react'
 
 const TICKS = 9
 
@@ -93,6 +94,7 @@ export function MapLegend({
   // the settings.
   const map = colormapById(usePrefs((s) => s.colormap))
   const len = useLength()
+  const t = useT()
   const length = kind === 'length'
   const head = length ? [len.word(), unit].filter(Boolean).join(' ') : (unit ?? '')
   const caps = scaleCaps(scale, map)
@@ -105,8 +107,8 @@ export function MapLegend({
   const share = (v: number): number => (v - scale.low) / (scale.high - scale.low || 1)
   // Zero called out on the ramp where no tick falls on it — a scale whose
   // ends were set apart unevenly.
-  const zeroOnTick = zeroAt === undefined || ticks.some((t) => Math.abs(t.value - zeroAt) < 1e-9 * Math.max(1, Math.abs(scale.high - scale.low)))
-  const zeroMark: LegendMark[] = zeroOnTick ? [] : [{ value: zeroAt!, label: format(zeroAt!), title: 'Zero' }]
+  const zeroOnTick = zeroAt === undefined || ticks.some((tick) => Math.abs(tick.value - zeroAt) < 1e-9 * Math.max(1, Math.abs(scale.high - scale.low)))
+  const zeroMark: LegendMark[] = zeroOnTick ? [] : [{ value: zeroAt!, label: format(zeroAt!), title: t('deviation.legend.zero') }]
   const shown = [...zeroMark, ...(marks ?? [])].filter((m) => share(m.value) > 0 && share(m.value) < 1)
 
   return (
@@ -123,7 +125,7 @@ export function MapLegend({
           <div
             className="devramp-cap"
             style={{ background: cssRgb(caps.high) }}
-            title="Beyond the top of the scale"
+            title={t('deviation.legend.cap.high')}
           />
           <div
             className="devramp-bar"
@@ -132,7 +134,7 @@ export function MapLegend({
           <div
             className="devramp-cap"
             style={{ background: cssRgb(caps.low) }}
-            title="Beyond the bottom of the scale"
+            title={t('deviation.legend.cap.low')}
           />
           {shown.map((m) => {
             const a = share(m.value)
@@ -148,15 +150,15 @@ export function MapLegend({
           })}
         </div>
         <div className="devticks">
-          {ticks.map((t, i) => {
+          {ticks.map((tick, i) => {
             const end = onLimit && (i === TICKS - 1 ? 'high' : i === 0 ? 'low' : null)
             return end ? (
               <LimitTick
-                key={t.fraction}
+                key={tick.fraction}
                 id={id}
                 end={end}
-                value={t.value}
-                fraction={t.fraction}
+                value={tick.value}
+                fraction={tick.fraction}
                 format={format}
                 // A length is typed in the units shown and handed back held.
                 toTyped={length ? len.toDisplay : undefined}
@@ -165,13 +167,13 @@ export function MapLegend({
               />
             ) : (
               <span
-                key={t.fraction}
+                key={tick.fraction}
                 className={
-                  zeroAt !== undefined && Math.abs(t.value - zeroAt) < 1e-9 ? 'zero' : undefined
+                  zeroAt !== undefined && Math.abs(tick.value - zeroAt) < 1e-9 ? 'zero' : undefined
                 }
-                style={{ bottom: `${t.fraction * 100}%` }}
+                style={{ bottom: `${tick.fraction * 100}%` }}
               >
-                {format(t.value)}
+                {format(tick.value)}
               </span>
             )
           })}
@@ -216,6 +218,7 @@ function Histogram({
   histogram: FieldHistogram
   format: (v: number) => string
 }) {
+  const t = useT()
   const [hover, setHover] = useState<number | null>(null)
   const { bins, low, high, peak } = histogram
   const n = bins.length
@@ -224,9 +227,9 @@ function Histogram({
   for (let i = 0; i < n; i++) total += bins[i]
   const range = (i: number): string =>
     i === 0
-      ? `under ${format(low + step)}`
+      ? t('deviation.legend.bin.under', { value: format(low + step) })
       : i === n - 1
-        ? `${format(high - step)} and over`
+        ? t('deviation.legend.bin.over', { value: format(high - step) })
         : `${format(low + i * step)} – ${format(low + (i + 1) * step)}`
 
   return (
@@ -252,7 +255,10 @@ function Histogram({
         >
           <b>{range(hover)}</b>
           <span>
-            {bins[hover].toLocaleString('en-US')} pts · {total ? ((bins[hover] / total) * 100).toFixed(1) : '0.0'} %
+            {t('deviation.legend.bin.count', {
+              n: bins[hover],
+              percent: total ? ((bins[hover] / total) * 100).toFixed(1) : '0.0',
+            })}
           </span>
         </div>
       )}
@@ -285,6 +291,7 @@ function LimitTick({
   fromTyped?: (v: number) => number
   onCommit: (value: number) => void
 }) {
+  const t = useT()
   const [editing, setEditing] = useState(false)
   const ref = useRef<HTMLInputElement>(null)
   // Closing the box takes the focus with it, and the blur that follows must
@@ -312,7 +319,7 @@ function LimitTick({
       ref={ref}
       className="devtick-input"
       data-test={`${id}-limit-${end}-input`}
-      type="number"
+      type="number" lang="en"
       step="any"
       defaultValue={shown}
       style={{ bottom: `${fraction * 100}%` }}
@@ -329,7 +336,7 @@ function LimitTick({
       className="devtick-edit"
       data-test={`${id}-limit-${end}`}
       style={{ bottom: `${fraction * 100}%` }}
-      title={`Click to set the ${end === 'high' ? 'top' : 'bottom'} of the scale`}
+      title={t(end === 'high' ? 'deviation.legend.limit.high' : 'deviation.legend.limit.low')}
       onClick={() => setEditing(true)}
     >
       {format(value)}

@@ -4,6 +4,7 @@
 // here can measure against it — and how finely decides how much of the
 // deviation map is the part and how much is the conversion.
 
+import { MessageError, msg, type Words } from '../../i18n'
 import { autoTessellation, estimateStepSize, importStep, type ImportDiagnostics } from 'meshstep'
 import { meshGaps, type MeshGap } from '../geometry/openEdges'
 import type { ParsedMesh } from '../types'
@@ -62,7 +63,7 @@ function decode(buffer: ArrayBuffer): string {
   // STEP part 21 is 7-bit ASCII with \X2\ escapes for anything else, but
   // exporters do write UTF-8 straight into product names; decoding as UTF-8
   // reads both, and never fails on the bytes that matter (the geometry).
-  return decodeWhole(buffer, 'This STEP file', 'Export the part with less in it, or as binary STL or binary PLY.')
+  return decodeWhole(buffer, msg('parse.this.step'), msg('parse.instead.step'))
 }
 
 /** What went wrong with a face, in words, by the warning's code. */
@@ -127,11 +128,11 @@ export function describeConversion(d: ImportDiagnostics, mesh?: { positions: Flo
  *  produces. Coordinates come out in millimetres whatever the file declared.
  *  `asScan` cuts it as the model to work on rather than the reference to
  *  measure against — see SCAN_EDGE_FRACTION. */
-export function parseSTEP(buffer: ArrayBuffer, onProgress?: (text: string) => void, asScan = false): StepImport {
-  onProgress?.('Reading STEP file…')
+export function parseSTEP(buffer: ArrayBuffer, onProgress?: (text: Words) => void, asScan = false): StepImport {
+  onProgress?.(msg('parse.progress.step'))
   const src = decode(buffer)
   if (!src.slice(0, 4096).includes('ISO-10303-21')) {
-    throw new Error('This is not a STEP part 21 file (no ISO-10303-21 header).')
+    throw new MessageError(msg('parse.step.notStep'))
   }
 
   // Tolerances scale with the part: 0.01 mm of chord error is a tenth of what
@@ -151,26 +152,24 @@ export function parseSTEP(buffer: ArrayBuffer, onProgress?: (text: string) => vo
     onProgress: onProgress
       ? (p) => {
           if (p.phase === 'parse') {
-            onProgress('Reading STEP geometry…')
+            onProgress(msg('parse.progress.step.geometry'))
             return
           }
           if (p.phase === 'finalize') {
-            onProgress('Checking the converted mesh…')
+            onProgress(msg('parse.progress.step.checking'))
             return
           }
           const percent = p.total > 0 ? Math.floor((p.done / p.total) * 100) : 0
           if (percent === lastPercent) return
           lastPercent = percent
-          onProgress(`Tessellating CAD surfaces… ${percent}%`)
+          onProgress(msg('parse.progress.step.tessellating', { percent }))
         }
       : undefined,
   })
 
   const triangles = result.mesh.indices.length / 3
   if (triangles === 0) {
-    throw new Error(
-      'The STEP file contains no solid or surface geometry this tool can use — it may be a wireframe or a point-only export.',
-    )
+    throw new MessageError(msg('parse.step.noGeometry'))
   }
 
   const verdict = describeConversion(result.diagnostics, result.mesh)

@@ -6,6 +6,7 @@
 // the app's commands registered — what App does in the browser, minus the
 // screen.
 
+import { english } from '../src/i18n'
 import { vi } from 'vitest'
 import { createSession, type AppSession } from '../src/app/session'
 import { registerCoreCommands } from '../src/commands/core'
@@ -128,4 +129,4 @@ export function soupOf(mesh: { positions: Float32Array; indices: Uint32Array }, 
 }
 
 /** The labels on the undo stack, newest last. */
-export const undoLabels = (): string[] => useHistory.getState().past.map((e) => e.label)
+export const undoLabels = (): string[] => useHistory.getState().past.map((e) => english(e.label))

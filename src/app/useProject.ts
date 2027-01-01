@@ -4,6 +4,7 @@
 // things have to happen in on load — scan, its alignment, reference, image,
 // then the stores, then everything that is measured rather than stored.
 
+import { english, msg, sentences, t, wordsOf, type Message, type Words } from '../i18n'
 import { meshUnitsOf } from '../core/meshUnits'
 import { useRef, type RefObject } from 'react'
 import type { ElementKind } from '../core/types'
@@ -18,6 +19,8 @@ import { forgetKeptParts, keepUnownedParts, projectSections } from './projectSec
 import { ProjectClient } from '../core/project/projectClient'
 import { isProjectName, PROJECT_EXTENSION, projectStem, rigidFromJson, startsAsProject } from '../core/project/manifest'
 import { saveFile } from './exports'
+import { projectSaveName } from './projectRevisions'
+import { usePrefs } from '../state/prefsStore'
 import {
   blankManifest,
   prepareProjectState,
@@ -49,13 +52,14 @@ export const holdsProject = async (file: File): Promise<boolean> => {
 }
 
 /** The status line's word on the elements whose surface was not found
- *  again on opening — their saved fits stand; empty when there are none. */
-export function lostSurfaces(lost: readonly { name: string; failed: string | null }[]): string {
-  if (lost.length === 0) return ''
-  const names = lost.map((j) => j.name)
-  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-  const one = lost.length === 1
-  return ` The surface${one ? '' : 's'} of ${list} could not be found again — ${one ? 'its saved fit stands' : 'their saved fits stand'} (${lost[0].failed}).`
+ *  again on opening — their saved fits stand; null when there are none. */
+export function lostSurfaces(lost: readonly { name: string; failed: Words | null }[]): Message | null {
+  if (lost.length === 0) return null
+  const names: Words[] = lost.map((j) => j.name)
+  const list = names.length === 1
+    ? names[0]
+    : msg('project.list.and', { head: names.slice(0, -1).reduce((a, b) => msg('project.list.comma', { a, b })), last: names[names.length - 1] })
+  return msg('project.lostSurfaces', { n: lost.length, names: list, why: lost[0].failed ?? '' })
 }
 
 export function useProject({
@@ -87,44 +91,74 @@ export function useProject({
   runThickness: () => Promise<void>
 }) {
   const projectClient = useRef<ProjectClient | null>(null)
+  const previousName = useRef<string | undefined>(undefined)
+  const previousProjectFileName = useRef<string | undefined>(undefined)
+  const saving = useRef(false)
   const client = () => (projectClient.current ??= new ProjectClient())
   const capture = () => collectProject(sources.current, elementScope.current, APP_VERSION)
   const recovery = useRecovery(capture, () => imports.busy || useStore.getState().busy, (file) => openProject(file, true))
 
   /** The session as a project file, and the session marked saved — what
    *  Save Project downloads and project.save hands back. */
-  const packProject = () => imports.run(async (): Promise<PackedProject> => {
+  const packProject = (write?: (packed: { name: string; bytes: Uint8Array }) => string) => imports.run(async (): Promise<PackedProject> => {
     const store = useStore.getState()
-    if (!projectHasContent(sources.current)) return { error: 'There is nothing to save yet — no scan, image or work.' }
+    if (!projectHasContent(sources.current)) return { error: english(msg('project.nothingToSave')) }
     store.setError(null)
-    useStore.setState({ busy: true, statusText: 'Saving project…' })
+    useStore.setState({ busy: true, statusText: msg('project.saving') })
     try {
       const snapshot = capture()
       const { manifest, members } = snapshot
       const bytes = await client().pack(manifest, members)
       const stem = projectStem(store.projectName, store.fileName, useFlat.getState().imageName)
+      const savedName = write?.({ name: `${stem}.${PROJECT_EXTENSION}`, bytes })
       recovery.markSaved(snapshot)
       useStore.setState({
         busy: false,
-        statusText: `Project saved — ${(bytes.byteLength / 1e6).toFixed(1)} MB.`,
+        statusText: savedName
+          ? msg('project.saved.as', { name: savedName, size: (bytes.byteLength / 1e6).toFixed(1) })
+          : msg('project.saved', { size: (bytes.byteLength / 1e6).toFixed(1) }),
       })
       return { name: `${stem}.${PROJECT_EXTENSION}`, bytes }
     } catch (e) {
       if (projectClient.current?.dead) projectClient.current = null
       useStore.setState({ busy: false, statusText: '' })
-      const error = `The project could not be saved — ${e instanceof Error ? e.message : String(e)}`
+      const error = msg('project.saveFailed', { why: wordsOf(e) })
       store.setError(error)
-      return { error }
+      return { error: english(error) }
     }
   })
 
-  const saveProject = () => packProject().then((packed) => {
-    if ('bytes' in packed) saveFile(packed.name, new Blob([packed.bytes as BlobPart], { type: 'application/zip' }))
-  })
+  const saveProject = async () => {
+    if (saving.current) return
+    if (!projectHasContent(sources.current)) {
+      useStore.getState().setError(msg('project.nothingToSave'))
+      return
+    }
+    saving.current = true
+    try {
+      const store = useStore.getState()
+      const projectFileName = `${projectStem(store.projectName, store.fileName, useFlat.getState().imageName)}.${PROJECT_EXTENSION}`
+      // Numbered unless that is switched off in Settings: then the name is
+      // the project's own each time, and the revision reached is left where
+      // it stands for when numbering is switched on again.
+      const numbered = usePrefs.getState().saveRevisions
+      const name = projectSaveName(projectFileName, previousName.current, previousProjectFileName.current, numbered)
+      await packProject(({ bytes }) => {
+        saveFile(name, new Blob([bytes as BlobPart], { type: 'application/zip' }))
+        if (numbered) {
+          previousName.current = name
+          previousProjectFileName.current = projectFileName
+        }
+        return name
+      })
+    } catch (error) {
+      useStore.getState().setError(msg('project.saveFailed', { why: wordsOf(error) }))
+    } finally { saving.current = false }
+  }
 
   /** Open a project in place of the session — after asking, when there is
    *  work to lose, unless the caller has settled that (`settled`). */
-  const openProject = (file: File, recovered = false, settled = false) => runImport(imports, 'Reading project…', async () => {
+  const openProject = (file: File, recovered = false, settled = false) => runImport(imports, msg('project.reading'), async () => {
     const meshClient = clientRef.current!
     let scan: PreparedScan | null = null
     let nominal: PreparedNominal | null = null
@@ -202,12 +236,21 @@ export function useProject({
       useDeviation.setState({ probes: manifest.deviation.probes })
 
       sceneRef.current?.frameAll()
+      const lostNote = lostSurfaces(lost)
       useStore.setState({
         busy: false,
-        statusText: `Project opened — ${file.name}.${lostSurfaces(lost)}${unowned.length > 0 ? ' It also holds work this build has no workspace for; that is kept, and saved with the project.' : ''}`,
+        statusText: sentences([
+          msg('project.opened', { name: file.name }),
+          ...(lostNote ? [lostNote] : []),
+          ...(unowned.length > 0 ? [msg('project.unowned')] : []),
+        ]),
       })
       if (recovered) recovery.restored()
       else recovery.markSaved(capture())
+      // Recovery files have synthetic names, not the last user-saved revision.
+      previousName.current = recovered ? undefined : file.name
+      const store = useStore.getState()
+      previousProjectFileName.current = recovered ? undefined : `${projectStem(store.projectName, store.fileName, useFlat.getState().imageName)}.${PROJECT_EXTENSION}`
     } catch (e) {
       if (projectClient.current?.dead) projectClient.current = null
       throw e
@@ -217,7 +260,7 @@ export function useProject({
       if (!committed) image?.bitmap.close()
       await meshClient.discardImport([scan?.id, nominal?.id].filter((id): id is number => id !== undefined))
     }
-  }, () => settled || !sessionIsDirty() || window.confirm('Opening a project replaces the measurements in this session. Continue?'))
+  }, () => settled || !sessionIsDirty() || window.confirm(t('project.confirmOpen')))
 
   /** Start a new project in place of the session: the scan, the reference
    *  and the image closed, every measurement and every workspace's work let
@@ -225,7 +268,7 @@ export function useProject({
    *  opening an empty project does, in the workspace on screen. After
    *  asking, when there are changes not saved, unless the caller has
    *  settled that (`settled`). */
-  const newProject = (settled = false) => runImport(imports, 'Starting a new project…', async () => {
+  const newProject = (settled = false) => runImport(imports, msg('project.starting'), async () => {
     const applyState = prepareProjectState(blankManifest(APP_VERSION))
     await clientRef.current!.commitImport({ scan: null, nominal: null })
     commitScan(null)
@@ -237,9 +280,11 @@ export function useProject({
     useDeviation.setState((s) => ({ scopeVersion: s.scopeVersion + 1 }))
     forgetKeptParts()
     sceneRef.current?.frameAll()
-    useStore.setState({ busy: false, statusText: 'New project.' })
+    useStore.setState({ busy: false, statusText: msg('project.new') })
     recovery.markSaved(capture())
-  }, () => settled || !recovery.dirty || window.confirm('Start a new project? The changes in this one that are not saved are lost.'))
+    previousName.current = undefined
+    previousProjectFileName.current = undefined
+  }, () => settled || !recovery.dirty || window.confirm(t('project.confirmNew')))
 
   return { saveProject, packProject, openProject, newProject, recovery }
 }

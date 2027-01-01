@@ -28,6 +28,7 @@
 // Draco-compressed geometry is refused with a message: its decoder is a
 // large module for a compression scan apps rarely use.
 
+import { MessageError, msg, type Words } from '../../i18n'
 import type { ParsedMesh } from '../types'
 import { weldExact } from '../export3mf'
 import { checkTextSize } from './text'
@@ -49,7 +50,6 @@ const MAX_DEPTH = 64
 const MAX_PLACED = { meshes: 100_000, vertices: 30_000_000 }
 
 /** What a file too large for its JSON to be read is told. */
-const GLB_INSTEAD = 'Export it as binary STL or binary PLY.'
 
 /** The part of the meshopt decoder the parser uses (meshoptimizer/decoder). */
 export interface MeshoptDecoderLike {
@@ -93,11 +93,11 @@ interface Glb {
 }
 
 export function readGlb(bytes: Uint8Array): Glb {
-  if (bytes.byteLength < 20) throw new Error('Not a valid GLB file.')
+  if (bytes.byteLength < 20) throw new MessageError(msg('parse.glb.invalid'))
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  if (dv.getUint32(0, true) !== MAGIC) throw new Error('Not a valid GLB file.')
+  if (dv.getUint32(0, true) !== MAGIC) throw new MessageError(msg('parse.glb.invalid'))
   const version = dv.getUint32(4, true)
-  if (version !== 2) throw new Error(`This is a glTF ${version} file — only glTF 2 is supported.`)
+  if (version !== 2) throw new MessageError(msg('parse.glb.version', { version: String(version) }))
   // The length the header gives, held to what is there: a file cut short
   // is read as far as it goes and found wanting where it falls short.
   const length = Math.min(dv.getUint32(8, true), bytes.byteLength)
@@ -110,15 +110,15 @@ export function readGlb(bytes: Uint8Array): Glb {
     const start = at + 8
     if (start + chunkLength > length) throw new Error('This GLB is cut short: a chunk runs past the end of the file.')
     if (json === null) {
-      if (type !== CHUNK_JSON) throw new Error('Not a valid GLB file: it does not start with its JSON.')
-      checkTextSize(chunkLength, 'This GLB', GLB_INSTEAD)
+      if (type !== CHUNK_JSON) throw new MessageError(msg('parse.glb.invalid.json'))
+      checkTextSize(chunkLength, msg('parse.this.glb'), msg('parse.instead.glb'))
       let parsed: unknown
       try {
         parsed = JSON.parse(new TextDecoder().decode(bytes.subarray(start, start + chunkLength)))
       } catch {
-        throw new Error('This GLB could not be read: its JSON is damaged.')
+        throw new MessageError(msg('parse.glb.jsonDamaged'))
       }
-      if (!isObj(parsed)) throw new Error('This GLB could not be read: its JSON is damaged.')
+      if (!isObj(parsed)) throw new MessageError(msg('parse.glb.jsonDamaged'))
       json = parsed
     } else if (type === CHUNK_BIN && bin === null) {
       bin = bytes.subarray(start, start + chunkLength)
@@ -126,9 +126,9 @@ export function readGlb(bytes: Uint8Array): Glb {
     // Chunks are padded to four bytes, and the padding counted in their length.
     at = start + chunkLength
   }
-  if (!json) throw new Error('Not a valid GLB file.')
+  if (!json) throw new MessageError(msg('parse.glb.invalid'))
   if (objOf(json.asset).version !== undefined && !String(objOf(json.asset).version).startsWith('2.')) {
-    throw new Error(`This is a glTF ${String(objOf(json.asset).version)} file — only glTF 2 is supported.`)
+    throw new MessageError(msg('parse.glb.version', { version: String(objOf(json.asset).version) }))
   }
   return { json, bin }
 }
@@ -173,7 +173,7 @@ class Store {
     const b = objOf(list[indexInto(i, list, 'buffer')])
     if (typeof b.uri === 'string') {
       const inline = dataUri(b.uri)
-      if (!inline) throw new Error(`This GLB keeps its data in ${b.uri}, a file beside it — export it as one GLB with everything embedded.`)
+      if (!inline) throw new MessageError(msg('parse.glb.external', { uri: String(b.uri) }))
       data = inline
     } else {
       if (!this.glb.bin) throw new Error('This GLB names a binary chunk it does not hold.')
@@ -187,22 +187,22 @@ class Store {
    *  (0 when packed). A meshopt-compressed view comes back decoded. */
   view(i: number): { bytes: Uint8Array; stride: number } {
     const list = listOf(this.glb.json.bufferViews)
-    const v = objOf(list[indexInto(i, list, 'buffer view')])
-    const stride = whole(v.byteStride, 0, 'a buffer view stride')
+    const v = objOf(list[indexInto(i, list, 'buffer view')]) // i18n-ok: a fault in the file's structure, named in the format's own terms
+    const stride = whole(v.byteStride, 0, 'a buffer view stride') // i18n-ok: a fault in the file's structure, named in the format's own terms
     let data = this.views.get(i)
     if (data) return { bytes: data, stride }
     const compressed = objOf(v.extensions).EXT_meshopt_compression
     if (isObj(compressed)) {
-      if (!this.meshopt) throw new Error('This GLB is meshopt-compressed, and the decoder for it could not be loaded.')
+      if (!this.meshopt) throw new MessageError(msg('parse.glb.meshopt'))
       const source = this.slice(compressed.buffer, compressed.byteOffset, compressed.byteLength)
-      const count = whole(compressed.count, 0, 'a compressed element count')
-      const size = whole(compressed.byteStride, 0, 'a compressed element size')
-      if (count * size > 1 << 30) throw new Error('This GLB unpacks to more data than ScanRuler can open.')
+      const count = whole(compressed.count, 0, 'a compressed element count') // i18n-ok: a fault in the file's structure, named in the format's own terms
+      const size = whole(compressed.byteStride, 0, 'a compressed element size') // i18n-ok: a fault in the file's structure, named in the format's own terms
+      if (count * size > 1 << 30) throw new MessageError(msg('parse.glb.unpacksTooMuch'))
       data = new Uint8Array(count * size)
       try {
         this.meshopt.decodeGltfBuffer(data, count, size, source, String(compressed.mode), typeof compressed.filter === 'string' ? compressed.filter : undefined)
       } catch {
-        throw new Error('This GLB\'s compressed geometry could not be decoded — the file is damaged.')
+        throw new MessageError(msg('parse.glb.compressedDamaged'))
       }
     } else {
       data = this.slice(v.buffer, v.byteOffset, v.byteLength)
@@ -213,8 +213,8 @@ class Store {
 
   private slice(buffer: unknown, offset: unknown, length: unknown): Uint8Array {
     const data = this.buffer(whole(buffer, -1, 'a buffer'))
-    const start = whole(offset, 0, 'a buffer offset')
-    const size = whole(length, -1, 'a buffer view length')
+    const start = whole(offset, 0, 'a buffer offset') // i18n-ok: a fault in the file's structure, named in the format's own terms
+    const size = whole(length, -1, 'a buffer view length') // i18n-ok: a fault in the file's structure, named in the format's own terms
     if (start + size > data.byteLength) throw new Error('This GLB is cut short: a buffer view runs past the end of its data.')
     return data.subarray(start, start + size)
   }
@@ -242,12 +242,12 @@ function readAccessor(store: Store, json: J, i: number, comps: readonly number[]
   const n = TYPE_SIZE[a.type as string]
   if (!component || !n || !comps.includes(n)) throw new Error(`This GLB holds its ${what} in a form ScanRuler does not read (${String(a.type)}).`)
   if (a.sparse !== undefined) throw new Error(`This GLB holds its ${what} as a sparse accessor, which ScanRuler does not read.`)
-  const count = whole(a.count, -1, 'an accessor count')
-  if (count * n > 3 * MAX_PLACED.vertices) throw new Error('This GLB holds more geometry than ScanRuler can open.')
+  const count = whole(a.count, -1, 'an accessor count') // i18n-ok: a fault in the file's structure, named in the format's own terms
+  if (count * n > 3 * MAX_PLACED.vertices) throw new MessageError(msg('parse.glb.holdsTooMuch'))
   const out = new Float32Array(count * n)
   if (a.bufferView === undefined || count === 0) return { data: out, comps: n, count }
-  const { bytes, stride: viewStride } = store.view(whole(a.bufferView, -1, 'a buffer view'))
-  const offset = whole(a.byteOffset, 0, 'an accessor offset')
+  const { bytes, stride: viewStride } = store.view(whole(a.bufferView, -1, 'a buffer view')) // i18n-ok: a fault in the file's structure, named in the format's own terms
+  const offset = whole(a.byteOffset, 0, 'an accessor offset') // i18n-ok: a fault in the file's structure, named in the format's own terms
   const stride = viewStride || component.size * n
   if (offset + stride * (count - 1) + component.size * n > bytes.byteLength) {
     throw new Error(`This GLB is cut short: its ${what} run past the end of their data.`)
@@ -273,7 +273,7 @@ function readIndices(store: Store, json: J, i: number, vertexCount: number): Uin
   if (a.type !== 'SCALAR' || ![5121, 5123, 5125].includes(a.componentType as number)) {
     throw new Error('This GLB holds triangle indices in a form ScanRuler does not read.')
   }
-  const { data, count } = readAccessor(store, json, i, [1], 'triangle indices')
+  const { data, count } = readAccessor(store, json, i, [1], 'triangle indices') // i18n-ok: a fault in the file's structure, named in the format's own terms
   const out = new Uint32Array(count)
   for (let k = 0; k < count; k++) {
     if (data[k] >= vertexCount) throw new Error('This GLB references vertices that do not exist.')
@@ -396,7 +396,7 @@ export function glbColourImages(bytes: Uint8Array): { name: string; bytes: Uint8
   for (const i of baseColourImages(glb.json)) {
     const img = objOf(images[i])
     let data: Uint8Array | null = null
-    if (img.bufferView !== undefined) data = store.view(whole(img.bufferView, -1, 'a buffer view')).bytes
+    if (img.bufferView !== undefined) data = store.view(whole(img.bufferView, -1, 'a buffer view')).bytes // i18n-ok: a fault in the file's structure, named in the format's own terms
     else if (typeof img.uri === 'string') data = dataUri(img.uri)
     if (data) out.push({ name: glbImageKey(i), bytes: data })
   }
@@ -415,8 +415,8 @@ function imageLabels(json: J, used: Iterable<number>): string[] {
     else unnamed++
   }
   const out = [...named]
-  if (unnamed === 1) out.push('the file’s texture')
-  else if (unnamed > 1) out.push(`the file’s ${unnamed} textures`)
+  if (unnamed === 1) out.push('the file’s texture') // i18n-ok: stands in a list of file names
+  else if (unnamed > 1) out.push(`the file’s ${unnamed} textures`) // i18n-ok: stands in a list of file names
   return out
 }
 
@@ -435,13 +435,13 @@ function uvTransformOf(info: J): UvTransform | null {
   return { offset: numbers(t.offset, 2, [0, 0]), rotation, scale: numbers(t.scale, 2, [1, 1]) }
 }
 
-export function parseGLB(buffer: ArrayBuffer, onProgress?: (text: string) => void, companions?: ObjCompanions, meshopt?: MeshoptDecoderLike): ParsedMesh {
-  onProgress?.('Reading GLB…')
+export function parseGLB(buffer: ArrayBuffer, onProgress?: (text: Words) => void, companions?: ObjCompanions, meshopt?: MeshoptDecoderLike): ParsedMesh {
+  onProgress?.(msg('parse.progress.glb'))
   const glb = readGlb(new Uint8Array(buffer))
   const { json } = glb
   const required = listOf(json.extensionsRequired)
   if (required.includes('KHR_draco_mesh_compression')) {
-    throw new Error('This GLB is Draco-compressed, which ScanRuler does not read. Export it without Draco compression, or as STL, PLY or OBJ.')
+    throw new MessageError(msg('parse.glb.draco'))
   }
   const store = new Store(glb, meshopt)
   const meshes = listOf(json.meshes)
@@ -473,20 +473,20 @@ export function parseGLB(buffer: ArrayBuffer, onProgress?: (text: string) => voi
     const flip = determinant3(m) < 0
     for (const p of listOf(mesh.primitives)) {
       const prim = objOf(p)
-      const mode = whole(prim.mode, 4, 'a primitive mode')
+      const mode = whole(prim.mode, 4, 'a primitive mode') // i18n-ok: a fault in the file's structure, named in the format's own terms
       if (mode !== 4 && mode !== 5 && mode !== 6) continue
       const attributes = objOf(prim.attributes)
       if (isObj(objOf(prim.extensions).KHR_draco_mesh_compression) && attributes.POSITION !== undefined &&
         objOf(listOf(json.accessors)[attributes.POSITION as number]).bufferView === undefined) {
-        throw new Error('This GLB is Draco-compressed, which ScanRuler does not read. Export it without Draco compression, or as STL, PLY or OBJ.')
+        throw new MessageError(msg('parse.glb.draco'))
       }
       if (attributes.POSITION === undefined) continue
-      const pos = readAccessor(store, json, whole(attributes.POSITION, -1, 'an accessor'), [3], 'vertex positions')
+      const pos = readAccessor(store, json, whole(attributes.POSITION, -1, 'an accessor'), [3], 'vertex positions') // i18n-ok: a fault in the file's structure, named in the format's own terms
       const n = pos.count
-      if (vertexTotal + n > MAX_PLACED.vertices) throw new Error('This GLB places more geometry than ScanRuler can open.')
+      if (vertexTotal + n > MAX_PLACED.vertices) throw new MessageError(msg('parse.glb.placesTooMuch'))
       const corners = prim.indices === undefined
         ? Uint32Array.from({ length: n }, (_, k) => k)
-        : readIndices(store, json, whole(prim.indices, -1, 'an accessor'), n)
+        : readIndices(store, json, whole(prim.indices, -1, 'an accessor'), n) // i18n-ok: a fault in the file's structure, named in the format's own terms
       const tris = triangleCorners(mode, corners)
       if (!tris || tris.length === 0) continue
 
@@ -525,19 +525,19 @@ export function parseGLB(buffer: ArrayBuffer, onProgress?: (text: string) => voi
     let transform: UvTransform | null = null
     if (info.index !== undefined) {
       transform = uvTransformOf(info)
-      const set = whole(objOf(objOf(info.extensions).KHR_texture_transform).texCoord ?? info.texCoord, 0, 'a texture coordinate set')
+      const set = whole(objOf(objOf(info.extensions).KHR_texture_transform).texCoord ?? info.texCoord, 0, 'a texture coordinate set') // i18n-ok: a fault in the file's structure, named in the format's own terms
       const source = textureSource(json, whole(info.index, -1, 'a texture'))
       const uvAccessor = attributes[`TEXCOORD_${set}`]
       if (source !== null && uvAccessor !== undefined) {
         img = imageFor(source)
-        if (img) uv = readAccessor(store, json, whole(uvAccessor, -1, 'an accessor'), [2], 'texture coordinates').data
+        if (img) uv = readAccessor(store, json, whole(uvAccessor, -1, 'an accessor'), [2], 'texture coordinates').data // i18n-ok: a fault in the file's structure, named in the format's own terms
         // Fewer coordinates than vertices: the texture cannot be laid on.
         if (uv && uv.length < n * 2) uv = null
       }
     }
     let vertexColour: { data: Float32Array; comps: number } | null = null
     if (attributes.COLOR_0 !== undefined) {
-      vertexColour = readAccessor(store, json, whole(attributes.COLOR_0, -1, 'an accessor'), [3, 4], 'vertex colours')
+      vertexColour = readAccessor(store, json, whole(attributes.COLOR_0, -1, 'an accessor'), [3, 4], 'vertex colours') // i18n-ok: a fault in the file's structure, named in the format's own terms
       if (vertexColour.data.length < n * vertexColour.comps) vertexColour = null
     }
     if (!material && !vertexColour) return colours
@@ -575,15 +575,15 @@ export function parseGLB(buffer: ArrayBuffer, onProgress?: (text: string) => voi
   }
 
   const visit = (nodeIndex: number, parent: Mat4, depth: number) => {
-    if (depth > MAX_DEPTH) throw new Error('This GLB\'s nodes hold each other in a ring.')
-    if (++placed > MAX_PLACED.meshes) throw new Error('This GLB places more objects than ScanRuler can open.')
+    if (depth > MAX_DEPTH) throw new MessageError(msg('parse.glb.ring'))
+    if (++placed > MAX_PLACED.meshes) throw new MessageError(msg('parse.glb.tooManyObjects'))
     const node = objOf(nodes[indexInto(nodeIndex, nodes, 'node')])
     const m = multiply(parent, nodeMatrix(node))
     if (node.mesh !== undefined) placeMesh(whole(node.mesh, -1, 'a mesh'), m)
     for (const child of listOf(node.children)) visit(whole(child, -1, 'a node'), m, depth + 1)
   }
 
-  onProgress?.('Placing the GLB\'s meshes…')
+  onProgress?.(msg('parse.progress.glb.placing'))
   const scenes = listOf(json.scenes)
   let roots: unknown[]
   if (scenes.length > 0) {
@@ -597,16 +597,16 @@ export function parseGLB(buffer: ArrayBuffer, onProgress?: (text: string) => voi
   if (indexParts.length === 0) {
     // A file of meshes but no scene that places them is read mesh by mesh.
     if (roots.length === 0) meshes.forEach((_, i) => placeMesh(i, TO_SCANRULER))
-    if (indexParts.length === 0) throw new Error('This GLB holds no triangles — point clouds are not supported.')
+    if (indexParts.length === 0) throw new MessageError(msg('parse.glb.noTriangles'))
   }
 
   const positions = concat(positionParts, Float32Array, vertexTotal * 3)
   const corners = concat(indexParts, Uint32Array, indexParts.reduce((s, p) => s + p.length, 0))
   const vertexColour = concat(colourParts, Int32Array, vertexTotal)
 
-  onProgress?.('Joining the GLB\'s seams…')
+  onProgress?.(msg('parse.progress.glb.joining'))
   const welded = weldExact(positions, corners)
-  if (welded.triangles.length === 0) throw new Error('This GLB holds no triangles — point clouds are not supported.')
+  if (welded.triangles.length === 0) throw new MessageError(msg('parse.glb.noTriangles'))
   const mesh: ParsedMesh = { kind: 'indexed', positions: welded.vertices, indices: welded.triangles }
 
   // Colour only when it says something: a texture, or more than one colour

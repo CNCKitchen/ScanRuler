@@ -26,6 +26,7 @@ const MAX_STEPS = 500
  * radius).
  */
 export function refineBall(dim: 2 | 3, coords: Float64Array, centre: ArrayLike<number>, r: number): { centre: number[]; r: number } | null {
+  if (dim === 2) return refineCircle(coords, centre[0], centre[1], r)
   const n = coords.length / dim
   const m = dim + 1
   const c = Array.from({ length: dim }, (_, k) => centre[k])
@@ -98,4 +99,108 @@ export function refineBall(dim: 2 | 3, coords: Float64Array, centre: ArrayLike<n
   }
   if (!c.every(Number.isFinite) || !Number.isFinite(r) || !(r > 0)) return null
   return { centre: c, r }
+}
+
+/**
+ * refineBall() for a circle, which is most of what is asked of it: every
+ * cylinder is fitted as a circle across its axis, start after start. The
+ * same sums in the same order as the general form above, term for term, so
+ * that it comes to the same circle to the last digit — written out for two
+ * dimensions, with the three equations of a step solved in place where the
+ * general form sets up arrays for each try.
+ */
+function refineCircle(coords: Float64Array, c0: number, c1: number, r: number): { centre: number[]; r: number } | null {
+  const n2 = coords.length
+  let sum = 0
+  for (let i = 0; i < n2; i += 2) {
+    const d0 = coords[i] - c0, d1 = coords[i + 1] - c1
+    const e = Math.sqrt(d0 * d0 + d1 * d1) - r
+    sum += e * e
+  }
+  let damping = 1e-3
+  for (let step = 0; step < MAX_STEPS; step++) {
+    // JᵀJ (its upper half) and Jᵀe: −u·−u is u·u, −u·−1 is u, −1·−1 is 1.
+    let g0 = 0, g1 = 0, g2 = 0
+    let j00 = 0, j01 = 0, j02 = 0, j11 = 0, j12 = 0, j22 = 0
+    for (let i = 0; i < n2; i += 2) {
+      let u0 = coords[i] - c0, u1 = coords[i + 1] - c1
+      const d = Math.sqrt(u0 * u0 + u1 * u1)
+      if (d < 1e-12) continue
+      u0 /= d
+      u1 /= d
+      const e = d - r
+      g0 += -u0 * e
+      j00 += u0 * u0
+      j01 += u0 * u1
+      j02 += u0
+      g1 += -u1 * e
+      j11 += u1 * u1
+      j12 += u1
+      g2 += -e
+      j22 += 1
+    }
+    let moved = false
+    while (damping <= MAX_DAMPING) {
+      const a00 = j00 + damping * Math.max(j00, 1e-300)
+      const a11 = j11 + damping * Math.max(j11, 1e-300)
+      const a22 = j22 + damping * Math.max(j22, 1e-300)
+      let x0 = 0, x1 = 0, x2 = 0
+      let solved = false
+      // Cholesky, as choleskySolve() does it with nothing counted as too
+      // small.
+      if (a00 > 0) {
+        const l00 = Math.sqrt(a00)
+        const l10 = j01 / l00
+        const l20 = j02 / l00
+        const d1 = a11 - l10 * l10
+        if (d1 > 0) {
+          const l11 = Math.sqrt(d1)
+          const l21 = (j12 - l20 * l10) / l11
+          const d2 = a22 - l20 * l20 - l21 * l21
+          if (d2 > 0) {
+            const l22 = Math.sqrt(d2)
+            const y0 = -g0 / l00
+            const y1 = (-g1 - l10 * y0) / l11
+            const y2 = (-g2 - l20 * y0 - l21 * y1) / l22
+            x2 = y2 / l22
+            x1 = (y1 - l21 * x2) / l11
+            x0 = (y0 - l10 * x1 - l20 * x2) / l00
+            solved = true
+          }
+        }
+      }
+      if (!solved) {
+        const delta = solveLinear(3, new Float64Array([a00, j01, j02, j01, a11, j12, j02, j12, a22]), new Float64Array([-g0, -g1, -g2]))
+        if (!delta) {
+          damping *= 10
+          continue
+        }
+        x0 = delta[0]
+        x1 = delta[1]
+        x2 = delta[2]
+      }
+      const n0 = c0 + x0, n1 = c1 + x1
+      const r2 = r + x2
+      let sum2 = 0
+      for (let i = 0; i < n2; i += 2) {
+        const d0 = coords[i] - n0, d1 = coords[i + 1] - n1
+        const e = Math.sqrt(d0 * d0 + d1 * d1) - r2
+        sum2 += e * e
+      }
+      if (sum2 <= sum) {
+        const size = x0 * x0 + x1 * x1 + x2 * x2
+        c0 = n0
+        c1 = n1
+        r = r2
+        sum = sum2
+        damping = Math.max(damping / 10, 1e-12)
+        moved = Math.sqrt(size) >= STEP_TOLERANCE * Math.max(1, Math.abs(r))
+        break
+      }
+      damping *= 10
+    }
+    if (!moved) break
+  }
+  if (!Number.isFinite(c0) || !Number.isFinite(c1) || !Number.isFinite(r) || !(r > 0)) return null
+  return { centre: [c0, c1], r }
 }

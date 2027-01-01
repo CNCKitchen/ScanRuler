@@ -41,15 +41,15 @@ function plyBytes({ positions, values, searchDistance, what }: DeviationReadings
   const n = values.length
   const header =
     'ply\n' +
-    'format binary_little_endian 1.0\n' +
+    'format binary_little_endian 1.0\n' + // i18n-ok: a PLY file's own header, here and below
     `comment ScanRuler deviation: ${what}, mm\n` + // units-ok: the file's readings are in millimetres, as its header says
-    'comment deviation is NaN where there is no reading\n' +
+    'comment deviation is NaN where there is no reading\n' + // i18n-ok: PLY header
     `comment measured is 1 within the search distance (${searchDistance} mm), as the statistics count\n` + // units-ok: the file's readings are in millimetres, as its header says
-    `element vertex ${n}\n` +
+    `element vertex ${n}\n` + // i18n-ok: PLY header
     'property float x\n' +
-    'property float y\n' +
+    'property float y\n' + // i18n-ok: PLY header
     'property float z\n' +
-    'property float deviation\n' +
+    'property float deviation\n' + // i18n-ok: PLY header
     'property uchar measured\n' +
     'end_header\n'
   const head = new TextEncoder().encode(header)

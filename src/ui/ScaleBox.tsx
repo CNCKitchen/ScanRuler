@@ -6,6 +6,8 @@
 import { useMemo } from 'react'
 import { factorProblem, sizeLooksOff, type ScaleReference } from '../core/scanScale'
 import { useLength } from '../app/useUnits'
+import { wordsOf, type Words } from '../i18n'
+import { useT } from '../i18n/react'
 import { useStore } from '../state/store'
 import {
   diameterElements,
@@ -29,9 +31,10 @@ export function ScaleBox({
   onApply,
 }: {
   /** Why the scan cannot be scaled now, or null. */
-  refusal: string | null
+  refusal: Words | null
   onApply: (factor: number, references: ScaleReference[]) => void
 }) {
+  const t = useT()
   const draft = useStore((s) => s.scaleDraft)!
   const elements = useStore((s) => s.elements)
   const dimensions = useStore((s) => s.dimensions)
@@ -50,10 +53,12 @@ export function ScaleBox({
       try {
         return scaleFromDraft(draft, { elements, sections, dimensions }, len.fromDisplay)
       } catch (e) {
-        return { combined: null, references: [], problem: e instanceof Error ? e.message : String(e) }
+        return { combined: null, references: [], problem: wordsOf(e) }
       }
     },
-    [draft, elements, sections, dimensions, len],
+    // t: a length with no name of its own is labelled in the language on
+    // screen, so the reading is made again when that changes.
+    [draft, elements, sections, dimensions, len, t],
   )
   const factor = draft.mode === 'factor' ? draft.factor : (read.combined?.factor ?? NaN)
   const ready = Number.isFinite(factor) && factorProblem(factor) === null
@@ -72,39 +77,23 @@ export function ScaleBox({
   return (
     <div className="draftbox" data-test="scale-box">
       <div className="sec-head">
-        Scale part
-        <InfoDot title="Scale part">
-          <p>
-            Makes the scan its true size. A photogrammetry scan — from Meshroom, say — is right in shape
-            but has no size of its own: it comes out in whatever units the program chose.
-          </p>
-          <p>
-            Measure a length on the scan as usual — two planes and the distance between them, a bore’s
-            diameter, two balls’ centres — then pick it here and type how long it really is, from
-            calipers on the real part. Several lengths are averaged, the longer ones counting more,
-            and each says how far it is off the rest, so a bad one shows.
-          </p>
-          <p>
-            The best lengths are long and run between centres — hole to hole, ball to ball: a centre
-            stays put when the scanned surface sits a little proud or sunk, which photogrammetry
-            surfaces do. A fitted element averages thousands of points; two clicked points are
-            quick but each is one spot of noise.
-          </p>
-          <p>
-            The part is scaled about its zero point. Elements, dimensions and sections scale with
-            it; the fit to a reference part is made again. Scale before modelling on the scan.
-          </p>
+        {t('scale.part')}
+        <InfoDot title={t('scale.part')}>
+          <p>{t('scale.info.what')}</p>
+          <p>{t('scale.info.how')}</p>
+          <p>{t('scale.info.best')}</p>
+          <p>{t('scale.info.about')}</p>
         </InfoDot>
       </div>
       <label className="field">
-        <span>From</span>
+        <span>{t('scale.from')}</span>
         <select
           data-test="scale-mode"
           value={draft.mode}
           onChange={(e) => setDraft({ mode: e.target.value as 'reference' | 'factor', pickRow: null })}
         >
-          <option value="reference">Measured lengths</option>
-          <option value="factor">A factor</option>
+          <option value="reference">{t('scale.mode.reference')}</option>
+          <option value="factor">{t('scale.mode.factor')}</option>
         </select>
       </label>
 
@@ -112,8 +101,7 @@ export function ScaleBox({
         <>
           {dims.length === 0 && diameters.length === 0 && (
             <p className="hint" data-test="scale-nothing">
-              No length is measured yet. Measure one — two planes and a distance, a cylinder’s diameter —
-              or click two points on the scan.
+              {t('scale.nothing')}
             </p>
           )}
           {draft.refs.map((ref, i) => {
@@ -123,11 +111,11 @@ export function ScaleBox({
             return (
               <div className="dro" key={i} data-test={`scale-ref-${i}`}>
                 <label className="field">
-                  <span>Length {draft.refs.length > 1 ? i + 1 : ''}</span>
+                  <span>{draft.refs.length > 1 ? t('scale.ref.lengthNo', { no: i + 1 }) : t('scale.ref.length')}</span>
                   <select data-test={`scale-ref-${i}-what`} value={valueOf(ref)} onChange={(e) => choose(i, e.target.value)}>
-                    <option value="">Select…</option>
+                    <option value="">{t('align.select')}</option>
                     {dims.length > 0 && (
-                      <optgroup label="Dimensions">
+                      <optgroup label={t('scale.ref.dimensions')}>
                         {dims.map((d) => (
                           <option key={d.id} value={`d:${d.id}`}>
                             {d.name}
@@ -136,7 +124,7 @@ export function ScaleBox({
                       </optgroup>
                     )}
                     {diameters.length > 0 && (
-                      <optgroup label="Diameters">
+                      <optgroup label={t('scale.ref.diameters')}>
                         {diameters.map((e) => (
                           <option key={e.id} value={`e:${e.id}`}>
                             {e.name} Ø
@@ -144,7 +132,7 @@ export function ScaleBox({
                         ))}
                       </optgroup>
                     )}
-                    <option value="points">Two points on the scan</option>
+                    <option value="points">{t('scale.ref.points')}</option>
                   </select>
                 </label>
                 {ref.kind === 'points' && (
@@ -154,14 +142,14 @@ export function ScaleBox({
                       className={picking ? 'on' : ''}
                       onClick={() => setDraft({ pickRow: picking ? null : i, refs: draft.refs.map((r, j) => (j === i && r.kind === 'points' && !picking ? { ...r, points: [] } : r)) })}
                     >
-                      {picking ? `Picking — ${ref.points.length} / 2 on the scan…` : ref.points.length === 2 ? 'Pick again' : 'Pick 2 points'}
+                      {picking ? t('scale.ref.picking', { have: ref.points.length }) : ref.points.length === 2 ? t('scale.ref.pickAgain') : t('scale.ref.pick')}
                     </button>
                   </div>
                 )}
                 <label className="field">
-                  <span>True length ({len.word()})</span>
+                  <span>{t('scale.ref.true', { unit: len.word() })}</span>
                   <input
-                    type="number"
+                    type="number" lang="en"
                     step="any"
                     min="0"
                     data-test={`scale-ref-${i}-true`}
@@ -171,9 +159,11 @@ export function ScaleBox({
                 </label>
                 {Number.isFinite(m.measured) && (
                   <div className="dro-note" data-test={`scale-ref-${i}-reading`}>
-                    On the scan {len.fmt(m.measured, 4)}
-                    {weighed && ` — asks for ${factorText(weighed.factor)}`}
-                    {weighed && read.combined!.references.length > 1 && `, ${pctText(weighed.off)} off the average`}
+                    {!weighed
+                      ? t('scale.ref.reading', { measured: len.fmt(m.measured, 4) })
+                      : read.combined!.references.length > 1
+                        ? t('scale.ref.reading.off', { measured: len.fmt(m.measured, 4), factor: factorText(weighed.factor), off: pctText(weighed.off) })
+                        : t('scale.ref.reading.asks', { measured: len.fmt(m.measured, 4), factor: factorText(weighed.factor) })}
                   </div>
                 )}
                 {draft.refs.length > 1 && (
@@ -182,7 +172,7 @@ export function ScaleBox({
                       data-test={`scale-ref-${i}-remove`}
                       onClick={() => setDraft({ refs: draft.refs.filter((_, j) => j !== i), pickRow: null })}
                     >
-                      Remove
+                      {t('scale.ref.remove')}
                     </button>
                   </div>
                 )}
@@ -191,23 +181,22 @@ export function ScaleBox({
           })}
           <div className="toolrow">
             <button data-test="scale-add-ref" onClick={() => setDraft({ refs: [...draft.refs, freshScaleRef('dimension')] })}>
-              + Another length
+              {t('scale.ref.add')}
             </button>
           </div>
-          {read.problem && <p className="hint">{read.problem}</p>}
+          {read.problem && <p className="hint">{t.words(read.problem)}</p>}
           {read.combined && read.combined.references.length > 1 && read.combined.spread > 0.01 && (
             <p className="alarmtext" data-test="scale-spread">
-              The lengths disagree by up to {(read.combined.spread * 100).toFixed(1)} % — check the one furthest off:
-              a fit running onto a chamfer, a typo, or a length taken across a different feature.
+              {t('scale.spread', { pct: (read.combined.spread * 100).toFixed(1) })}
             </p>
           )}
         </>
       ) : (
         <>
           <label className="field">
-            <span>Factor</span>
+            <span>{t('scale.factor')}</span>
             <input
-              type="number"
+              type="number" lang="en"
               step="any"
               min="0"
               data-test="scale-factor"
@@ -218,8 +207,8 @@ export function ScaleBox({
           {off && off.guesses.length > 0 && (
             <div className="toolrow">
               {off.guesses.map((g) => (
-                <button key={g.factor} data-test={`scale-guess-${g.factor}`} title={`The file was in ${g.word}`} onClick={() => setDraft({ factor: g.factor })}>
-                  {factorText(g.factor)} ({g.word})
+                <button key={g.factor} data-test={`scale-guess-${g.factor}`} title={t('scale.guess.title', { unit: g.word, word: t(`scale.unit.${g.word}`) })} onClick={() => setDraft({ factor: g.factor })}>
+                  {factorText(g.factor)} ({t(`scale.unit.${g.word}`)})
                 </button>
               ))}
             </div>
@@ -229,12 +218,12 @@ export function ScaleBox({
 
       {ready && (
         <p className="hint" data-test="scale-result">
-          {factorText(factor)} — the part {len.fmt(across, 3)} across now, {len.fmt(across * factor, 3)} after.
+          {t('scale.result', { factor: factorText(factor), now: len.fmt(across, 3), after: len.fmt(across * factor, 3) })}
         </p>
       )}
       {refusal && (
         <p className="alarmtext" data-test="scale-refusal">
-          {refusal}
+          {t.words(refusal)}
         </p>
       )}
       <button
@@ -244,11 +233,11 @@ export function ScaleBox({
         disabled={!ready || busy || refusal !== null}
         onClick={() => onApply(factor, draft.mode === 'factor' ? [] : read.references)}
       >
-        Scale part
+        {t('scale.part')}
       </button>
       <div className="toolrow">
         <button data-test="cancel-scale" onClick={cancel}>
-          Cancel
+          {t('common.cancel')}
         </button>
       </div>
     </div>

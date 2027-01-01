@@ -5,12 +5,23 @@
 // recovery copy of the work goes to IndexedDB, some forty settings to
 // localStorage (the agent link's token among them), and a ?open= link
 // fetches from whatever server it names (issue 34).
+// The words are the `imprint.` keys of the Settings catalogue, in each language.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const imprint = readFileSync('src/ui/Imprint.tsx', 'utf8').replace(/\s+/g, ' ')
+import en from '../src/locales/en/settings'
+import de from '../src/locales/de/settings'
+
+/** The policy's words: the `imprint.` keys of a language's Settings catalogue. */
+const policy = (words: object): string =>
+  Object.entries(words)
+    .filter(([key]) => key.startsWith('imprint.'))
+    .map(([, said]) => String(said))
+    .join(' ')
+const imprint = policy(en)
+const german = policy(de)
 
 /** Every source file under a folder, tests left out. */
 function sources(dir: string): string[] {
@@ -26,6 +37,7 @@ describe('the Imprint’s privacy policy', () => {
   it('names the recovery copy in IndexedDB where the app keeps one', () => {
     expect(code.includes('indexedDB.open('), 'the app keeps an IndexedDB store').toBe(true)
     expect(/IndexedDB/.test(imprint), 'names IndexedDB').toBe(true)
+    expect(/IndexedDB/.test(german), 'names IndexedDB in German').toBe(true)
     expect(/held in memory for the duration of the session only/.test(imprint), 'says scans stay in memory').toBe(false)
   })
 
@@ -35,10 +47,12 @@ describe('the Imprint’s privacy policy', () => {
     expect(/\b(four|five|six) preferences\b/.test(imprint), 'counts the preferences').toBe(false)
     expect(code.includes("'scanruler.agenttoken'"), 'the agent token is a key').toBe(true)
     expect(/token/.test(imprint), 'names the token').toBe(true)
+    expect(/Token/.test(german), 'names the token in German').toBe(true)
   })
 
   it('says a link that opens a file fetches it from where it points', () => {
     expect(code.includes("get('open')"), 'the app reads ?open=').toBe(true)
     expect(/\?open=/.test(imprint), 'names ?open=').toBe(true)
+    expect(/\?open=/.test(german), 'names ?open= in German').toBe(true)
   })
 })

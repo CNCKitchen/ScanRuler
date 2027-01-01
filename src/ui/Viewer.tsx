@@ -13,6 +13,7 @@ import { FitButton } from './FitButton'
 import { useContextMenu } from './ContextMenu'
 import { anyPlaneShown, useOrigin } from '../state/originStore'
 import { ProjectionButton } from './ProjectionButton'
+import { useT } from '../i18n/react'
 
 export function Viewer({
   onReady,
@@ -67,12 +68,13 @@ export function Viewer({
 
   // Right-click on the corner gizmo: what is drawn of the coordinate frame.
   // The same switches as the Origin rows heading the element list.
-  const gizmoMenu = useContextMenu('XYZ datum', () => {
+  const t = useT()
+  const gizmoMenu = useContextMenu(t('shell.gizmo.menu'), () => {
     const origin = useOrigin.getState()
     const planes = anyPlaneShown(origin.planes)
     return [
-      { label: 'Axes at zero', checked: origin.axes, onSelect: () => origin.setAxes(!origin.axes) },
-      { label: 'XYZ planes at zero', checked: planes, onSelect: () => origin.setPlanes(!planes) },
+      { label: t('shell.gizmo.axes'), checked: origin.axes, onSelect: () => origin.setAxes(!origin.axes) },
+      { label: t('shell.gizmo.planes'), checked: planes, onSelect: () => origin.setPlanes(!planes) },
     ]
   })
 
@@ -113,18 +115,9 @@ export function Viewer({
       {webglError === null && <ProjectionButton />}
       {webglError !== null && (
         <div className="webgl-missing" role="alert">
-          <b>The 3D view could not be started.</b>
-          <p>
-            This tool draws everything with WebGL, and your browser refused to create a WebGL
-            context. Usually that means hardware acceleration is switched off or the graphics
-            driver is blocklisted.
-          </p>
-          <p>
-            In Firefox, check <i>Settings → General → Performance → Use hardware acceleration
-            when available</i> (and that <code>webgl.disabled</code> is <code>false</code> in{' '}
-            <code>about:config</code>), then reload. Failing that, try another browser — nothing
-            is uploaded either way, all processing stays on your machine.
-          </p>
+          <b>{t('shell.webgl.title')}</b>
+          <p>{t('shell.webgl.why')}</p>
+          <p>{t.rich('shell.webgl.try')}</p>
           <p className="webgl-missing-detail">{webglError}</p>
         </div>
       )}

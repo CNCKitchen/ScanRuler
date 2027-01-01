@@ -14,9 +14,16 @@ import { usePulse } from '../app/useHints'
 import { SAMPLE_DETAIL } from '../app/sampleScan'
 import { bundleFiles, droppedFiles } from '../app/scanFiles'
 import { HiddenFileInput } from './ModelSlot'
+import { useT } from '../i18n/react'
+import type { Words } from '../i18n'
 
 export interface StartSlot {
+  /** Which model the tile takes, in English: its id, which the hint ring and
+   *  the tests go by. */
   role: string
+  /** The role as the tile names it, where that is in the languages; the role
+   *  itself when omitted. */
+  label?: string
   what: string
   name: string | null
   /** What this slot's file picker offers; the scan default when omitted. */
@@ -24,7 +31,8 @@ export interface StartSlot {
   onOpen: (file: File) => void
 }
 
-function Tile({ role, what, name, accept = SCAN_ACCEPT, onOpen }: StartSlot) {
+function Tile({ role, label, what, name, accept = SCAN_ACCEPT, onOpen }: StartSlot) {
+  const t = useT()
   const inputRef = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
   // Keyed to the step rather than to this pane, so that the tile and the
@@ -59,20 +67,20 @@ function Tile({ role, what, name, accept = SCAN_ACCEPT, onOpen }: StartSlot) {
       }}
     >
       <HiddenFileInput inputRef={inputRef} accept={accept} onOpen={onOpen} multiple={accept === SCAN_ACCEPT} />
-      <div className="starttile-role">{role}</div>
+      <div className="starttile-role">{label ?? role}</div>
       <div className="starttile-what">{what}</div>
       {name ? (
         <div className="starttile-name" title={name}>
           ✓ {name}
         </div>
       ) : (
-        <div className="starttile-drop">Drop it here</div>
+        <div className="starttile-drop">{t('start.dropHere')}</div>
       )}
       <button
         className={((name ? '' : 'primary ') + (pulse ? 'pulse' : '')).trim() || undefined}
         onClick={() => inputRef.current?.click()}
       >
-        {name ? 'Replace…' : 'Choose file…'}
+        {name ? t('common.replace') : t('start.chooseFile')}
       </button>
     </div>
   )
@@ -84,15 +92,19 @@ export function StartPane({
   slots,
   skip,
   onOpenSample,
+  sample,
 }: {
-  title: string
-  blurb: string
+  title: Words
+  blurb: Words
   slots: StartSlot[]
   /** A way past the door for a workspace that can work with no model at
    *  all, from a blank stage. */
-  skip?: { label: string; title: string; onClick: () => void }
+  skip?: { label: Words; title: Words; onClick: () => void }
   /** For someone with no scan to hand: the one that ships with the build. */
   onOpenSample?: () => Promise<void>
+  /** What the key and the line beside it say of a sample that is not the
+   *  app's own — see Focus.sample. */
+  sample?: { open: Words; note: Words }
 }) {
   // A workspace that wants two models can have the second one dropped first —
   // a STEP file can only ever be the reference — so the prompt says what is
@@ -100,12 +112,13 @@ export function StartPane({
   // already started.
   const started = slots.some((s) => s.name)
   const [fetching, setFetching] = useState(false)
+  const t = useT()
 
   return (
     <div className="startpane" data-test="start-pane">
       <div className="starthead">
-        <b>{title}</b>
-        <span>{started ? 'One to go — load the scan to measure it.' : blurb}</span>
+        <b>{t.words(title)}</b>
+        <span>{started ? t('start.oneToGo') : t.words(blurb)}</span>
       </div>
       <div className="starttiles">
         {slots.map((slot) => (
@@ -113,28 +126,28 @@ export function StartPane({
         ))}
       </div>
       <div className="startfoot">
-        Drag &amp; drop works anywhere in the window — the first empty slot takes it.
+        {t('start.dragAnywhere')}
       </div>
       {onOpenSample && (
         <div className="startsample">
           <button
             data-test="start-sample"
-            title={SAMPLE_DETAIL}
+            title={t.words(sample ? sample.note : SAMPLE_DETAIL)}
             disabled={fetching}
             onClick={() => {
               setFetching(true)
               void onOpenSample().finally(() => setFetching(false))
             }}
           >
-            {fetching ? 'Opening…' : 'Open a sample scan'}
+            {fetching ? t('start.sample.opening') : sample ? t.words(sample.open) : t('start.sample.open')}
           </button>
-          <small>No scan to hand? {SAMPLE_DETAIL}.</small>
+          <small>{sample ? t.words(sample.note) : t('start.sample.none', { detail: SAMPLE_DETAIL })}</small>
         </div>
       )}
       {skip && (
         <div className="startskip">
-          <button className="ghost" data-test="start-skip" title={skip.title} onClick={skip.onClick}>
-            {skip.label}
+          <button className="ghost" data-test="start-skip" title={t.words(skip.title)} onClick={skip.onClick}>
+            {t.words(skip.label)}
           </button>
         </div>
       )}

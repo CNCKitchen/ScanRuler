@@ -29,7 +29,7 @@ import { type FaceHistory, type KernelBounds, type KernelMesh, type LoopPiece, t
 import { type OcctLike, type XcafReader, type XYZ } from './occtTypes'
 import { circleThrough, edgeKindOf, faceKindOf, finePath, parseHistory, partName, sameFace, stepColor, vec, xyz } from './kernelMath'
 import { loopMiddle, rectangleLoop } from './loops'
-import { draftFaces, moveFace, offsetFacesTracked } from './kernelFaces'
+import { draftFaces, offsetFacesTracked } from './kernelFaces'
 import { asSolid, booleanFuzz, bothFaceHashes, FUZZY_COARSE_MM, fuzzyBooleans, HASH_BOUND, isTrap, keepingSplits, KernelError, readFace, run, tracked, tracedHistory, withSubShapes } from './kernelOps'
 import { fullWidth } from './kernelRounds'
 import { collapsesInward, type FaceOffsetLimit, faceOffsetLimits, mostSpecific, offsetFault, onCopy, rawRefusal, shellByOffsetCut, shellPlain, shellSharpInside } from './kernelShell'
@@ -390,6 +390,16 @@ export class ReKernel {
     })
     const wire = this.occt.makeWire(edges)
     for (const e of edges) this.occt.release(e)
+    // The kernel builds a wire edge by edge in the order given and leaves
+    // out, unsaid, an edge that does not meet the run so far: refused here,
+    // not built short of it.
+    const got = this.occt.subShapeCount(wire, 'edge')
+    if (got < loop.length) {
+      this.occt.release(wire)
+      const named = loop.map((p) => p.entity).filter((id): id is number => id !== undefined)
+      const which = named.length === loop.length ? ` (the pieces ${named.join(', ')} in that order)` : ''
+      throw new KernelError(`${loop.length - got} of the ${loop.length} pieces of a chain${which} do not meet the pieces before them end to end — the chain has a gap or is out of order.`)
+    }
     return wire as Shape
   }
 
@@ -547,21 +557,35 @@ export class ReKernel {
   /** A sketch's pieces as one wire — open or closed — swept along unit
    *  `dir` from `from` to `to`: a surface, a shell of faces, not a solid.
    *  The cutter a body is split with. */
-  sheet(pieces: readonly LoopPiece[], dir: Vec3, from: number, to: number): Shape {
+  sheet(chains: readonly (readonly LoopPiece[])[], dir: Vec3, from: number, to: number): Shape {
     return run('Making the sheet', () => {
       const d = normalize(dir)
       if (!d) throw new KernelError('the sheet has no direction.')
       const lo = Math.min(from, to)
       const hi = Math.max(from, to)
       if (!(hi - lo > 1e-9)) throw new KernelError('the sheet has no height.')
-      const wire = this.wire(pieces)
+      if (chains.length === 0) throw new KernelError('the sheet has no pieces.')
       const start = scale(d, lo)
-      const moved = this.occt.translate(wire, start[0], start[1], start[2])
       const sweep = scale(d, hi - lo)
-      const shell = this.occt.extrude(moved, sweep[0], sweep[1], sweep[2])
-      this.occt.release(wire)
-      this.occt.release(moved)
-      return shell as Shape
+      // Each chain its own wire, run end to end (sketchChains); the sheets
+      // of chains apart are one shape together.
+      const shells: number[] = []
+      try {
+        for (const chain of chains) {
+          const wire = this.wire(chain)
+          const moved = this.occt.translate(wire, start[0], start[1], start[2])
+          this.occt.release(wire)
+          shells.push(this.occt.extrude(moved, sweep[0], sweep[1], sweep[2]))
+          this.occt.release(moved)
+        }
+      } catch (e) {
+        for (const s of shells) this.occt.release(s)
+        throw e
+      }
+      if (shells.length === 1) return shells[0] as Shape
+      const whole = this.occt.makeCompound(shells)
+      for (const s of shells) this.occt.release(s)
+      return whole as Shape
     })
   }
 
@@ -805,37 +829,68 @@ export class ReKernel {
     })
   }
 
-  /** The faces sewn into a shell, and the shell made a solid where it
-   *  closes; a shell (or a compound of shells) otherwise. Healed to the
-   *  tolerance when it came out a solid, and its faces on one surface made
-   *  one face: what cut them apart were the cells of the other tools, not
-   *  anything of the part's — a boss's wall kept as the two halves either
-   *  side of a plane that crossed it is not a cylinder going the whole way
-   *  round to a Hole or a Snap face. */
-  sewFaces(faces: readonly Shape[], tolerance: number): Shape {
+  /** The overlap of two coplanar faces, as faces rather than a solid. */
+  commonFaces(a: Shape, b: Shape): Shape[] {
+    return run('Clipping the faces', () => {
+      const common = this.occt.common(a, b) as Shape
+      try {
+        return this.occt.isNull(common) ? [] : this.occt.getSubShapes(common, 'face') as Shape[]
+      } finally {
+        this.release(common)
+      }
+    })
+  }
+
+  /** Combine overlapping pieces of one plane without duplicating their area. */
+  unionFaces(faces: readonly Shape[]): Shape[] {
+    return run('Combining the faces', () => {
+      const fused = this.occt.fuseAll([...faces]) as Shape
+      try {
+        return this.occt.getSubShapes(fused, 'face') as Shape[]
+      } finally {
+        this.release(fused)
+      }
+    })
+  }
+
+  /** Sew the trim faces into one manifold solid, if possible. Unify
+   *  faces cut from the same surface only if the result still closes. */
+  sewTrimSolid(faces: readonly Shape[], tolerance: number): Shape | null {
     return run('Sewing the faces', () => {
       if (faces.length === 0) throw new KernelError('no faces to sew.')
-      const sewn = this.occt.sewAndSolidify([...faces], tolerance) as Shape
-      if (this.occt.getShapeType(sewn) !== 'solid') return sewn
-      let solid = sewn
-      try {
-        const healed = this.occt.healSolid(sewn, tolerance) as Shape
-        this.occt.release(sewn)
-        solid = healed
-      } catch {
-        // The sewn solid as it is.
+      const o = this.occt
+      const closes = (shape: Shape) => {
+        if (o.isNull(shape) || o.getShapeType(shape) !== 'solid' || !this.isClosedSolid(shape)) return false
+        const { counts } = oddEdges(o, shape, { limit: 0 })
+        return counts.free === 0 && counts.nonManifold === 0
       }
-      try {
-        const unified = this.occt.unifySameDomain(solid) as Shape
-        if (!this.occt.isNull(unified) && this.occt.getShapeType(unified) === 'solid' && this.isClosedSolid(unified)) {
-          this.occt.release(solid)
-          return unified
+      let shape = o.sewAndSolidify([...faces], tolerance) as Shape
+      let keep = false
+      const tryShape = (make: (source: Shape) => number) => {
+        let candidate: Shape | undefined
+        try {
+          candidate = make(shape) as Shape
+          if (!closes(candidate)) return false
+          if (candidate !== shape) {
+            this.release(shape)
+            shape = candidate
+          }
+          return true
+        } catch {
+          return false
+        } finally {
+          if (candidate !== undefined && candidate !== shape) this.release(candidate)
         }
-        this.occt.release(unified)
-      } catch {
-        // Not unified: the faces stay as they were cut.
       }
-      return solid
+      try {
+        if (o.isNull(shape) || o.getShapeType(shape) !== 'solid') return null
+        if (!closes(shape) && !tryShape((source) => o.healSolid(source, tolerance))) return null
+        tryShape((source) => o.unifySameDomain(source))
+        keep = true
+        return shape
+      } finally {
+        if (!keep) this.release(shape)
+      }
     })
   }
 
@@ -1359,20 +1414,6 @@ export class ReKernel {
   }
 
   /**
-   * Move one face of a solid: a flat face along its outward normal by
-   * `offset` millimetres — outward the face's own outline is extruded and
-   * joined, inward it is extruded and cut away, so the walls round it run
-   * on as they stood — or a round face's radius changed by `offset`, the
-   * axis kept: a hole bored out or sleeved, a boss turned down or built up,
-   * over the length the face has. Only a cylinder that goes the whole way
-   * round can be resized this way. What a face snapped onto the scan is
-   * made with.
-   */
-  offsetFaceTracked(solid: Shape, faceHash: number, offset: number): Tracked {
-    return run('Moving the face', () => moveFace(this.occt, this, solid, faceHash, offset))
-  }
-
-  /**
    * A screw thread cut on a full round face of a solid — a bolt's on a
    * boss, a nut's in a bore — to its form's basic profile (thread.ts),
    * every face of it moved into the material by the offset. The face may
@@ -1398,17 +1439,23 @@ export class ReKernel {
   }
 
   /**
-   * Move several faces of a solid by one offset — each as
-   * offsetFaceTracked moves one: a flat face along its outward normal, a
-   * full cylinder by its radius. Picked together they are a whole made
-   * bigger or smaller: a cylinder's wall and its two ends pushed out by
-   * half a millimetre are a cylinder a millimetre longer and wider, its
-   * edges as sharp as they were, the way a CAD offset of several faces
-   * comes out. The faces are moved one after the other; each move renames
-   * the faces round it, so the next face is found again by its surface —
-   * the same plane, the same cylinder, which moving another face leaves
-   * where it was — not by a hash the last move retired. The history is
-   * the composition of the moves'.
+   * Move faces of a solid by one offset, `offset` millimetres: a cylinder
+   * by its radius — a boss built up, a bore bored out — and any other face
+   * out of the material along its normal. The faces round them run on or
+   * are cut back to meet them, edges as sharp as they were; picked
+   * together they are a whole made bigger or smaller: a cylinder's wall
+   * and its two ends pushed out by half a millimetre are a cylinder a
+   * millimetre longer and wider. What a face snapped onto the scan is
+   * made with, too.
+   *
+   * The kernel moves them in one go (offsetFacesWithHistory) and carries
+   * a face's tangent neighbours along — a round beside a face, and the
+   * wall past the round. Where that would move a face not picked, a flat
+   * face and a whole cylinder are moved alone by prisms instead, one after
+   * the other (kernelFaces.ts prismMoves), the round left where it was;
+   * any other face is refused with those faces (DraggedFaces). So are the
+   * faces the kernel will not move — one moved past the faces round it —
+   * where prisms do no better.
    */
   offsetFacesTracked(solid: Shape, faceHashes: readonly number[], offset: number): Tracked {
     return offsetFacesTracked(this.occt, this, solid, faceHashes, offset)
@@ -1458,6 +1505,10 @@ export class ReKernel {
   /** The hashes of a shape's faces, in the kernel's order. */
   faceHashes(shape: Shape): number[] {
     return run('Listing the faces', () => this.occt.subShapeHashes(shape, 'face', HASH_BOUND))
+  }
+
+  edgeHashes(shape: Shape): number[] {
+    return run('Listing the edges', () => this.occt.subShapeHashes(shape, 'edge', HASH_BOUND))
   }
 
   /** Every face with the geometry a fingerprint is made of. */

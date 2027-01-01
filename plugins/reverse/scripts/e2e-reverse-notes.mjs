@@ -384,6 +384,42 @@ try {
   }
   check(counts.join() === `${after2.length},0,${after2.length}`, `each project opened brings its own notes — with, without, with: ${counts.join(', ')}`)
 
+  // ---- several pins from the same box -------------------------------------------------
+  await ok('project_load', { path: without, discard: true })
+  await ok('view_set', { view: 'top', fit: true, show: { bodies: false } })
+  const { clickAt } = reverseHelpers(page)
+  await page.click('[data-test=note-add]')
+  await clickAt(32, 10, 14)
+  await page.click('[data-test=note-keep-open]')
+  for (const x of [32, 20, 8]) {
+    if (x !== 32) await clickAt(x, 10, 14)
+    await page.type('[data-test=note-text]', `Pin at ${x}`)
+    await page.click('[data-test=note-keep]')
+    check(await page.$eval('[data-test=note-text]', (el) => el.value === '' && el.disabled), 'the open box is empty until another place is picked')
+    check(await page.$eval('[data-test=note-keep-open]', (el) => el.checked), 'keep open stays checked between pins')
+  }
+  await page.click('[data-test=note-close]')
+  check(!(await page.$('[data-test=note-card]')) && !(await page.$('[role=alertdialog]')), 'the empty box closes without asking')
+  const batch = (await ok('reverse_note_list', {})).json.notes
+  check(batch.length === 3 && batch.every((n, i) => n.text === `Pin at ${32 - i * 12}` && Math.abs(n.at[0] - (32 - i * 12)) < 0.2), 'each note was saved at its own scan location')
+
+  for (const choice of ['save', 'delete']) {
+    await page.click('[data-test=note-add]')
+    await clickAt(16, choice === 'save' ? 16 : 4, 14)
+    await page.click('[data-test=note-keep-open]')
+    await page.type('[data-test=note-text]', `Draft to ${choice}`)
+    await page.click('[data-test=note-close]')
+    await page.waitForSelector('[role=alertdialog]')
+    await page.keyboard.press('Escape')
+    check(await page.$eval('[data-test=note-text]', (el) => el.value) === `Draft to ${choice}`, 'cancelling the prompt keeps the draft')
+    await page.click('[data-test=note-close]')
+    await page.click(`[data-test=note-close-${choice}]`)
+    check(!(await page.$('[data-test=note-card]')), `${choice} closes the box even with keep open checked`)
+  }
+  const kept = await notes()
+  check(kept.length === 4 && kept[3].text === 'Draft to save', 'Save kept the fourth note and Delete discarded only the final draft')
+  await ok('project_load', { path: withNotes, discard: true })
+
   // ---- the connection switched off --------------------------------------------------
   await page.click('[data-test=open-settings]')
   await page.waitForSelector('[data-test=toggle-agent-link]')

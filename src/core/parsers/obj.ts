@@ -8,12 +8,13 @@
 // the mesh — and a file with no faces is refused, as point clouds are not
 // supported. Read a line at a time, as a large one is too long to hold as text.
 
+import { MessageError, msg, type Words } from '../../i18n'
 import type { ParsedMesh } from '../types'
 import { bakeObjTexture, mtllibNames, type ObjCompanions } from './objTexture'
 import { eachLine, gatherFloats, gatherIndices } from './textChunks'
 
-export function parseOBJ(buffer: ArrayBuffer, onProgress?: (text: string) => void, companions?: ObjCompanions): ParsedMesh {
-  onProgress?.('Reading OBJ…')
+export function parseOBJ(buffer: ArrayBuffer, onProgress?: (text: Words) => void, companions?: ObjCompanions): ParsedMesh {
+  onProgress?.(msg('parse.progress.obj'))
   const coords = gatherFloats()
   // Per vertex, the colour the "v x y z r g b" extension gives it, or -1.
   const vertexColor = gatherFloats()
@@ -41,7 +42,7 @@ export function parseOBJ(buffer: ArrayBuffer, onProgress?: (text: string) => voi
       const x = Number(parts[1])
       const y = Number(parts[2])
       const z = Number(parts[3])
-      if (parts.length < 4 || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) throw new Error(`Invalid OBJ vertex on line ${li + 1}.`)
+      if (parts.length < 4 || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) throw new MessageError(msg('parse.obj.vertex', { line: li + 1 }))
       coords.push3(x, y, z)
       const r = Number(parts[4])
       const g = Number(parts[5])
@@ -68,7 +69,7 @@ export function parseOBJ(buffer: ArrayBuffer, onProgress?: (text: string) => voi
         const token = fields[0]
         const idx = Number(token)
         if (!/^-?\d+$/.test(token) || !Number.isSafeInteger(idx) || idx === 0 || idx > 0xffffffff || idx < -vcount) {
-          throw new Error(`Invalid OBJ face index on line ${li + 1}.`)
+          throw new MessageError(msg('parse.obj.faceIndex', { line: li + 1 }))
         }
         const vi = idx < 0 ? vcount + idx : idx - 1
         face.push(vi)
@@ -98,10 +99,10 @@ export function parseOBJ(buffer: ArrayBuffer, onProgress?: (text: string) => voi
       libraries.push(...mtllibNames(line.slice(6)))
     }
   }
-  eachLine(new Uint8Array(buffer), readLine, (done) => onProgress?.(`Reading OBJ… ${Math.round(done * 100)}%`))
+  eachLine(new Uint8Array(buffer), readLine, (done) => onProgress?.(msg('parse.progress.obj.percent', { percent: Math.round(done * 100) })))
 
-  if (coords.length === 0) throw new Error('OBJ file has no vertices.')
-  if (indices.length === 0) throw new Error('This OBJ contains no faces — point clouds are not supported yet.')
+  if (coords.length === 0) throw new MessageError(msg('parse.obj.noVertices'))
+  if (indices.length === 0) throw new MessageError(msg('parse.obj.noFaces'))
   const n = coords.length / 3
   const mesh: ParsedMesh = { kind: 'indexed', positions: coords.take(), indices: indices.take() }
 
@@ -127,7 +128,7 @@ export function parseOBJ(buffer: ArrayBuffer, onProgress?: (text: string) => voi
       uvOf[v] = vertexUv[v]
       materialOf[v] = vertexMaterial[v]
     }
-    if (companions?.images.length) onProgress?.('Colouring the scan from its texture…')
+    if (companions?.images.length) onProgress?.(msg('parse.progress.obj.texture'))
     const baked = bakeObjTexture({ uvs, vertexUv: uvOf, vertexMaterial: materialOf, materialNames, libraries }, companions)
     if (baked) {
       if (baked.colors) mesh.colors = baked.colors

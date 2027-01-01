@@ -2,7 +2,7 @@
 // Files out and in: the exports, each the bytes its button would download
 // under the name it would give them, and the project file.
 
-import { buildElementsStep, buildScanMesh, buildScanPointCloud, leftOutText, stepLeftOut, type BuiltFile } from '../../app/exports'
+import { buildElementsStep, buildScanMesh, buildScanPointCloud, stepLeftOut, type BuiltFile } from '../../app/exports'
 import { buildFlatCsvFile } from '../../app/flatReport'
 import { sessionHolds } from '../../app/project'
 import { hasSurface } from '../../app/surfaces'
@@ -12,6 +12,7 @@ import type { CloudFormat } from '../../core/exportPointCloud'
 import type { StepStyle } from '../../core/exportStep'
 import { useFlat } from '../../state/flatStore'
 import { useStore } from '../../state/store'
+import { english } from '../../i18n'
 import { commandHost, requireScene } from '../host'
 import { requireScan } from '../refs'
 import { bytes, enumOf, obj, str } from '../schema'
@@ -50,7 +51,7 @@ const step: Command<{ style?: StepStyle }> = {
   returnsFile: true,
   run: async ({ style }) => {
     if (style && style !== useStore.getState().stepStyle) useStore.getState().setStepStyle(style)
-    return fileResult((await buildElementsStep()) ?? nothing(stepLeftOut() ? `${leftOutText(stepLeftOut())} and no other element has geometry` : 'no element has geometry'))
+    return fileResult((await buildElementsStep()) ?? nothing(stepLeftOut() ? 'STEP has no paraboloid surface, and no other element has geometry' : 'no element has geometry'))
   },
 }
 
@@ -131,7 +132,7 @@ const save: Command = {
     const says = projectSections().flatMap((p) => p.saveSays?.() ?? [])
     return {
       file: { name: packed.name, mimeType: 'application/zip', bytes: packed.bytes },
-      status: useStore.getState().statusText,
+      status: english(useStore.getState().statusText),
       holds: sessionHolds(),
       aligned: useStore.getState().appliedAlignment !== null,
       ...(says.length > 0 ? { says } : {}),

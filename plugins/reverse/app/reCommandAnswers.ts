@@ -218,6 +218,10 @@ const regionsBrief = (s: ReverseSession, f: SketchFeature) => s.regionsOf(f).map
 /** How many faces, and how many edges, a change's answer lists of what
  *  the feature made on each body — the rest counted. */
 export const MADE_CAP = 20
+/** — and on all the bodies together: past it a body has its faces and
+ *  edges counted alone. An extrude of six solids listed every face and edge
+ *  of each, some 12 k tokens (33_underRider). */
+export const MADE_TOTAL_CAP = 2 * MADE_CAP
 
 /** The faces and edges a feature made, on the bodies a change touched,
  *  each by its index in reverse.body.describe as the body stands — what
@@ -225,9 +229,13 @@ export const MADE_CAP = 20
  *  kind, normal or axis, centroid, radius and area; an edge's kind,
  *  length, middle, radius and the faces either side by index. A face is
  *  the feature's when the feature made it (madeBy); an edge when its
- *  newest face is. Empty for a feature that made no face (a sketch). */
+ *  newest face is. Twenty of each a body at most, forty on all of them
+ *  together, a body past those counted alone (of). Empty for a feature
+ *  that made no face (a sketch). */
 export function madeOut(s: ReverseSession, featureId: number, bodyIds: readonly number[]) {
   const out: Json[] = []
+  let facesLeft = MADE_TOTAL_CAP
+  let edgesLeft = MADE_TOTAL_CAP
   for (const id of bodyIds) {
     const t = s.topologies.get(id)
     const body = re().bodies.find((b) => b.id === id)
@@ -236,18 +244,22 @@ export function madeOut(s: ReverseSession, featureId: number, bodyIds: readonly 
     const faces = t.faces.flatMap((f, i) => (f.fingerprint.origin === featureId ? [{ f, i }] : []))
     const edges = t.edges.flatMap((e, i) => (e.fingerprint.origin === featureId ? [{ e, i }] : []))
     if (faces.length === 0 && edges.length === 0) continue
+    const faceCap = Math.min(MADE_CAP, facesLeft)
+    const edgeCap = Math.min(MADE_CAP, edgesLeft)
+    facesLeft -= Math.min(faceCap, faces.length)
+    edgesLeft -= Math.min(edgeCap, edges.length)
     out.push({
       body: { id, name: body.name },
-      faces: faces.slice(0, MADE_CAP).map(({ f, i }) => {
+      faces: faces.slice(0, faceCap).map(({ f, i }) => {
         const fp = f.fingerprint
         const round = fp.kind === 'cylinder' || fp.kind === 'cone' || fp.kind === 'torus'
         return { index: i, kind: fp.kind, ...(round ? { axis: fp.dir } : { normal: fp.dir }), centroid: fp.centroid, ...(fp.radius !== undefined ? { radius: fp.radius } : {}), area: fp.area }
       }),
-      edges: edges.slice(0, MADE_CAP).map(({ e, i }) => {
+      edges: edges.slice(0, edgeCap).map(({ e, i }) => {
         const fp = e.fingerprint
         return { index: i, kind: fp.kind, length: fp.length, mid: fp.mid, ...(fp.radius !== undefined ? { radius: fp.radius } : {}), faces: e.faces.map((h) => faceIndex.get(h) ?? null) }
       }),
-      ...(faces.length > MADE_CAP || edges.length > MADE_CAP ? { of: { faces: faces.length, edges: edges.length } } : {}),
+      ...(faces.length > faceCap || edges.length > edgeCap ? { of: { faces: faces.length, edges: edges.length } } : {}),
     })
   }
   return out.length > 0 ? { made: out } : {}

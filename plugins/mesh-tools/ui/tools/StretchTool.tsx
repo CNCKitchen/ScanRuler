@@ -12,6 +12,7 @@ import { NumberField } from '../../../../src/ui/NumberField'
 import { providersFor } from '../../../../src/ui/RefSelect'
 import { featuresCut, pickingPiece, stretchSetupOf } from '../../app/stretchSetup'
 import { useMeshTools } from '../../state/meshStore'
+import { useT } from '../../useT'
 
 export function StretchTool({ ready, busy, onStretch }: { ready: boolean; busy: boolean; onStretch: () => void }) {
   // Only what the panel reads: the whole store would render it again on
@@ -33,6 +34,7 @@ export function StretchTool({ ready, busy, onStretch }: { ready: boolean; busy: 
       setStretchScope: s.setStretchScope,
     })),
   )
+  const t = useT()
   const elements = useStore((s) => s.elements)
   const len = useLength()
   const options = providersFor(['plane', 'axis'], elements, undefined, SECTION_REF_KINDS)
@@ -53,40 +55,22 @@ export function StretchTool({ ready, busy, onStretch }: { ready: boolean; busy: 
   const outOfRound = setup && report ? featuresCut(elements, setup.settings.origin, setup.settings.dir, at, m.stretchAmount < 0 ? at - m.stretchAmount : at) : []
   const reachBefore = report ? report.extent.max - report.extent.min : null
   const reachAfter = report ? report.newExtent.max - report.newExtent.min : null
-  const one = outOfRound.length === 1
 
   return (
     <div className="group" data-test="stretch-tool">
       <div className="sec-head">
-        Stretch
-        <InfoDot title="Stretching the scan">
-          <p>
-            The part cut across a direction at one place, everything past the cut moved out, and the
-            cut’s own cross-section extruded across the gap: a spacer lengthened without widening its
-            ends, two holes moved apart without changing their size. A negative amount takes a slab
-            that thick out past the cut instead, and closes the part up again.
-          </p>
-          <p>
-            Pick what to stretch <b>along</b> — a coordinate axis, after a datum alignment the
-            datum’s, or an element with a direction, such as a cylinder’s axis — and where to cut:
-            it starts through the middle of the part, outlined on it; click the part, or drag one
-            of the arrows on the cut, to move it. Type how much to put in under <b>Extend by</b>.
-            Cut where the cross-section does not change, clear of the features that must keep their
-            size: a hole the cut goes through becomes a slot, and the panel names those it knows of.
-          </p>
-          <p>
-            Where the part past the cut falls into more than one piece — the legs of a U cut across
-            — <b>Only the piece clicked</b> moves only the one you click, and leaves the others. The part is shown as
-            the stretch will leave it, the section put in tinted. A closed part stays closed. The
-            stretch is made on the edited copy; <b>Ctrl+Z</b> puts it back.
-          </p>
+        {t('mesh.stretch.title')}
+        <InfoDot title={t('mesh.stretch.info.title')}>
+          <p>{t('mesh.stretch.info.what')}</p>
+          <p>{t.rich('mesh.stretch.info.along')}</p>
+          <p>{t.rich('mesh.stretch.info.piece')}</p>
         </InfoDot>
       </div>
 
       <label className="field">
-        <span>Along</span>
+        <span>{t('mesh.stretch.along')}</span>
         <select data-test="stretch-ref" value={String(m.stretchRef)} disabled={busy} onChange={(e) => m.setStretchRef(parseRef(e.target.value))}>
-          <optgroup label="Coordinate axes">
+          <optgroup label={t('mesh.stretch.ref.axes')}>
             {WORLD_AXES.map((a) => (
               <option key={a} value={a}>
                 {a.toUpperCase()}
@@ -94,7 +78,7 @@ export function StretchTool({ ready, busy, onStretch }: { ready: boolean; busy: 
             ))}
           </optgroup>
           {options.length > 0 && (
-            <optgroup label="Elements">
+            <optgroup label={t('section.ref.elements')}>
               {options.map((el) => (
                 <option key={el.id} value={el.id}>
                   {el.name}
@@ -103,13 +87,13 @@ export function StretchTool({ ready, busy, onStretch }: { ready: boolean; busy: 
             </optgroup>
           )}
           {!isWorldAxis(m.stretchRef) && !options.some((el) => el.id === m.stretchRef) && (
-            <option value={String(m.stretchRef)}>(deleted element)</option>
+            <option value={String(m.stretchRef)}>{t('section.ref.deleted')}</option>
           )}
         </select>
       </label>
 
       <NumberField
-        label="Extend by"
+        label={t('mesh.stretch.amount')}
         testId="stretch-amount"
         value={m.stretchAmount}
         step={0.1}
@@ -117,30 +101,30 @@ export function StretchTool({ ready, busy, onStretch }: { ready: boolean; busy: 
         kind="length"
         disabled={busy}
         onCommit={m.setStretchAmount}
-        hint="How far everything past the cut moves out — the length of the section put in. Negative takes a slab that thick out past the cut."
+        hint={t('mesh.stretch.amount.hint')}
       />
 
       {pieces && (
         <label className="checkrow" data-test="stretch-piece">
           <input type="checkbox" checked={piece} disabled={busy} onChange={(e) => m.setStretchScope(e.target.checked ? 'piece' : 'all')} />
-          <span>Only the piece clicked</span>
+          <span>{t('mesh.stretch.piece')}</span>
         </label>
       )}
       {waiting && (
         <p className="hint" data-test="stretch-pick-hint">
-          Click the piece to stretch on the part, where it is to be cut.
+          {t('mesh.stretch.piece.pick')}
         </p>
       )}
 
       {report && axisName && (
         <div className="kv" data-test="stretch-cut">
-          <span className="name">Cut at {axisName}</span>
+          <span className="name">{t('mesh.stretch.cutAt', { axis: axisName })}</span>
           <b>{len.fmt(at, 2)}</b>
         </div>
       )}
       {report && axisName && reachBefore !== null && reachAfter !== null && (
         <div className="kv" data-test="stretch-reach">
-          <span className="name">Part along {axisName}</span>
+          <span className="name">{t('mesh.stretch.reach', { axis: axisName })}</span>
           <b>
             {len.fmt(reachBefore, 2)} → {len.fmt(reachAfter, 2)}
           </b>
@@ -148,13 +132,12 @@ export function StretchTool({ ready, busy, onStretch }: { ready: boolean; busy: 
       )}
       {outOfRound.length > 0 && (
         <p className="warnnote" data-test="stretch-features">
-          The {m.stretchAmount < 0 ? 'slab taken out reaches into' : 'cut goes through'} {outOfRound.join(', ')}: {one ? 'it turns' : 'they turn'} out
-          of round. Cut clear of {one ? 'it' : 'them'} to keep {one ? 'its' : 'their'} size.
+          {t(m.stretchAmount < 0 ? 'mesh.stretch.features.slab' : 'mesh.stretch.features.cut', { n: outOfRound.length, names: outOfRound.join(', ') })}
         </p>
       )}
       {m.stretchError && (
         <p className="warnnote" data-test="stretch-error">
-          {m.stretchError}
+          {t.words(m.stretchError)}
         </p>
       )}
 
@@ -168,15 +151,15 @@ export function StretchTool({ ready, busy, onStretch }: { ready: boolean; busy: 
         {m.editing ? (
           <>
             <span className="spinner" />
-            Stretching…
+            {t('mesh.stretch.running')}
           </>
         ) : (
-          'Stretch'
+          t('mesh.stretch.run')
         )}
       </button>
       {ready && report && m.stretchAmount === 0 && !waiting && (
         <p className="hint" data-test="stretch-hint">
-          The cut is outlined on the part. Click the part, or drag an arrow on the cut, to move it — then type how much to put in.
+          {t('mesh.stretch.hint')}
         </p>
       )}
     </div>

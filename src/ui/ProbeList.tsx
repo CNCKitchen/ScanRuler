@@ -12,6 +12,7 @@ import { Icon } from './icons'
 import { InfoDot } from './InfoDot'
 import { copyText, useContextMenu } from './ContextMenu'
 import { modLabel } from './platform'
+import { useT } from '../i18n/react'
 
 export function ProbeList({
   probes,
@@ -20,7 +21,7 @@ export function ProbeList({
   onClear,
   className = 'group',
   rowTestId,
-  hint = `Hover the part for a live reading; click to pin one where you need a number. Shift-drag a box to pin the highest reading in it, ${modLabel}-drag the lowest.`,
+  hint,
 }: {
   probes: Probe[]
   /** How a pinned value is written — signed for a deviation, plain for a
@@ -32,18 +33,20 @@ export function ProbeList({
    *  with them. */
   className?: string
   rowTestId: string
+  /** What an empty list says instead of how a reading is pinned. */
   hint?: string
 }) {
+  const t = useT()
   const hidePinsBehind = usePrefs((s) => s.hidePinsBehind)
   const setHidePinsBehind = usePrefs((s) => s.setHidePinsBehind)
   return (
     <div className={className}>
       <div className="g-label">
-        <span>Pinned readings</span>
+        <span>{t('deviation.pins')}</span>
         <b>{probes.length}</b>
       </div>
       {probes.length === 0 ? (
-        <p className="hint">{hint}</p>
+        <p className="hint">{hint ?? t('deviation.pins.hint', { mod: modLabel })}</p>
       ) : (
         <>
           <label className="checkrow">
@@ -53,21 +56,17 @@ export function ProbeList({
               checked={hidePinsBehind}
               onChange={(e) => setHidePinsBehind(e.target.checked)}
             />
-            <span>Hide pins behind the part</span>
-            <InfoDot title="Hide pins behind the part">
-              <p>
-                With this on, a pin whose spot is on the far side of the part, or behind a feature
-                of it, is put away until the part turns to show it — so a part carrying many pins
-                shows only the numbers of the face you are looking at.
-              </p>
-              <p>Off, every pin shows through the part, wherever its spot is.</p>
+            <span>{t('deviation.pins.hideBehind')}</span>
+            <InfoDot title={t('deviation.pins.hideBehind')}>
+              <p>{t('deviation.pins.hideBehind.info.on')}</p>
+              <p>{t('deviation.pins.hideBehind.info.off')}</p>
             </InfoDot>
           </label>
           {probes.map((p, i) => (
             <ProbeRow key={p.id} probe={p} no={i + 1} rowTestId={rowTestId} format={format} onRemove={onRemove} />
           ))}
           <button className="block" onClick={onClear}>
-            Clear pins
+            {t('deviation.pins.clear')}
           </button>
         </>
       )}
@@ -78,11 +77,12 @@ export function ProbeList({
 /** One pinned reading; a right click offers its value and spot to copy. */
 function ProbeRow({ probe: p, no, rowTestId, format, onRemove }: { probe: Probe; no: number; rowTestId: string; format: (value: number) => string; onRemove: (id: number) => void }) {
   const len = useLength()
+  const t = useT()
   const spot = p.point.map((v) => len.fmt(v, 1, { bare: true })).join(', ')
-  const ctx = useContextMenu(`Pin ${no}`, () => [
-    { label: 'Copy reading', onSelect: () => copyText(format(p.value)) },
-    { label: 'Copy position', onSelect: () => copyText(spot) },
-    { label: 'Remove pin', danger: true, rule: true, onSelect: () => onRemove(p.id) },
+  const ctx = useContextMenu(t('deviation.pins.menu.heading', { no }), () => [
+    { label: t('deviation.pins.menu.copyReading'), onSelect: () => copyText(format(p.value)) },
+    { label: t('deviation.pins.menu.copyPosition'), onSelect: () => copyText(spot) },
+    { label: t('deviation.pins.menu.remove'), danger: true, rule: true, onSelect: () => onRemove(p.id) },
   ])
   return (
     <>
@@ -90,7 +90,7 @@ function ProbeRow({ probe: p, no, rowTestId, format, onRemove }: { probe: Probe;
         <span className="probeno">{no}</span>
         <span className="name">{spot}</span>
         <b>{format(p.value)}</b>
-        <button className="x" title="Remove" onClick={() => onRemove(p.id)}>
+        <button className="x" title={t('deviation.pins.remove')} onClick={() => onRemove(p.id)}>
           <Icon name="bin" size={14} />
         </button>
       </div>

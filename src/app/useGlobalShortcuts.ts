@@ -120,8 +120,14 @@ export function useGlobalShortcuts({
         // a box set up by typing into it would otherwise not close on the
         // key at all. Not where the field took the key for itself (a number
         // typed over, put back), nor from a text being written.
-        if (e.key !== 'Escape' || e.defaultPrevented || target.tagName === 'TEXTAREA' || target.isContentEditable) return
-        target.blur()
+        // Enter in a name field (NameField) goes on as well, to confirm the
+        // box the name is typed into — the name is the last thing typed
+        // before Create as often as not.
+        const confirms = e.key === 'Enter' && !e.isComposing && !e.defaultPrevented && 'enterConfirms' in target.dataset
+        if (!confirms) {
+          if (e.key !== 'Escape' || e.defaultPrevented || target.tagName === 'TEXTAREA' || target.isContentEditable) return
+          target.blur()
+        }
       }
       // One press, one step. A key held down auto-repeats, and Escape backs
       // out of a marking session in steps — a repeat would carry straight on

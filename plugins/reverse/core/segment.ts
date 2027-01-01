@@ -87,6 +87,11 @@ const TOLERANCE_SCATTERS = 3
 const TOLERANCE_SPACING = 0.6
 /** An arc has to cover this much to be an arc rather than a bowed line. */
 const MIN_SWEEP = (6 * Math.PI) / 180
+/** — unless arcs were asked for by count (arcsOfChain): then a long
+ *  shallow curve is the arc it was asked to be — the R3063 side of a
+ *  moulding over 131 mm sweeps 2.5° (33_underRider). This is the floor of
+ *  a sweep a circle fit still holds, not a judgement on the curve. */
+const ASKED_MIN_SWEEP = (0.05 * Math.PI) / 180
 /** A line is made an arc when a circle explains it this much better, at a
  *  radius under this many line lengths — see flat/grow.ts. */
 const LINE_ARC_F_CRIT = 16
@@ -196,10 +201,10 @@ function lineOf(points: readonly Vec2[]): FlatLineFit | null {
   return points.length >= 2 ? tryFit(fitLinePoints, points) : null
 }
 
-function arcOf(points: readonly Vec2[]): FlatArcFit | null {
+function arcOf(points: readonly Vec2[], minSweep = MIN_SWEEP): FlatArcFit | null {
   if (points.length < 5) return null
   const arc = tryFit(fitArcPoints, points)
-  if (!arc || !(arc.sweep >= MIN_SWEEP) || !Number.isFinite(arc.radius)) return null
+  if (!arc || !(arc.sweep >= minSweep) || !Number.isFinite(arc.radius)) return null
   return arc
 }
 
@@ -488,7 +493,7 @@ export function arcsOfChain(chain: readonly Vec2[], count: number, opts: Pick<Se
     const key = a * m + b
     if (costs.has(key)) return costs.get(key)!
     const run = points.slice(at[a], at[b] + 1)
-    const fit = run.length >= 5 ? arcOf(run) : null
+    const fit = run.length >= 5 ? arcOf(run, ASKED_MIN_SWEEP) : null
     let cost = Infinity
     if (fit) {
       cost = 0

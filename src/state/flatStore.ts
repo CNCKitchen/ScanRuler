@@ -9,6 +9,7 @@
 // redone every reload would not be a profile. A tiny versioned JSON blob in
 // localStorage, read once at startup, written through on every change.
 
+import { msg, t as inLanguage, type Words } from '../i18n'
 import { create } from 'zustand'
 import { distanceCalibration, diameterCalibration } from '../core/flat/calibration'
 import { collectsEdgePoints, flatConstructRefs, flatMethod, flatSlotRole } from '../core/flat/construct'
@@ -205,7 +206,7 @@ interface FlatState extends SheetState {
   /** A click that collected nothing — no edge under it, or an edge of the
    *  wrong shape — leaves its reason in the draft for the box to show,
    *  until the next change to the draft. */
-  noteDraftError: (message: string) => void
+  noteDraftError: (message: Words) => void
   undoDraftPick: () => void
   setDraftRef: (slot: number, id: number | null) => void
   setDraftMethod: (method: string) => void
@@ -303,7 +304,7 @@ interface FlatState extends SheetState {
   undoCalPick: () => void
   /** Apply the collected picks against the reference's true size. Returns an
    *  error to show, or null on success. */
-  applyCalibration: (trueMm: number) => string | null
+  applyCalibration: (trueMm: number) => Words | null
   setSplitAxes: (v: boolean) => void
 
   saveProfile: (name: string) => void
@@ -428,7 +429,7 @@ export const useFlat = create<FlatState>()((set, get) => ({
       // leaves what was collected before alone.
       const hit = edges?.chainHit(px[0], px[1], radius)
       if (!hit) {
-        s.noteDraftError('No detected edge under the click — click on one of the detected edge lines.')
+        s.noteDraftError(msg('flat.error.noEdge'))
         return
       }
       try {
@@ -436,7 +437,7 @@ export const useFlat = create<FlatState>()((set, get) => ({
         s.addDraftPoints(thinEdgePoints(growFromSeed(kind, hit.chain, hit.index)))
       } catch (e) {
         if (!(e instanceof FitError)) throw e
-        s.noteDraftError(e.message)
+        s.noteDraftError(e.words)
       }
       return
     }
@@ -621,7 +622,7 @@ export const useFlat = create<FlatState>()((set, get) => ({
       if (!dd || dd.refs.some((r) => r === null)) return {}
       const group = flatDimensionTypeInfo(dd.type).group
       const n = (s.dimCounts[group] ?? 0) + 1
-      const groupName = `${group === 'distance' ? 'Distance' : 'Angle'} ${n}`
+      const groupName = `${inLanguage(group === 'distance' ? 'dim.stem.distance' : 'dim.stem.angle')} ${n}`
       if (dd.editId !== undefined) {
         const old = s.dimensions.find((d) => d.id === dd.editId)
         if (!old) return { dimDraft: null }
@@ -643,7 +644,7 @@ export const useFlat = create<FlatState>()((set, get) => ({
       const dim: FlatDimension = {
         id: s.nextDimId,
         type: dd.type,
-        name: groupName,
+        name: dd.name?.trim() || groupName,
         refs: dd.refs as number[],
         visible: true,
       }
@@ -708,7 +709,7 @@ export const useFlat = create<FlatState>()((set, get) => ({
       const id = s.nextCountId
       const count: FlatCount = {
         id,
-        name: `Count ${id}`,
+        name: inLanguage('flat.count.name', { no: id }),
         color: flatCountColor(id),
         picks: t.picks,
         visible: true,
@@ -954,7 +955,7 @@ export const useFlat = create<FlatState>()((set, get) => ({
     const element: FlatElement = {
       id,
       kind: s.draft.kind,
-      name: `${FLAT_KIND_LABELS[s.draft.kind]} ${count}`,
+      name: s.draft.name?.trim() || `${inLanguage.words(FLAT_KIND_LABELS[s.draft.kind])} ${count}`,
       color: PALETTE[(id - 1) % PALETTE.length],
       source,
       fit: s.draft.fit,
@@ -1107,8 +1108,8 @@ export const useFlat = create<FlatState>()((set, get) => ({
   applyCalibration: (trueMm) => {
     const s = get()
     const t = toolOf(s, 'calibrate')
-    if (!t) return 'The calibration tool is not collecting.'
-    if (s.subject.kind !== 'image') return 'A section is at true size already — there is nothing to calibrate.'
+    if (!t) return msg('flat.cal.error.notCollecting')
+    if (s.subject.kind !== 'image') return msg('flat.cal.error.section')
     try {
       const pxPerMm =
         t.mode === 'distance'
@@ -1127,7 +1128,7 @@ export const useFlat = create<FlatState>()((set, get) => ({
       })
       return null
     } catch (e) {
-      if (e instanceof FitError) return e.message
+      if (e instanceof FitError) return e.words
       throw e
     }
   },

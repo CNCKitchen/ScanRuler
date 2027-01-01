@@ -55,6 +55,12 @@ class MeshToolsClient {
     return this.call('holes', { maxSize })
   }
 
+  /** Its round holes and bosses, and their walls to draw. Nothing
+   *  changes. */
+  surveyBores() {
+    return this.call('bores', {})
+  }
+
   /** What a cut at the plane through `origin` square to `normal` would close
    *  the part with, and leave open. Nothing changes. */
   cutPreview(origin: Vec3, normal: Vec3) {

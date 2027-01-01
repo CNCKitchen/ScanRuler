@@ -12,6 +12,7 @@ import { useDeviation } from '../../../src/state/deviationStore'
 import type { SceneManager } from '../../../src/viewer/SceneManager'
 import { useMeshTools } from '../state/meshStore'
 import { fmtVol, type DisplayUnits } from '../../../src/core/units'
+import { msg } from '../words'
 
 /** The piece Trim to scan made as an STL or a 3MF — to print and glue
  *  in — in the
@@ -35,9 +36,9 @@ export function buildTrimmedMesh(scene: SceneManager | null, format: MeshFormat,
   const body = made.name.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'body'
   const file = buildMeshFile(
     format,
-    [{ name: `${made.name} trimmed`, positions, indices: index }],
+    [{ name: `${made.name} trimmed`, positions, indices: index }], // i18n-ok: the name written into the file
     align?.transform ?? null,
-    // units-ok: the title written into the file, in the file's own unit.
+    // i18n-ok, units-ok: the title written into the file, in the file's own unit.
     `ScanRuler trimmed piece - ${stem} - ${made.name} - ${made.report.offset} mm off the break`,
   )
   if (!file) return null
@@ -46,9 +47,12 @@ export function buildTrimmedMesh(scene: SceneManager | null, format: MeshFormat,
     name,
     mimeType: file.mimeType,
     bytes: file.bytes,
-    status:
-      `${made.name}, trimmed to the break, exported to ${name} — ${fmtVol(made.report.volume, units, 1)}, ` +
-      `${file.triangles.toLocaleString('en-US')} triangles${moved ? ', in its aligned position' : ''}.`,
+    status: msg(moved ? 'mesh.export.trimmed.aligned' : 'mesh.export.trimmed', {
+      name: made.name,
+      file: name,
+      volume: fmtVol(made.report.volume, units, 1),
+      triangles: msg('number.count', { n: file.triangles }),
+    }),
   }
 }
 

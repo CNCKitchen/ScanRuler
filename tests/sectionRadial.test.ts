@@ -14,6 +14,7 @@ import { cross, dot } from '../src/core/vec'
 import { useStore, type Element } from '../src/state/store'
 import { refused, run, startHeadless, stlBytes, type Headless } from './commandKit'
 import { cylinderMesh } from './helpers'
+import { english } from '../src/i18n'
 import { fresh, sources } from './projectKit'
 
 const deg = (d: number) => (d * Math.PI) / 180
@@ -110,7 +111,7 @@ describe('a section through an axis in the store', () => {
     expectVec(sec.frame.origin, [10, 0, 4])
     expectVec(sec.frame.basisU, [Math.cos(deg(52)), Math.sin(deg(52)), 0])
     expectVec(sec.frame.basisV, [0, 0, 1])
-    expect(sectionRefName(sec.ref, useStore.getState().elements)).toBe('Bore, radial at 52°')
+    expect(english(sectionRefName(sec.ref, useStore.getState().elements)!)).toBe('Bore, radial at 52°')
 
     // Re-opened, the reference is still there to edit; turned half round,
     // the sheet's X follows the radius, not the X it had.

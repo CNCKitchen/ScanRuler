@@ -5,6 +5,7 @@
 // math is the shared kernel in fit/circle2d.ts; what this file adds is the
 // residual bookkeeping (sigma, form error) and the measured extent.
 
+import { msg } from '../../i18n'
 import { fitCircle2d } from '../fit/circle2d'
 import { FitError } from '../fit/errors'
 import { minimumZone } from '../fit/minZone'
@@ -27,7 +28,7 @@ export function flatPoint(at: Vec2): FlatPointFit {
  */
 export function fitLinePoints(points: readonly Vec2[]): FlatLineFit {
   const n = points.length
-  if (n < 2) throw new FitError('A line needs at least two points.')
+  if (n < 2) throw new FitError(msg('flat.error.lineTwo'))
 
   let mx = 0, my = 0
   for (const p of points) {
@@ -46,7 +47,7 @@ export function fitLinePoints(points: readonly Vec2[]): FlatLineFit {
     syy += y * y
     spread = Math.max(spread, x * x + y * y)
   }
-  if (!(spread > 0)) throw new FitError('The points coincide — they do not define a line.')
+  if (!(spread > 0)) throw new FitError(msg('flat.error.lineCoincide'))
 
   // Largest-eigenvalue direction of the covariance, in closed form: the TLS
   // line makes angle θ with +X where tan 2θ = 2·sxy / (sxx − syy).
@@ -91,9 +92,9 @@ export function fitLinePoints(points: readonly Vec2[]): FlatLineFit {
 
 /** The shared circle kernel plus its residuals: sigma is the RMS radial
  *  residual, formError the peak-to-peak — the circularity of the points. */
-function circleWithResiduals(points: readonly Vec2[], what: string) {
+function circleWithResiduals(points: readonly Vec2[], what: 'circle' | 'arc') {
   const n = points.length
-  if (n < 3) throw new FitError(`A ${what} needs at least three points.`)
+  if (n < 3) throw new FitError(msg(`flat.error.three.${what}`))
   const pu = new Float64Array(n)
   const pv = new Float64Array(n)
   for (let i = 0; i < n; i++) {
@@ -101,7 +102,7 @@ function circleWithResiduals(points: readonly Vec2[], what: string) {
     pv[i] = points[i][1]
   }
   const fit = fitCircle2d(pu, pv)
-  if (!fit) throw new FitError(`Couldn't fit a ${what} through these points.`)
+  if (!fit) throw new FitError(msg(`flat.error.noFit.${what}`))
   let sumSq = 0
   let eMin = Infinity
   let eMax = -Infinity
@@ -189,7 +190,7 @@ function consensus(
 /** Line through region-collected points: consensus first, TLS on what
  *  agrees. `pixel`: an image pixel's size in the points' units. */
 export function fitLineRegion(points: readonly Vec2[], pixel = 1): FlatLineFit {
-  if (points.length < 8) throw new FitError('The region caught too few edge points for a line.')
+  if (points.length < 8) throw new FitError(msg('flat.error.regionFew.line'))
   const keep = consensus(points, (rand) => {
     const a = points[(rand() * points.length) | 0]
     const b = points[(rand() * points.length) | 0]
@@ -200,7 +201,7 @@ export function fitLineRegion(points: readonly Vec2[], pixel = 1): FlatLineFit {
     return points.map((p) => ((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) / len)
   }, pixel)
   const inliers = points.filter((_, i) => keep[i])
-  if (inliers.length < 8) throw new FitError('The region caught too few edge points for a line.')
+  if (inliers.length < 8) throw new FitError(msg('flat.error.regionFew.line'))
   return fitLinePoints(inliers)
 }
 
@@ -217,19 +218,19 @@ function circleResiduals(points: readonly Vec2[], rand: () => number): number[] 
 
 /** Circle through region-collected points, consensus first. */
 export function fitCircleRegion(points: readonly Vec2[], pixel = 1): FlatCircleFit {
-  if (points.length < 12) throw new FitError('The region caught too few edge points for a circle.')
+  if (points.length < 12) throw new FitError(msg('flat.error.regionFew.circle'))
   const keep = consensus(points, (rand) => circleResiduals(points, rand), pixel)
   const inliers = points.filter((_, i) => keep[i])
-  if (inliers.length < 12) throw new FitError('The region caught too few edge points for a circle.')
+  if (inliers.length < 12) throw new FitError(msg('flat.error.regionFew.circle'))
   return withFlatCircleZone(fitCirclePoints(inliers), inliers)
 }
 
 /** Arc through region-collected points, consensus first. */
 export function fitArcRegion(points: readonly Vec2[], pixel = 1): FlatArcFit {
-  if (points.length < 12) throw new FitError('The region caught too few edge points for an arc.')
+  if (points.length < 12) throw new FitError(msg('flat.error.regionFew.arc'))
   const keep = consensus(points, (rand) => circleResiduals(points, rand), pixel)
   const inliers = points.filter((_, i) => keep[i])
-  if (inliers.length < 12) throw new FitError('The region caught too few edge points for an arc.')
+  if (inliers.length < 12) throw new FitError(msg('flat.error.regionFew.arc'))
   return withFlatCircleZone(fitArcPoints(inliers), inliers)
 }
 

@@ -80,6 +80,8 @@ export interface SheetBox {
 export interface SheetCombInput {
   layers: readonly { runs: readonly CurvatureRun[]; color: string }[]
   reach: CombReach
+  /** What the reading's label is headed: "Curvature", in the language on screen. */
+  label: string
   format: (reading: CurvatureReading) => string
 }
 
@@ -579,6 +581,7 @@ export class FlatScene {
 
   private addDimLabel(at: Vec2, title: string, value: string, className?: string, edit?: { id: number; value: number; text?: string }, turn?: number): void {
     const div = document.createElement('div')
+    // i18n-ok: class names
     div.className = 'viewport-label distance-label' + (className ? ` ${className}` : '')
     if (title !== '') {
       const t = document.createElement('div')
@@ -1042,7 +1045,8 @@ export class FlatScene {
     this.combHoverGroup.clear()
     this.viewport.invalidate()
     if (!comb || !reading) return
-    const label = pinLabel('element-label comb-label', 'Curvature', comb.format(reading), color)
+    // i18n-ok: class names
+    const label = pinLabel('element-label comb-label', comb.label, comb.format(reading), color)
     label.position.set(reading.at[0], reading.at[1], 0.25)
     label.center.set(0, 1.4)
     this.combHoverGroup.add(label)
@@ -1256,6 +1260,7 @@ export class FlatScene {
     const id = e.pointerId
     const start = { x: e.clientX, y: e.clientY }
     const div = document.createElement('div')
+    // i18n-ok: class names
     div.className = 'flat-band box'
     let moved = false
     const move = (ev: PointerEvent) => {
@@ -1776,6 +1781,7 @@ export class FlatScene {
     this.noteGroup.clear()
     for (const item of items) {
       const div = document.createElement('div')
+      // i18n-ok: class names
       div.className = 'viewport-label note-label' + (item.editing ? ' editing' : '') + (item.className ? ` ${item.className}` : '')
       div.dataset.test = `flat-note-${item.id}`
       // A word shown beside the note the moment the cursor is over it (the

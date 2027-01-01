@@ -44,6 +44,7 @@
 // fudge left in, so an asymmetric part reports a large one instead of a
 // plane that looks authoritative.
 
+import { msg, type Words } from '../i18n'
 import { BASE_PLANES, basePlaneOf } from './basePlanes'
 import { icp, sampleScan, type ScanSamples } from './deviation/icp'
 import { principalFrame } from './deviation/prealign'
@@ -116,7 +117,7 @@ export interface SymmetryOptions {
    *  the principal ones when no seed is given. One within a few degrees of a
    *  candidate already there is dropped. */
   directions?: Vec3[]
-  onProgress?: (text: string) => void
+  onProgress?: (text: Words) => void
 }
 
 /** Beyond this multiple of the median distance a mirrored sample has found
@@ -295,7 +296,7 @@ export function findSymmetryPlane(
   /** Passes of reflect, register, bisect from a starting plane. `fine` is
    *  the full sample and the tight registration; without it, the quick look. */
   const out = new Float64Array(3)
-  const settle = (s: ScanSamples, start: SeedPlane, passes: number, fine: boolean, say: (pass: number) => string): SeedPlane => {
+  const settle = (s: ScanSamples, start: SeedPlane, passes: number, fine: boolean, say: (pass: number) => Words): SeedPlane => {
     let n = start.normal
     let p = start.point
     let search = reach
@@ -348,8 +349,8 @@ export function findSymmetryPlane(
     for (const c of field) {
       c.plane = settle(coarse, c.plane, COARSE_PASSES, false, (pass) =>
         seed
-          ? `Finding the symmetry plane — a first look, pass ${pass + 1}…`
-          : `Finding the symmetry plane — trying plane ${c.ci + 1} of ${candidates.length}…`,
+          ? msg('worker.symmetry.firstLook', { pass: pass + 1 })
+          : msg('worker.symmetry.trying', { plane: c.ci + 1, planes: candidates.length }),
       )
       c.capped = residual(surface, coarse, c.plane.normal, c.plane.point, reach).capped
     }
@@ -361,7 +362,7 @@ export function findSymmetryPlane(
   // Stage two: the full sample and the tight registration.
   let best: (SymmetryPlane & { capped: number }) | null = null
   for (const c of field) {
-    const { normal: n, point: p } = settle(samples, c.plane, rounds, true, (pass) => `Finding the symmetry plane — refining, pass ${pass + 1}…`)
+    const { normal: n, point: p } = settle(samples, c.plane, rounds, true, (pass) => msg('worker.symmetry.refining', { pass: pass + 1 }))
     const r = residual(surface, samples, n, p, reach)
     if (!best || r.capped < best.capped) {
       best = {

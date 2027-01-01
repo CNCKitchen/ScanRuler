@@ -10,13 +10,14 @@
 // it.
 
 import { create } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
 import type { Vec2 } from '../../../src/core/flat/types'
 import type { Vec3 } from '../../../src/core/types'
 import type { EdgeInfo, FaceInfo, FeatureResult } from '../core/build'
 import type { TangentEdges } from '../core/edgeLines'
 import { type FitOptions } from '../core/fitOptions'
 import { type SnapContext } from '../core/snap'
-import { dependentsOf, movedList, stepFileKey, type AxisRef, type Feature, type ResolveContext, type PlaneRef, type StepFileRef } from '../core/features'
+import { dependentsOf, movedList, stepFileKey, type AxisRef, type Feature, type ResolveContext, type PlaneRef, type StepFileRef, type TrimTool } from '../core/features'
 import { moveInto, nextFolderId, nextFolderName, NO_PICK, withoutFolder, type BodyFolder, type FolderMove, type ListPick } from '../core/bodyFolders'
 import { itemKey, type PickedItem } from '../core/selectionInfo'
 import { type FeatureGripSide } from '../core/preview'
@@ -496,6 +497,8 @@ export interface ReState {
   startFeature: (kind: FeatureDraftKind, init?: Partial<FeatureDraft>) => void
   editFeature: (id: number) => void
   setFeatureDraft: (patch: Partial<FeatureDraft>) => void
+  /** Replace the Trim selection, or toggle one tool. */
+  setTrimTools: (selection: TrimTool[] | TrimTool) => void
   cancelFeature: () => void
   commitFeature: () => number | null
   /** A click on a body's face or edge while a feature is asking: picked or
@@ -554,6 +557,14 @@ export interface ReState {
    *  edges or faces: all of them are added, none taken off. */
   addDraftEdges: (bodyId: number, edges: EdgeInfo[]) => void
   addDraftFaces: (bodyId: number, faces: FaceInfo[]) => void
+}
+
+/** The feature being set up, less its name. The name is panel text: what
+ *  reads the draft for the viewport, the preview and the fit keeps the
+ *  same inputs while only that text changes, so typing a name starts
+ *  nothing again, a fit under way included. */
+export function useFeatureDraftInputs() {
+  return useReverse(useShallow((s: ReState) => (s.featureDraft ? { ...s.featureDraft, name: undefined } : null)))
 }
 
 export const useReverse = create<ReState>()((set, get) => ({

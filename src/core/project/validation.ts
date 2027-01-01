@@ -4,6 +4,7 @@
 // The checks are exported for the plugins' parts, which a plugin checks
 // itself when a project is opened (see app/projectSections.ts).
 
+import { english, MessageError, msg } from '../../i18n'
 import { basePlaneOf } from '../basePlanes'
 import { dimensionTypes } from '../dimensions'
 import { CREATION_METHODS } from '../elements/construct'
@@ -14,11 +15,11 @@ import { SCALE_MAX, SCALE_MIN } from '../scanScale'
 import type { FitMethodId } from '../types'
 
 export type RecordValue = Record<string, unknown>
-export function invalid(path: string): never { throw new Error(`Malformed project: ${path}.`) }
+export function invalid(path: string): never { throw new MessageError(msg('project.malformed', { what: path })) }
 
 /** What a project saved by a newer build is refused with: by its
  *  schemaVersion (manifest.ts), or by a name in it this build has none for. */
-export const NEWER_PROJECT = 'This project was saved by a newer version of ScanRuler — please reload the app to open it.'
+export const NEWER_PROJECT = english(msg('project.newer'))
 
 /** A name this build does not know — an element kind, a way of making an
  *  element, a dimension type — comes from a newer build, not a damaged
@@ -28,7 +29,7 @@ export const NEWER_PROJECT = 'This project was saved by a newer version of ScanR
  *  opened with the element failing and everything built on it. */
 function known(value: unknown, names: ReadonlySet<string>, what: string): void {
   if (typeof value !== 'string') invalid(what)
-  if (!names.has(value)) throw new Error(`${NEWER_PROJECT} It has ${what} "${value}", which this version does not know.`)
+  if (!names.has(value)) throw new MessageError(msg('project.newer.name', { what, value }))
 }
 
 /** Every name a project can hold that a newer build may add to: the open

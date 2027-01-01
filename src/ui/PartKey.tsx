@@ -9,6 +9,7 @@
 // opens with, so a setting left on is never out of sight altogether.
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useT } from '../i18n/react'
 
 /** A switch on the view bar, as whoever holds it gives it. */
 export interface ViewSwitch {
@@ -54,6 +55,7 @@ export function PartKey({
   /** The menu's rows, PartOption and PartChoice; none, no menu. */
   children?: ReactNode
 }) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   // Opened by its caret rather than by hover: the caret then closes it
   // again. Opened by hover it does not — the pointer resting on the caret
@@ -113,7 +115,7 @@ export function PartKey({
       >
         {icon}
         {label}
-        {changed && <span className="partdot" role="img" aria-label="set otherwise in its menu" />}
+        {changed && <span className="partdot" role="img" aria-label={t('shell.partKey.changed')} />}
       </button>
       {hasMenu && (
         <button
@@ -127,7 +129,7 @@ export function PartKey({
             pinned.current = !close
             setOpen(!close)
           }}
-          title={`How the ${label.toLowerCase()} ${label.endsWith('s') ? 'are' : 'is'} drawn`}
+          title={t('shell.partKey.menu', { part: label })}
         >
           <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" focusable="false">
             <path d="M1 5.5 4 2.5 7 5.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />

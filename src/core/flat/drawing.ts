@@ -84,6 +84,7 @@ export function num(v: number, decimals: number): string {
 /** How the sheet is shown, for a file's description: aligned to the part,
  *  turned by quarter turns, mirrored, any of them, or none. */
 export function describeRoll(alignDir: Vec2 | null, turns: number, mirror: boolean): string {
+  // i18n-ok: written into a file's description
   const aligned = alignDir ? ', aligned to the part with its +X along the page' : ''
   const shown = describeShown(turns, mirror)
   return shown ? `${aligned}, ${shown}` : aligned

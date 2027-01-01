@@ -3,10 +3,14 @@
 // made longer and wider at once — what a cylinder fitted into a bore that
 // the scanner could not see the bottom of is made into before it is cut
 // out of the scan — and a box grown and shrunk on every side, the edges as
-// sharp as they were.
+// sharp as they were. The kernel's offset runs a drafted wall on up to a
+// raised top and moves a cone; where it would carry a round beside the
+// face along, a flat face moves alone, and a face that cannot is refused
+// with the faces that would have gone.
 
 import { describe, expect, it } from 'vitest'
 import { ReKernel, rectangleLoop, type Shape } from '../core/kernel'
+import { DraggedFaces } from '../core/kernelFaces'
 
 const kernelPromise = ReKernel.load()
 
@@ -90,14 +94,78 @@ describe('moving several faces of a body', () => {
     expect(k.volume(bored.shape)).toBeCloseTo(holed - 2 * Math.PI * (3.5 ** 2 - 9) * 10, 3)
     k.release(bored.shape)
 
-    // A round on an edge is a quarter of a cylinder: it has no radius of
-    // its own to change.
-    const edge = k.edges(body, 1).find((e) => e.kind === 'line' && Math.abs(e.dir[0]) > 0.9)!
+    // A bore asked to shrink past nothing is refused: the kernel would turn
+    // it inside out.
+    expect(() => k.offsetFacesTracked(body, [bores[0]], -3.5)).toThrow(/radius would not be positive/)
+    k.release(body)
+  })
+
+  it('moves a top beside a round alone, the round left where it was; moves the round with what it is tangent to; refuses the round alone', async () => {
+    const { k, body } = await box(40, 20, 10)
+    const edge = k.edges(body, 1).find((e) => e.kind === 'line' && Math.abs(e.dir[0]) > 0.9 && e.mid[2] > 9 && e.mid[1] < 1)!
     const rounded = k.filletTracked(body, [edge.hash], 2)
-    const quarter = k.faces(rounded.shape).find((f) => f.kind === 'cylinder' && Math.abs((f.radius ?? 0) - 2) < 1e-6)!
-    const top = k.faces(rounded.shape).find((f) => f.kind === 'plane' && f.dir[2] > 0.9)!
-    expect(() => k.offsetFacesTracked(rounded.shape, [top.hash, quarter.hash], 0.5)).toThrow(/whole way round/)
-    k.release(body, rounded.shape)
+    const faces = k.faces(rounded.shape)
+    const quarter = faces.find((f) => f.kind === 'cylinder')!
+    const top = faces.find((f) => f.kind === 'plane' && f.dir[2] > 0.9)!
+    const front = faces.find((f) => f.kind === 'plane' && f.dir[1] < -0.9)!
+    const corner = (r: number) => (1 - Math.PI / 4) * r * r * 40
+    // The kernel would take the round and the front wall up with the top:
+    // the top is raised alone instead, over its own 18 mm, a step left
+    // between it and the round.
+    const raised = k.offsetFacesTracked(rounded.shape, [top.hash], 2)
+    expect(k.volume(raised.shape)).toBeCloseTo(40 * 20 * 10 - corner(2) + 40 * 18 * 2, 3)
+    expect(k.faceCount(raised.shape)).toBe(8)
+    // The round with the faces either side of it: all three move, the
+    // round 2.5 in radius now.
+    const all = k.offsetFacesTracked(rounded.shape, [top.hash, quarter.hash, front.hash], 0.5)
+    expect(k.volume(all.shape)).toBeCloseTo(40 * 20.5 * 10.5 - corner(2.5), 3)
+    expect(k.faceCount(all.shape)).toBe(7)
+    // The round alone, or with the top only, takes a face not picked along.
+    for (const picked of [[quarter.hash], [top.hash, quarter.hash]]) {
+      let refused: unknown = null
+      try {
+        k.offsetFacesTracked(rounded.shape, picked, 0.5)
+      } catch (e) {
+        refused = e
+      }
+      expect(refused).toBeInstanceOf(DraggedFaces)
+      expect((refused as DraggedFaces).hashes).toContain(front.hash)
+      for (const h of picked) expect((refused as DraggedFaces).hashes).not.toContain(h)
+    }
+    k.release(body, rounded.shape, raised.shape, all.shape)
+  })
+
+  it('runs a drafted wall on up to a raised top, and moves a chamfer’s cone', async () => {
+    const { k, body } = await box(40, 20, 10)
+    const wall = k.faces(body).find((f) => f.kind === 'plane' && f.dir[0] > 0.9)!
+    const lean = (5 * Math.PI) / 180
+    const drafted = k.draftFaces(body, [wall.hash], [0, 0, 0], [0, 0, 1], lean)
+    const top = k.faces(drafted).find((f) => f.kind === 'plane' && f.dir[2] > 0.9)!
+    const raised = k.offsetFacesTracked(drafted, [top.hash], 5)
+    // A wall leaning in by 5° over 15 mm, one face from bottom to top.
+    expect(k.volume(raised.shape)).toBeCloseTo(40 * 20 * 15 - 20 * 0.5 * 15 * 15 * Math.tan(lean), 3)
+    expect(k.faceCount(raised.shape)).toBe(6)
+    k.release(body, drafted, raised.shape)
+
+    // A cylinder r 5 with its top rim chamfered 1 mm: the chamfer, a cone,
+    // moved 0.2 out along its normal leaves a corner of legs 1 − 0.2·√2.
+    const { body: round } = await cylinder(5, 10)
+    const rim = k.edges(round, 1).find((e) => e.kind === 'circle' && e.mid[2] > 9)!
+    const chamfered = k.chamferTracked(round, [rim.hash], 1)
+    const cone = k.faces(chamfered.shape).find((f) => f.kind === 'cone')!
+    const cut = (a: number) => 0.5 * a * a * 2 * Math.PI * (5 - a / 3)
+    expect(k.volume(chamfered.shape)).toBeCloseTo(Math.PI * 25 * 10 - cut(1), 3)
+    const out = k.offsetFacesTracked(chamfered.shape, [cone.hash], 0.2)
+    expect(k.volume(out.shape)).toBeCloseTo(Math.PI * 25 * 10 - cut(1 - 0.2 * Math.SQRT2), 3)
+    expect(k.faceCount(out.shape)).toBe(4)
+    k.release(round, chamfered.shape, out.shape)
+  })
+
+  it('refuses a move that leaves nothing, in the kernel’s words', async () => {
+    const { k, body } = await box(40, 20, 10)
+    const top = k.faces(body).find((f) => f.kind === 'plane' && f.dir[2] > 0.9)!
+    expect(() => k.offsetFacesTracked(body, [top.hash], -12)).toThrow(/nothing is left/)
+    k.release(body)
   })
 
   it('keeps a tilted cylinder three faces through move after move — no ring left on an end, no seam round the wall', async () => {

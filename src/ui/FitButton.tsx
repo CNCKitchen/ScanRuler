@@ -13,6 +13,8 @@
 // the viewport's — see SceneManager.drawGizmo, which publishes it as
 // --gizmo-size for the stylesheet to offset by.
 
+import { useT } from '../i18n/react'
+
 /** Four corner brackets closing on the middle: the fit-to-view mark every CAD
  *  tool draws, and legible at 14 px where a glyph from the text font is not. */
 function FitIcon() {
@@ -25,13 +27,14 @@ function FitIcon() {
 }
 
 export function FitButton({ onFit }: { onFit: () => void }) {
+  const t = useT()
   return (
     <button
       type="button"
       className="viewfit"
       data-test="fit-view"
-      title="Fit to view — bring the whole model back on screen, without turning it"
-      aria-label="Fit to view"
+      title={t('fit.view.title')}
+      aria-label={t('fit.view')}
       onClick={onFit}
     >
       <FitIcon />

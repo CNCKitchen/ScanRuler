@@ -5,6 +5,7 @@
 // honoured besides: a file that says its winding is settled
 // (PLY_KEEP_WINDING) keeps it as written instead of having it guessed again.
 
+import { MessageError, msg, type Words as Said } from '../../i18n'
 import type { ParsedMesh } from '../types'
 import { gatherIndices, Words } from './textChunks'
 
@@ -37,10 +38,10 @@ const TYPE_SIZE: Record<string, number> = {
  * judged now — an open piece keeps its winding anyway — so the header
  * settles the rarer case of a closed one its maker wound as it is.
  */
-export const PLY_KEEP_WINDING = 'ScanRuler: keep winding'
+export const PLY_KEEP_WINDING = 'ScanRuler: keep winding' // i18n-ok: a comment written into the file
 
 function checkType(type: string | undefined): void {
-  if (type === undefined || !Object.hasOwn(TYPE_SIZE, type)) throw new Error(`Unsupported PLY type "${type}".`)
+  if (type === undefined || !Object.hasOwn(TYPE_SIZE, type)) throw new MessageError(msg('parse.ply.type', { type: String(type) }))
 }
 
 /** Where an element's colour properties sit, under the names scanners and
@@ -104,11 +105,11 @@ function readScalar(dv: DataView, off: number, type: string, little: boolean): n
     case 'uint': case 'uint32': return dv.getUint32(off, little)
     case 'float': case 'float32': return dv.getFloat32(off, little)
     case 'double': case 'float64': return dv.getFloat64(off, little)
-    default: throw new Error(`Unsupported PLY type "${type}".`)
+    default: throw new MessageError(msg('parse.ply.type', { type: String(type) }))
   }
 }
 
-export function parsePLY(buffer: ArrayBuffer, onProgress?: (text: string) => void): ParsedMesh {
+export function parsePLY(buffer: ArrayBuffer, onProgress?: (text: Said) => void): ParsedMesh {
   const bytes = new Uint8Array(buffer)
   // Locate "end_header" plus its newline in the raw bytes. The body offset
   // must not come from decoded text: a multi-byte character in a comment
@@ -116,7 +117,7 @@ export function parsePLY(buffer: ArrayBuffer, onProgress?: (text: string) => voi
   const headerLimit = Math.min(bytes.length, 64 * 1024)
   const endTag = indexOfAscii(bytes, 'end_header', headerLimit)
   const isPly = bytes[0] === 0x70 && bytes[1] === 0x6c && bytes[2] === 0x79
-  if (!isPly || endTag < 0) throw new Error('Not a valid PLY file.')
+  if (!isPly || endTag < 0) throw new MessageError(msg('parse.ply.invalid'))
   let bodyStart = endTag
   while (bodyStart < headerLimit && bytes[bodyStart] !== 0x0a) bodyStart++
   bodyStart++
@@ -158,13 +159,13 @@ export function parsePLY(buffer: ArrayBuffer, onProgress?: (text: string) => voi
 
   const vertexEl = elements.find((e) => e.name === 'vertex')
   const faceEl = elements.find((e) => e.name === 'face')
-  if (!vertexEl) throw new Error('PLY file has no vertex element.')
+  if (!vertexEl) throw new MessageError(msg('parse.ply.noVertexElement'))
   if (!faceEl || faceEl.count === 0) {
-    throw new Error('This PLY contains no faces — point clouds are not supported yet.')
+    throw new MessageError(msg('parse.ply.noFaces'))
   }
 
   const little = format === 'binary_little_endian'
-  if (format !== 'ascii' && !little && format !== 'binary_big_endian') throw new Error(`Unsupported PLY format "${format}".`)
+  if (format !== 'ascii' && !little && format !== 'binary_big_endian') throw new MessageError(msg('parse.ply.format', { format: String(format) }))
   const mesh = format === 'ascii'
     ? parseAsciiBody(bytes, bodyStart, elements, onProgress)
     : parseBinaryBody(buffer, bodyStart, elements, little, onProgress)
@@ -187,7 +188,7 @@ function parseBinaryBody(
   bodyStart: number,
   elements: PlyElement[],
   little: boolean,
-  onProgress?: (text: string) => void,
+  onProgress?: (text: Said) => void,
 ): ParsedMesh {
   const dv = new DataView(buffer)
   let off = bodyStart
@@ -201,7 +202,7 @@ function parseBinaryBody(
       const xi = el.props.findIndex((p) => p.name === 'x')
       const yi = el.props.findIndex((p) => p.name === 'y')
       const zi = el.props.findIndex((p) => p.name === 'z')
-      if (xi < 0 || yi < 0 || zi < 0) throw new Error('PLY vertex element is missing x/y/z.')
+      if (xi < 0 || yi < 0 || zi < 0) throw new MessageError(msg('parse.ply.missingXyz'))
       const hasList = el.props.some((p) => p.list)
       positions = new Float32Array(el.count * 3)
       const rgb = colorProps(el)
@@ -226,7 +227,7 @@ function parseBinaryBody(
             }
           }
           if (onProgress && (i & 0xfffff) === 0 && i > 0) {
-            onProgress(`Reading PLY vertices… ${Math.round((i / el.count) * 100)}%`)
+            onProgress(msg('parse.progress.ply.vertices', { percent: Math.round((i / el.count) * 100) }))
           }
         }
         off += el.count * stride
@@ -296,7 +297,7 @@ function parseBinaryBody(
           }
         }
         if (onProgress && (i & 0xfffff) === 0 && i > 0) {
-          onProgress(`Reading PLY faces… ${Math.round((i / el.count) * 100)}%`)
+          onProgress(msg('parse.progress.ply.faces', { percent: Math.round((i / el.count) * 100) }))
         }
       }
     } else {
@@ -310,7 +311,7 @@ function parseBinaryBody(
     }
   }
 
-  if (!positions) throw new Error('PLY file has no vertices.')
+  if (!positions) throw new MessageError(msg('parse.ply.noVertices'))
   return withColors({ kind: 'indexed', positions, indices }, colors)
 }
 
@@ -318,11 +319,11 @@ function parseAsciiBody(
   bytes: Uint8Array,
   bodyStart: number,
   elements: PlyElement[],
-  onProgress?: (text: string) => void,
+  onProgress?: (text: Said) => void,
 ): ParsedMesh {
-  onProgress?.('Reading PLY…')
+  onProgress?.(msg('parse.progress.ply'))
   // A word at a time, as a large file is too long to hold as text.
-  const words = new Words(bytes.subarray(bodyStart), (done) => onProgress?.(`Reading PLY… ${Math.round(done * 100)}%`))
+  const words = new Words(bytes.subarray(bodyStart), (done) => onProgress?.(msg('parse.progress.ply.percent', { percent: Math.round(done * 100) })))
   // A word and the space after it take two bytes at least, so the body
   // holds no more words than this — what the header counts are checked
   // against before anything is allocated for them.
@@ -350,7 +351,7 @@ function parseAsciiBody(
       const xi = el.props.findIndex((p) => p.name === 'x')
       const yi = el.props.findIndex((p) => p.name === 'y')
       const zi = el.props.findIndex((p) => p.name === 'z')
-      if (xi < 0 || yi < 0 || zi < 0) throw new Error('PLY vertex element is missing x/y/z.')
+      if (xi < 0 || yi < 0 || zi < 0) throw new MessageError(msg('parse.ply.missingXyz'))
       positions = new Float32Array(el.count * 3)
       const rgb = colorProps(el)
       if (rgb) colors = new Uint8Array(el.count * 3)
@@ -402,6 +403,6 @@ function parseAsciiBody(
     }
   }
 
-  if (!positions) throw new Error('PLY file has no vertices.')
+  if (!positions) throw new MessageError(msg('parse.ply.noVertices'))
   return withColors({ kind: 'indexed', positions, indices: indices.take() }, colors)
 }

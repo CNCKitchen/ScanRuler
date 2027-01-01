@@ -13,6 +13,7 @@ import { useDeviation } from '../../state/deviationStore'
 import { bool, str, type JsonSchema } from '../schema'
 import { CommandError, type FileOut } from '../types'
 import { watchSession } from '../activity'
+import { english } from '../../i18n'
 
 /**
  * Refuse while something open in the 3D Measure panel holds work the command
@@ -60,7 +61,7 @@ export const invalid = (text: string): never => {
 }
 
 /** Whatever a refused or failed step left in the error toast, or a fallback. */
-export const lastError = (fallback: string): string => useStore.getState().errorText ?? fallback
+export const lastError = (fallback: string): string => english(useStore.getState().errorText ?? fallback)
 
 /** The `discard` switch commands that replace the session take. */
 export const discardSchema: JsonSchema = bool(
@@ -72,7 +73,7 @@ export const discardSchema: JsonSchema = bool(
  *  can tell their own work from someone else's. */
 export function requireDiscardable(discard: boolean | undefined, what: string): void {
   if (discard || !sessionIsDirty()) return
-  const held = holdsWords(sessionHolds())
+  const held = holdsWords(sessionHolds()).map(english)
   const list = held.length > 1 ? `${held.slice(0, -1).join(', ')} and ${held.at(-1)}` : (held[0] ?? 'work')
   const name = useStore.getState().projectName
   const unsaved = projectUnsaved()
@@ -93,7 +94,7 @@ export const fileOf = (bytes: Uint8Array, name: string): File => new File([bytes
 
 /** A built export as a command result. */
 export function fileResult(built: BuiltFile): { file: FileOut; status: string } {
-  return { file: { name: built.name, mimeType: built.mimeType, bytes: built.bytes }, status: built.status }
+  return { file: { name: built.name, mimeType: built.mimeType, bytes: built.bytes }, status: english(built.status) }
 }
 
 /**

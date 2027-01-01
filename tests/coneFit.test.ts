@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   fitConeClipped,
+  coneResidual,
   fitConeOnAxis,
   ransacCone,
 } from '../src/core/fit/cone'
@@ -167,5 +168,45 @@ describe('RANSAC cone estimate', () => {
     const normals = wallNormals(sliver, POINT, AXIS, PHI)
     const res = ransacCone(sliver, normals, allIndices(2_000), { seed: 2 })
     expect(res).toBeNull()
+  })
+})
+
+describe('fitConeOnAxis on a CAD export', () => {
+  /** A 45° chamfer round a 50° arc of a 1.2 mm hole's rim, meshed as a CAD
+   *  exporter does: three vertices along each of its two edges, nothing
+   *  between, in single precision. */
+  function chamferStrip(): { pts: Float32Array; axis: Vec3; cone: Cone } {
+    const axis = unit([0.3, -0.2, 0.93])
+    const ref = unit([1, 0, -axis[0] / axis[2]])
+    const side: Vec3 = [axis[1] * ref[2] - axis[2] * ref[1], axis[2] * ref[0] - axis[0] * ref[2], axis[0] * ref[1] - axis[1] * ref[0]]
+    const at: Vec3 = [40, 25, 8]
+    const out: number[] = []
+    for (const [h, r] of [
+      [0, 0.6],
+      [0.4, 1.0],
+    ]) {
+      for (const deg of [10, 35, 60]) {
+        const a = (deg * Math.PI) / 180
+        for (let k = 0; k < 3; k++) out.push(at[k] + h * axis[k] + r * (Math.cos(a) * ref[k] + Math.sin(a) * side[k]))
+      }
+    }
+    return { pts: new Float32Array(out), axis, cone: { px: at[0], py: at[1], pz: at[2], ax: axis[0], ay: axis[1], az: axis[2], r: 0.6, phi: Math.PI / 4 } }
+  }
+
+  it('gives the cone back from two rings on a short arc', () => {
+    // One circle through both rings, then a line of radius against height,
+    // put the centre far off on so short an arc: the taper came out near 0.
+    const { pts, axis, cone } = chamferStrip()
+    const fit = fitConeOnAxis(pts, allIndices(6), axis)!
+    expect(fit).toBeTruthy()
+    expect(Math.abs(fit.phi - cone.phi)).toBeLessThan(1e-5)
+    for (let i = 0; i < 6; i++) expect(Math.abs(coneResidual(fit, pts[3 * i], pts[3 * i + 1], pts[3 * i + 2]))).toBeLessThan(1e-5)
+  })
+
+  it('keeps a good start through the clipped refit', () => {
+    const { pts, axis } = chamferStrip()
+    const fit = fitConeClipped(pts, allIndices(6), fitConeOnAxis(pts, allIndices(6), axis)!, 0)!
+    expect(Math.abs(fit.cone.phi - Math.PI / 4)).toBeLessThan(1e-5)
+    expect(fit.sigma).toBeLessThan(1e-5)
   })
 })

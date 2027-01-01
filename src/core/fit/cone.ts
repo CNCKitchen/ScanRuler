@@ -4,14 +4,13 @@
 // the apex, so nothing blows up as the half-angle goes to zero and the cone
 // becomes a cylinder. The fit follows the cylinder's — an axis from the
 // normals (a cone's all meet the axis at one angle, so their tips lie in a
-// plane), a circle across it, the taper read off a line of radius against
-// axial position — with three-point-and-normal candidates scored by median
-// residual (LMedS) and damped Gauss–Newton over all six parameters to finish.
+// plane), then the centre, radius and taper across it in one linear solve —
+// with three-point-and-normal candidates scored by median residual (LMedS)
+// and damped Gauss–Newton over all six parameters to finish.
 
 import type { Cone, Vec3 } from '../types'
-import { fitCircle2d } from './circle2d'
 import { clippedRefit } from './clip'
-import { centroidOf, cross, normalizeOrZ, orthoBasis, projectOntoPlane, rmsOver, solveLinear, symmetricEigen3 } from './linalg'
+import { centroidOf, cross, normalizeOrZ, orthoBasis, rmsOver, solveLinear, symmetricEigen3 } from './linalg'
 import { ransacConsensus } from './ransac'
 
 /** Orthogonal distance of a point from the cone surface (positive outside),
@@ -37,12 +36,35 @@ function slant(
   const wz = qz - t * c.az
   const rho = Math.sqrt(wx * wx + wy * wy + wz * wz)
   if (!(rho > 1e-12)) return { e: NaN, wx: 0, wy: 0, wz: 0, t, rho }
-  const e = Math.cos(c.phi) * (rho - c.r) - Math.sin(c.phi) * t
+  if (c.phi !== trigOf) trig(c.phi)
+  const e = cosOf * (rho - c.r) - sinOf * t
   return { e, wx: wx / rho, wy: wy / rho, wz: wz / rho, t, rho }
 }
 
+/** The cosine and sine of the half-angle last asked about: a fit asks for
+ *  one cone's at point after point, thousands of times over. */
+let trigOf = NaN
+let cosOf = 1
+let sinOf = 0
+function trig(phi: number): void {
+  trigOf = phi
+  cosOf = Math.cos(phi)
+  sinOf = Math.sin(phi)
+}
+
+/** slant()'s distance alone, by the same sums. */
 export function coneResidual(c: Cone, x: number, y: number, z: number): number {
-  return slant(c, x, y, z).e
+  const qx = x - c.px
+  const qy = y - c.py
+  const qz = z - c.pz
+  const t = qx * c.ax + qy * c.ay + qz * c.az
+  const wx = qx - t * c.ax
+  const wy = qy - t * c.ay
+  const wz = qz - t * c.az
+  const rho = Math.sqrt(wx * wx + wy * wy + wz * wz)
+  if (!(rho > 1e-12)) return NaN
+  if (c.phi !== trigOf) trig(c.phi)
+  return cosOf * (rho - c.r) - sinOf * t
 }
 
 /** |cos| between a vertex normal and the cone's surface normal at that point
@@ -78,7 +100,7 @@ export function coneNormalSigned(c: Cone, x: number, y: number, z: number, nx: n
 }
 
 function rms(positions: Float32Array, idx: ArrayLike<number>, c: Cone): number {
-  return rmsOver(positions, idx, (x, y, z) => slant(c, x, y, z).e)
+  return rmsOver(positions, idx, (x, y, z) => coneResidual(c, x, y, z))
 }
 
 /** Radius grows along the +axis by convention; a fit that walked the
@@ -125,58 +147,132 @@ export function coneAxisFromNormals(normals: Float32Array, idx: ArrayLike<number
   return vectors[0]
 }
 
-/** Best cone for a fixed axis direction: place the axis with the shared 2D
- *  circle kernel in the plane across it (a cone projects to an annulus whose
- *  middle circle is centred on the axis), then read the taper straight off a
- *  line fit of radial distance against axial position. */
+/** Best cone for a fixed axis direction: the centre of its circles across
+ *  the axis, its radius and its taper, solved together. A point at height t
+ *  along the axis lies at the radius r + t·tan(phi) from it, and
+ *  |p − c|² = (r + k·t)² is linear in (cu, cv, r² − |c|², 2rk, k²). Fitting
+ *  the circle first and the taper after, as this did, put one circle through
+ *  rings of different radii: on a short arc of a chamfer its centre went far
+ *  off, and the fit with it.
+ *
+ *  Points at two heights only — a chamfer meshed as one strip between its
+ *  edges — leave t² a mix of 1 and t: the radius at each height is read off
+ *  |p − c|² = α + β·t, and the cone is the line through them. At one height
+ *  the points say nothing of the taper; it is taken as straight and left to
+ *  refinement. `step` is how far apart two heights must be to count as two;
+ *  by default sixteen times what single precision rounds the coordinates
+ *  by, which a ring of a CAD export stays within and the heights of a scan
+ *  are not held to. */
 export function fitConeOnAxis(
   positions: Float32Array,
   idx: ArrayLike<number>,
   axis: Vec3,
+  step = 0,
 ): Cone | null {
   const n = idx.length
   if (n < 6) return null
   const d = normalizeOrZ(axis)
   const [u, v] = orthoBasis(d)
+  const [mx, my, mz] = centroidOf(positions, idx)
 
-  const centre = centroidOf(positions, idx)
-  const [mx, my, mz] = centre
-
-  // Project onto the (u, v) plane through the centroid.
-  const { pu, pv } = projectOntoPlane(positions, idx, centre, u, v)
-  const fit2d = fitCircle2d(pu, pv)
-  if (!fit2d) return null
-  const { cu, cv } = fit2d
-
-  // rho against t is a straight line on a cone: rho = r + t·tan(phi).
-  let st = 0, stt = 0, sr = 0, str = 0
+  // Coordinates about the centroid, scaled to about one: the normal
+  // equations carry fourth powers.
+  let scale = 0
+  let reach = 0
   for (let i = 0; i < n; i++) {
     const j = idx[i] * 3
-    const qx = positions[j] - mx
-    const qy = positions[j + 1] - my
-    const qz = positions[j + 2] - mz
-    const t = qx * d[0] + qy * d[1] + qz * d[2]
-    const rho = Math.hypot(pu[i] - cu, pv[i] - cv)
-    st += t
-    stt += t * t
-    sr += rho
-    str += t * rho
+    scale = Math.max(scale, Math.hypot(positions[j] - mx, positions[j + 1] - my, positions[j + 2] - mz))
+    reach = Math.max(reach, Math.abs(positions[j]), Math.abs(positions[j + 1]), Math.abs(positions[j + 2]))
   }
-  const det = n * stt - st * st
-  // All points at one axial position — a circle slice — cannot say how the
-  // radius changes along the axis; call it straight and let refinement decide.
-  let tan = 0
-  let r = sr / n
-  if (det > 1e-12 * Math.max(1, stt) * n) {
-    tan = (n * str - st * sr) / det
-    r = (sr - tan * st) / n
+  if (!(scale > 0)) return null
+  const pu = new Float64Array(n)
+  const pv = new Float64Array(n)
+  const pt = new Float64Array(n)
+  for (let i = 0; i < n; i++) {
+    const j = idx[i] * 3
+    const qx = (positions[j] - mx) / scale
+    const qy = (positions[j + 1] - my) / scale
+    const qz = (positions[j + 2] - mz) / scale
+    pu[i] = qx * u[0] + qy * u[1] + qz * u[2]
+    pv[i] = qx * v[0] + qy * v[1] + qz * v[2]
+    pt[i] = qx * d[0] + qy * d[1] + qz * d[2]
   }
+
+  // The heights the points stand at: one, two, or more.
+  const sorted = pt.slice().sort()
+  const apart = Math.max((step > 0 ? step : 16 * 2 ** -24 * reach) / scale, 1e-9)
+  let lo = sorted[0]
+  let hi = sorted[0]
+  let heights = 1
+  for (let i = 1; i < n; i++) {
+    if (sorted[i] - sorted[i - 1] > apart) {
+      heights++
+      if (heights === 2) hi = sorted[i]
+    }
+  }
+  const cols = heights >= 3 ? 5 : heights === 2 ? 4 : 3
+
+  const ata = new Float64Array(cols * cols)
+  const atb = new Float64Array(cols)
+  const row = new Float64Array(5)
+  for (let i = 0; i < n; i++) {
+    row[0] = 2 * pu[i]
+    row[1] = 2 * pv[i]
+    row[2] = 1
+    row[3] = pt[i]
+    row[4] = pt[i] * pt[i]
+    const b = pu[i] * pu[i] + pv[i] * pv[i]
+    for (let a = 0; a < cols; a++) {
+      atb[a] += row[a] * b
+      for (let c = 0; c < cols; c++) ata[a * cols + c] += row[a] * row[c]
+    }
+  }
+  const sol = solveLinear(cols, ata, atb)
+  if (!sol) return null
+  const cu = sol[0]
+  const cv = sol[1]
+  const c2 = cu * cu + cv * cv
+  let r: number
+  let tan: number
+  if (cols === 5) {
+    const r2 = sol[2] + c2
+    if (!(r2 > 0)) return null
+    r = Math.sqrt(r2)
+    tan = sol[3] / (2 * r)
+  } else if (cols === 4) {
+    // The two heights as their points' means, the radius at each, and the
+    // line through them.
+    const mid = (lo + hi) / 2
+    let sa = 0, na = 0, sb = 0, nb = 0
+    for (let i = 0; i < n; i++) {
+      if (pt[i] < mid) {
+        sa += pt[i]
+        na++
+      } else {
+        sb += pt[i]
+        nb++
+      }
+    }
+    const ta = sa / na
+    const tb = sb / nb
+    const ra2 = sol[2] + c2 + sol[3] * ta
+    const rb2 = sol[2] + c2 + sol[3] * tb
+    if (!(ra2 > 0) || !(rb2 > 0)) return null
+    tan = (Math.sqrt(rb2) - Math.sqrt(ra2)) / (tb - ta)
+    r = Math.sqrt(ra2) - tan * ta
+  } else {
+    const r2 = sol[2] + c2
+    if (!(r2 > 0)) return null
+    r = Math.sqrt(r2)
+    tan = 0
+  }
+  r *= scale
   if (!Number.isFinite(r) || !(r > 0) || !Number.isFinite(tan)) return null
 
   return canonical({
-    px: mx + cu * u[0] + cv * v[0],
-    py: my + cu * u[1] + cv * v[1],
-    pz: mz + cu * u[2] + cv * v[2],
+    px: mx + scale * (cu * u[0] + cv * v[0]),
+    py: my + scale * (cu * u[1] + cv * v[1]),
+    pz: mz + scale * (cu * u[2] + cv * v[2]),
     ax: d[0],
     ay: d[1],
     az: d[2],
@@ -205,43 +301,110 @@ function refineConeGeometric(
   if (!Number.isFinite(cost)) return init
   let lambda = 1e-6
 
+  const jtj = new Float64Array(36)
+  const jtf = new Float64Array(6)
+  const mat = new Float64Array(jtj.length)
+  const rhs = new Float64Array(6)
   for (let iter = 0; iter < maxIter; iter++) {
     const [u, v] = orthoBasis([c.ax, c.ay, c.az])
     const cos = Math.cos(c.phi)
     const sin = Math.sin(c.phi)
-    const jtj = new Float64Array(36)
-    const jtf = new Float64Array(6)
-    const row = new Float64Array(6)
+    let f0 = 0, f1 = 0, f2 = 0, f3 = 0, f4 = 0, f5 = 0
+    let j00 = 0, j01 = 0, j02 = 0, j03 = 0, j04 = 0, j05 = 0, j11 = 0, j12 = 0, j13 = 0, j14 = 0, j15 = 0, j22 = 0, j23 = 0, j24 = 0, j25 = 0, j33 = 0, j34 = 0, j35 = 0, j44 = 0, j45 = 0, j55 = 0
     let m = 0
 
     for (let i = 0; i < n; i++) {
       const j = idx[i] * 3
-      const { e, wx, wy, wz, t, rho } = slant(c, positions[j], positions[j + 1], positions[j + 2])
+      // slant(), in place, with the cosine and sine this step has already.
+      const qx = positions[j] - c.px
+      const qy = positions[j + 1] - c.py
+      const qz = positions[j + 2] - c.pz
+      const t = qx * c.ax + qy * c.ay + qz * c.az
+      let wx = qx - t * c.ax
+      let wy = qy - t * c.ay
+      let wz = qz - t * c.az
+      const rho = Math.sqrt(wx * wx + wy * wy + wz * wz)
+      if (!(rho > 1e-12)) continue
+      const e = cos * (rho - c.r) - sin * t
       if (!Number.isFinite(e)) continue
+      wx /= rho
+      wy /= rho
+      wz /= rho
       const su = wx * u[0] + wy * u[1] + wz * u[2]
       const sv = wx * v[0] + wy * v[1] + wz * v[2]
       const tilt = t * cos + rho * sin
-      row[0] = -cos * su
-      row[1] = -cos * sv
-      row[2] = -tilt * su
-      row[3] = -tilt * sv
-      row[4] = -cos
-      row[5] = -(sin * (rho - c.r) + cos * t)
-      for (let a = 0; a < 6; a++) {
-        jtf[a] += row[a] * e
-        for (let b = a; b < 6; b++) jtj[a * 6 + b] += row[a] * row[b]
-      }
+      const r0 = -cos * su
+      const r1 = -cos * sv
+      const r2 = -tilt * su
+      const r3 = -tilt * sv
+      const r4 = -cos
+      const r5 = -(sin * (rho - c.r) + cos * t)
+      // JᵀJ's upper half and Jᵀe, a sum each: the six by six of them, for
+      // every point at every step.
+      f0 += r0 * e
+      f1 += r1 * e
+      f2 += r2 * e
+      f3 += r3 * e
+      f4 += r4 * e
+      f5 += r5 * e
+      j00 += r0 * r0
+      j01 += r0 * r1
+      j02 += r0 * r2
+      j03 += r0 * r3
+      j04 += r0 * r4
+      j05 += r0 * r5
+      j11 += r1 * r1
+      j12 += r1 * r2
+      j13 += r1 * r3
+      j14 += r1 * r4
+      j15 += r1 * r5
+      j22 += r2 * r2
+      j23 += r2 * r3
+      j24 += r2 * r4
+      j25 += r2 * r5
+      j33 += r3 * r3
+      j34 += r3 * r4
+      j35 += r3 * r5
+      j44 += r4 * r4
+      j45 += r4 * r5
+      j55 += r5 * r5
       m++
     }
+    jtf[0] = f0
+    jtf[1] = f1
+    jtf[2] = f2
+    jtf[3] = f3
+    jtf[4] = f4
+    jtf[5] = f5
+    jtj[0] = j00
+    jtj[1] = j01
+    jtj[2] = j02
+    jtj[3] = j03
+    jtj[4] = j04
+    jtj[5] = j05
+    jtj[7] = j11
+    jtj[8] = j12
+    jtj[9] = j13
+    jtj[10] = j14
+    jtj[11] = j15
+    jtj[14] = j22
+    jtj[15] = j23
+    jtj[16] = j24
+    jtj[17] = j25
+    jtj[21] = j33
+    jtj[22] = j34
+    jtj[23] = j35
+    jtj[28] = j44
+    jtj[29] = j45
+    jtj[35] = j55
     if (m < 7) break
     for (let a = 0; a < 6; a++) for (let b = 0; b < a; b++) jtj[a * 6 + b] = jtj[b * 6 + a]
 
     let applied = false
     let converged = false
     for (let attempt = 0; attempt < 6; attempt++) {
-      const mat = jtj.slice()
+      mat.set(jtj)
       for (let a = 0; a < 6; a++) mat[a * 6 + a] *= 1 + lambda
-      const rhs = new Float64Array(6)
       for (let a = 0; a < 6; a++) rhs[a] = -jtf[a]
       const step = solveLinear(6, mat, rhs)
       if (!step) {

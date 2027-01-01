@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Faces of a solid moved or tilted where they lie: ReKernel's draftFaces,
-// offsetFaceTracked and offsetFacesTracked (kernel.ts).
+// Faces of a solid moved or tilted where they lie: ReKernel's draftFaces
+// and offsetFacesTracked (kernel.ts).
 
 import type { Vec3 } from '../../../src/core/types'
 import { dot, len, normalize, scale, sub } from '../../../src/core/vec'
 import type { ReKernel } from './kernel'
-import { composeHistory, rotateVec, sameSurface, turnOntoZ, vec, xyz } from './kernelMath'
-import { asSolid, HASH_BOUND, KernelError, readFace, readRound, run, tracked, withSubShapes } from './kernelOps'
-import type { FaceHistory, LoopPiece, Shape, Tracked } from './kernelTypes'
+import { composeHistory, parseHistory, rotateVec, sameSurface, turnOntoZ, vec, xyz } from './kernelMath'
+import { asSolid, HASH_BOUND, isTrap, KernelError, readFace, readRound, run, tracked, withSubShapes } from './kernelOps'
+import type { FaceHistory, LoopPiece, RawFace, Shape, Tracked } from './kernelTypes'
 import type { OcctLike } from './occtTypes'
 
 /** How a face leans against the pull, radians: the angle its outward
@@ -129,8 +129,92 @@ export function draftFaces(occt: OcctLike, kernel: ReKernel, solid: Shape, faceH
   })
 }
 
-export function moveFace(occt: OcctLike, kernel: ReKernel, solid: Shape, faceHash: number, offset: number): Tracked {
-  if (!(Math.abs(offset) > 1e-9)) throw new KernelError('the face has nowhere to move — the offset is zero.')
+/** What lies past a face moved by the kernel's offset: every face tangent
+ *  to it, through any number of tangent faces, moves with it — a round
+ *  and the wall past the round — and these are those faces, by hash, not
+ *  picked with it. The words say what a build cannot: which they are. */
+export class DraggedFaces extends KernelError {
+  constructor(readonly hashes: number[]) {
+    super(`Moving the faces: ${hashes.length === 1 ? 'a face' : `${hashes.length} faces`} not picked would move with ${hashes.length === 1 ? 'it' : 'them'} — the kernel carries a face's tangent neighbours along: a round, and what lies past the round. Pick ${hashes.length === 1 ? 'that face' : 'those faces'} too, or move a flat face or a whole cylinder, which moves on its own.`)
+  }
+}
+
+/** How far the kernel moves a face out of the material for `offset`:
+ *  a flat face and any other face by the offset itself, a cylinder by
+ *  what makes its radius `offset` larger — out of a boss, into a bore. A
+ *  round face whose radius would come to nothing is refused here: the
+ *  kernel hands such a face back turned inside out. */
+function outOfMaterial(occt: OcctLike, handle: number, offset: number): number {
+  const f = readFace(occt, handle)
+  if ((f.kind !== 'cylinder' && f.kind !== 'sphere') || f.radius === undefined || !f.center) return offset
+  const uv = occt.uvBounds(handle)
+  const um = (uv.uMin + uv.uMax) / 2
+  const vm = (uv.vMin + uv.vMax) / 2
+  // Away from the axis or the centre: a boss's, a ball's outward normal
+  // looks that way, a bore's and a cup's the other.
+  const off = sub(vec(occt.pointOnSurface(handle, um, vm)), f.center)
+  const radial = f.kind === 'cylinder' ? sub(off, scale(f.dir, dot(off, f.dir))) : off
+  const convex = dot(vec(occt.surfaceNormal(handle, um, vm)), radial) > 0
+  const distance = f.kind === 'cylinder' ? (convex ? offset : -offset) : offset
+  if (!(f.radius + (convex ? distance : -distance) > 1e-6)) throw new KernelError('the radius would not be positive.')
+  return distance
+}
+
+/** The faces moved by the kernel in one go (offsetFacesWithHistory), or —
+ *  where that would move faces not picked too — those faces. Whether a face
+ *  went along is read off it: a point on it before lies on its surface
+ *  after if it stayed, run on or cut back, and the move's distance off it
+ *  if it was carried along. */
+function kernelMove(occt: OcctLike, kernel: ReKernel, solid: Shape, picked: readonly number[], offset: number): Tracked | { dragged: number[] } {
+  const all = kernel.faceHashes(solid)
+  const ev = withSubShapes(occt, solid, 'face', all, (handles) => {
+    const byHash = new Map(all.map((h, i) => [h, handles[i]]))
+    const movers = picked.map((h) => {
+      const handle = byHash.get(h)
+      if (handle === undefined) throw new KernelError('the face is not on the body.')
+      return handle
+    })
+    const distances = movers.map((h) => outOfMaterial(occt, h, offset))
+    const others = all.filter((h) => !picked.includes(h))
+    const points = others.map((h) => {
+      const handle = byHash.get(h)!
+      const uv = occt.uvBounds(handle)
+      return vec(occt.pointOnSurface(handle, (uv.uMin + uv.uMax) / 2, (uv.vMin + uv.vMax) / 2))
+    })
+    return { others, points, made: occt.offsetFacesWithHistory(solid, movers, distances, 1e-6, all, HASH_BOUND) }
+  })
+  const { others, points, made } = ev
+  const history = parseHistory(made.generated)
+  const after = occt.getSubShapes(made.result, 'face')
+  let dragged: number[]
+  try {
+    const byHash = new Map(after.map((h) => [occt.hashCode(h, HASH_BOUND), h]))
+    dragged = others.filter((h, i) => {
+      const now = (history.get(h) ?? []).map((x) => byHash.get(x)).filter((x): x is number => x !== undefined)
+      if (now.length === 0) return false
+      const off = Math.min(...now.map((f) => len(sub(vec(occt.projectPointOnFace(f, xyz(points[i]))), points[i]))))
+      return off > Math.abs(offset) / 2
+    })
+  } catch (e) {
+    occt.release(made.result)
+    throw e
+  } finally {
+    for (const h of after) occt.release(h)
+  }
+  if (dragged.length > 0) {
+    occt.release(made.result)
+    return { dragged }
+  }
+  return tracked(occt, { result: made.result, modified: made.generated })
+}
+
+/** One face moved by a prism of its own: a flat face's outline extruded
+ *  along its normal and joined, or cut away inward, so the walls round it
+ *  run on as they stood; a whole cylinder's radius changed by a tube
+ *  joined or cut over the length it has. Where the kernel's move would
+ *  carry the faces tangent to it along, this moves the face alone — and
+ *  leaves a round beside it where it was, a step between the two. */
+function prismMove(occt: OcctLike, kernel: ReKernel, solid: Shape, faceHash: number, offset: number): Tracked {
   return withSubShapes(occt, solid, 'face', [faceHash], ([handle]) => {
     const o = occt
     const f = readFace(occt, handle)
@@ -177,39 +261,73 @@ export function moveFace(occt: OcctLike, kernel: ReKernel, solid: Shape, faceHas
   })
 }
 
+/** The faces moved by prisms one after the other (prismMove). Each move
+ *  renames the faces round it, so the next face is found again by its
+ *  surface — the same plane, the same cylinder, which moving another face
+ *  leaves where it was — not by a hash the last move retired. The
+ *  history is the composition of the moves'. */
+function prismMoves(occt: OcctLike, kernel: ReKernel, solid: Shape, wanted: readonly RawFace[], offset: number): Tracked {
+  let shape = solid
+  let history: FaceHistory = new Map()
+  try {
+    for (let i = 0; i < wanted.length; i++) {
+      let hash = wanted[i].hash
+      if (i > 0) {
+        const now = kernel.faces(shape)
+        if (!now.some((f) => f.hash === hash)) {
+          const found = sameSurface(wanted[i], now)
+          if (!found) throw new KernelError('a face to move was lost after the one before it was moved.')
+          hash = found.hash
+        }
+      }
+      const moved = prismMove(occt, kernel, shape, hash, offset)
+      history = composeHistory(history, moved.history)
+      if (shape !== solid) kernel.release(shape)
+      shape = moved.shape
+    }
+  } catch (e) {
+    if (shape !== solid) kernel.release(shape)
+    throw e
+  }
+  return { shape, history }
+}
+
 /** ReKernel.offsetFacesTracked (kernel.ts), whose comment says what it does. */
 export function offsetFacesTracked(occt: OcctLike, kernel: ReKernel, solid: Shape, faceHashes: readonly number[], offset: number): Tracked {
-  return run('Moving the faces', () => {
-    if (faceHashes.length === 0) throw new KernelError('no face given.')
-    if (faceHashes.length === 1) return moveFace(occt, kernel, solid, faceHashes[0], offset)
-    const before = kernel.faces(solid)
-    const wanted = faceHashes.map((h) => {
-      const f = before.find((x) => x.hash === h)
-      if (!f) throw new KernelError('the face is not on the body.')
-      return f
-    })
-    let shape = solid
-    let history: FaceHistory = new Map()
+  // Thrown out here, not inside run, which would make it a plain KernelError.
+  const done = run('Moving the faces', (): Tracked | DraggedFaces => {
+    if (!(Math.abs(offset) > 1e-9)) throw new KernelError(`the ${faceHashes.length > 1 ? 'faces have' : 'face has'} nowhere to move — the offset is zero.`)
+    const picked = [...new Set(faceHashes)]
+    if (picked.length === 0) throw new KernelError('no face given.')
+    let moved: Tracked | { dragged: number[] }
+    let refused: unknown = null
     try {
-      for (let i = 0; i < wanted.length; i++) {
-        let hash = wanted[i].hash
-        if (i > 0) {
-          const now = kernel.faces(shape)
-          if (!now.some((f) => f.hash === hash)) {
-            const found = sameSurface(wanted[i], now)
-            if (!found) throw new KernelError('a face to move was lost after the one before it was moved.')
-            hash = found.hash
-          }
-        }
-        const moved = moveFace(occt, kernel, shape, hash, offset)
-        history = composeHistory(history, moved.history)
-        if (shape !== solid) kernel.release(shape)
-        shape = moved.shape
-      }
+      moved = kernelMove(occt, kernel, solid, picked, offset)
+      if (!('dragged' in moved)) return moved
     } catch (e) {
-      if (shape !== solid) kernel.release(shape)
-      throw e
+      // What this file refuses, and a trap, stand; what the kernel refuses
+      // may yet be done by prisms.
+      if (e instanceof KernelError || isTrap(e)) throw e
+      refused = e
+      moved = { dragged: [] }
     }
-    return { shape, history }
+    // The kernel would carry faces not picked along, or would not move
+    // these at all — a face moved past the faces round it, say, where a
+    // prism swallows what it meets. A flat face and a whole cylinder are
+    // moved alone by prisms instead; any other face cannot be.
+    const before = kernel.faces(solid)
+    const wanted = picked.map((h) => before.find((x) => x.hash === h)!)
+    if (!wanted.every((f) => f.kind === 'plane' || (f.kind === 'cylinder' && f.fullTurn !== false))) {
+      if (refused !== null) throw refused
+      return new DraggedFaces(moved.dragged)
+    }
+    const made = prismMoves(occt, kernel, solid, wanted, offset)
+    if (refused !== null && !kernel.isClosedSolid(made.shape)) {
+      kernel.release(made.shape)
+      throw refused
+    }
+    return made
   })
+  if (done instanceof DraggedFaces) throw done
+  return done
 }

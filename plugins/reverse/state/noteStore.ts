@@ -14,7 +14,8 @@ import { moveNote, type Note } from '../core/notes'
 
 /** A note's text box, open by the place on the screen it was opened at. */
 export interface NoteEditing {
-  id: number
+  /** Null between pins while the box waits for the next place on the part. */
+  id: number | null
   at: { x: number; y: number }
 }
 
@@ -29,6 +30,8 @@ interface NotesState {
   pinsShown: boolean
   setPinsShown: (on: boolean) => void
   setPlacing: (on: boolean) => void
+  /** After a pin is saved, leave its box waiting for another pick. */
+  placeNext: () => void
   /** A new note, empty, its box opened at `screen` for the text. Returns
    *  its id. */
   addNote: (note: Omit<Note, 'id' | 'text'>, screen: { x: number; y: number }) => number
@@ -65,10 +68,21 @@ export const useNotes = create<NotesState>((set, get) => ({
   editing: null,
   pinsShown: true,
   setPinsShown: (pinsShown) => set({ pinsShown }),
-  setPlacing: (placing) => set({ placing, ...(placing ? { pinsShown: true } : {}) }),
+  setPlacing: (placing) => set((s) => ({
+    placing,
+    pinsShown: placing || s.pinsShown,
+    editing: !placing && s.editing?.id === null ? null : s.editing,
+  })),
+  placeNext: () => set((s) => s.editing ? { placing: true, editing: { id: null, at: s.editing.at }, pinsShown: true } : {}),
   addNote: (note, screen) => {
     const id = get().nextId
-    set((s) => ({ notes: [...s.notes, { id, text: '', ...note }], nextId: id + 1, placing: false, editing: { id, at: screen }, pinsShown: true }))
+    set((s) => ({
+      notes: [...s.notes, { id, text: '', ...note }],
+      nextId: id + 1,
+      placing: false,
+      editing: { id, at: s.editing?.id === null ? s.editing.at : screen },
+      pinsShown: true,
+    }))
     return id
   },
   addAgentNote: (note) => {
@@ -108,13 +122,13 @@ export const useNotes = create<NotesState>((set, get) => ({
       }),
     })),
   removeNote: (id) => set((s) => ({ notes: s.notes.filter((n) => n.id !== id), editing: s.editing?.id === id ? null : s.editing })),
-  removeAll: () => set({ notes: [], editing: null }),
+  removeAll: () => set({ notes: [], editing: null, placing: false }),
   edit: (editing) => set({ editing, ...(editing ? { placing: false, pinsShown: true } : {}) }),
   closeEditor: () =>
     set((s) => {
       const id = s.editing?.id
       const blank = s.notes.find((n) => n.id === id && n.text.trim() === '')
-      return { editing: null, notes: blank ? s.notes.filter((n) => n !== blank) : s.notes }
+      return { editing: null, placing: false, notes: blank ? s.notes.filter((n) => n !== blank) : s.notes }
     }),
   moveAll: (m) => set((s) => (s.notes.length > 0 ? { notes: s.notes.map((n) => moveNote(n, m)) } : {})),
   load: (notes) => set({ notes, nextId: notes.reduce((m, n) => Math.max(m, n.id + 1), 1), placing: false, editing: null }),

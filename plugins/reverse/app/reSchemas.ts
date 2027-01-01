@@ -941,7 +941,7 @@ export const FEATURE_IN: Record<string, JsonSchema> = {
     ['kind', 'body', 'faces'],
     'Delete faces of a body, the faces round them run on to close the gap — a fillet, a chamfer, a hole or a boss taken out of a part.',
   ),
-  moveFace: obj({ kind: kind('moveFace'), name: nameIn, body: bodyRef, faces: arr(facePick, 'Flat or cylindrical faces. A query is kept and run again at every rebuild.', { minItems: 1 }), offset: num('mm along a flat face’s outward normal, or added to a cylinder’s radius.'), exprs: exprsIn('offset') }, ['kind', 'body', 'faces', 'offset'], 'Move faces of a body.'),
+  moveFace: obj({ kind: kind('moveFace'), name: nameIn, body: bodyRef, faces: arr(facePick, 'Faces of the body. A query is kept and run again at every rebuild.', { minItems: 1 }), offset: num('mm added to a cylinder’s radius, or along any other face’s outward normal. A face tangent to a picked one moves with it; where that would move a face not picked, flat faces and whole cylinders move alone and any other face is refused.'), exprs: exprsIn('offset') }, ['kind', 'body', 'faces', 'offset'], 'Move faces of a body.'),
   moveBody: obj(
     {
       kind: kind('moveBody'),

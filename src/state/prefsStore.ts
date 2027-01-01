@@ -11,6 +11,7 @@
 // default when storage is unavailable (private mode, blocked cookies) or holds
 // something this version cannot read.
 
+import { msg, type Words } from '../i18n'
 import { create } from 'zustand'
 import { colormapById, type ColormapId } from '../core/field/colormap'
 import { meshUnitsOf, type MeshUnits } from '../core/meshUnits'
@@ -34,10 +35,10 @@ import {
 /** Light or dark chassis, or whichever the operating system is set to. */
 export type UiTheme = 'light' | 'dark' | 'system'
 
-export const UI_THEMES: { id: UiTheme; label: string }[] = [
-  { id: 'light', label: 'Light' },
-  { id: 'dark', label: 'Dark' },
-  { id: 'system', label: 'System' },
+export const UI_THEMES: { id: UiTheme; label: Words }[] = [
+  { id: 'light', label: msg('theme.ui.light') },
+  { id: 'dark', label: msg('theme.ui.dark') },
+  { id: 'system', label: msg('theme.ui.system') },
 ]
 
 const UI_THEME_KEY = 'scanruler.uitheme'
@@ -54,6 +55,7 @@ const SUPPORT_ASK_OFF_UNTIL_KEY = 'scanruler.supportask.offuntil'
 const UNITS_KEY = 'scanruler.units'
 const STL_UNITS_KEY = 'scanruler.stlunits'
 const ASK_STL_UNITS_KEY = 'scanruler.askstlunits'
+const SAVE_REVISIONS_KEY = 'scanruler.saverevisions'
 const AGENT_LINK_KEY = 'scanruler.agentlink'
 const AGENT_DATA_OK_KEY = 'scanruler.agentdataok'
 const AGENT_PORT_KEY = 'scanruler.agentport'
@@ -133,7 +135,7 @@ const storedUiTheme = (): UiTheme => {
 /** The operating system's preference, watched so that "System" follows it
  *  live rather than at the next reload. Absent outside a browser. */
 const systemDark =
-  typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null
+  typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null // i18n-ok: a media query
 
 const resolveDark = (theme: UiTheme): boolean =>
   theme === 'dark' || (theme === 'system' && Boolean(systemDark?.matches))
@@ -184,6 +186,11 @@ interface PrefsState {
    *  format carries none. On by default; the question's "Don't ask again"
    *  switches it off, and the settings window switches it back on. */
   askStlUnits: boolean
+  /** Whether Save Project numbers its files — Part-001.scanruler, -002 and
+   *  so on (app/projectRevisions) — so a save never suggests the name of the
+   *  one before. On by default; off, every save suggests the project's own
+   *  name. */
+  saveRevisions: boolean
   /** The units an STL is taken to be in when the question is off, and the
    *  answer the question offers first: the last one given. */
   stlUnits: MeshUnits
@@ -224,6 +231,7 @@ interface PrefsState {
   setSupportAskOffUntil: (time: number) => void
   setUnits: (units: DisplayUnits) => void
   setAskStlUnits: (on: boolean) => void
+  setSaveRevisions: (on: boolean) => void
   setStlUnits: (units: MeshUnits) => void
   setAgentLink: (on: boolean) => void
   answerAgentData: (ok: boolean) => void
@@ -254,6 +262,7 @@ export const usePrefs = create<PrefsState>()((set) => {
     supportAskOffUntil: Number(read(SUPPORT_ASK_OFF_UNTIL_KEY)) || 0,
     units: displayUnitsOf(read(UNITS_KEY)) ?? 'mm',
     askStlUnits: read(ASK_STL_UNITS_KEY) !== '0',
+    saveRevisions: read(SAVE_REVISIONS_KEY) !== '0',
     stlUnits: meshUnitsOf(read(STL_UNITS_KEY)) ?? 'mm',
     agentLink: agentLinkStored && agentDataOk,
     agentDataOk,
@@ -319,6 +328,10 @@ export const usePrefs = create<PrefsState>()((set) => {
       const units = displayUnitsOf(value) ?? 'mm'
       write(UNITS_KEY, units)
       set({ units })
+    },
+    setSaveRevisions: (saveRevisions) => {
+      write(SAVE_REVISIONS_KEY, saveRevisions ? '1' : '0')
+      set({ saveRevisions })
     },
     setAskStlUnits: (askStlUnits) => {
       write(ASK_STL_UNITS_KEY, askStlUnits ? '1' : '0')

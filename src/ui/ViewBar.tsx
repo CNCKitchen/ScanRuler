@@ -19,6 +19,7 @@ import { useSectionView } from '../state/sectionViewStore'
 import { useShell } from '../state/shellStore'
 import { usePrefs } from '../state/prefsStore'
 import { useStore } from '../state/store'
+import { useT } from '../i18n/react'
 import { Icon } from './icons'
 import { anyChanged, PartKey, PartOption, type ViewSwitch } from './PartKey'
 import { SectionViewKeys } from './SectionViewKeys'
@@ -45,6 +46,7 @@ export function ViewBar({
   viewDirection: () => Vec3
   stageCentre: () => Vec3
 }) {
+  const t = useT()
   const fileName = useStore((s) => s.fileName)
   const scanHidden = useStore((s) => s.scanHidden)
   const setScanHidden = useStore((s) => s.setScanHidden)
@@ -102,10 +104,10 @@ export function ViewBar({
   // deviation workspace's own switch, or by the app's.
   const scanShown: ViewSwitch = scanKey?.shown ?? {
     ...(onDeviation ? { on: showScan, set: setShowScan } : { on: !scanHidden, set: (on: boolean) => setScanHidden(!on) }),
-    disabled: fileName ? undefined : 'Load a scan first',
+    disabled: fileName ? undefined : t('shell.view.scan.none'),
   }
   const scanSeeThrough: ViewSwitch = scanKey?.seeThrough ?? { on: translucent, set: setTranslucent, normal: false }
-  const scanMesh: ViewSwitch = { on: wireframe, set: setWireframe, normal: false }
+  const scanMesh: ViewSwitch = { on: wireframe, set: setWireframe, normal: scanKey?.meshNormal ?? false }
   const scanBackfaces: ViewSwitch = { on: showBackfaces, set: setShowBackfaces, normal: true }
   // Only a scan that came with colours has the switch.
   const scanColours: ViewSwitch = { on: showScanColors, set: setShowScanColors, normal: true }
@@ -115,15 +117,15 @@ export function ViewBar({
   // with the scan put away, or in the split view's viewport of its own.
   const ghosted = showScan && !split
   const whileSolid = ghosted
-    ? 'While the scan is shown, the reference inside it is a ghost — put the scan away or split the view to set this'
+    ? t('shell.view.reference.ghost')
     : undefined
   const referenceShown: ViewSwitch = {
     on: nominalReady && (split || showNominal),
     set: setShowNominal,
     disabled: !nominalReady
-      ? 'Load the reference first'
+      ? t('shell.view.reference.none')
       : split
-        ? 'In the split view the reference has a viewport of its own'
+        ? t('shell.view.reference.split')
         : undefined,
   }
   const referenceSeeThrough: ViewSwitch = { on: nominalSeeThrough, set: setNominalSeeThrough, disabled: whileSolid, normal: false }
@@ -133,7 +135,7 @@ export function ViewBar({
   const elementsShown: ViewSwitch = {
     on: !elementsHidden,
     set: (on) => setElementsHidden(!on),
-    disabled: hasMeasured ? undefined : 'Nothing measured yet — fit an element or cut a section and it shows here',
+    disabled: hasMeasured ? undefined : t('shell.view.elements.none'),
   }
   const labels: ViewSwitch = { on: showLabels, set: setShowLabels, normal: true }
   const surfaces: ViewSwitch = { on: surfaceTints, set: setSurfaceTints, normal: false }
@@ -147,40 +149,40 @@ export function ViewBar({
           <div className="keys" data-test="part-keys">
             <PartKey
               icon={<Icon name="scan" size={16} />}
-              label="Scan"
+              label={t('shell.view.scan')}
               testId="toggle-scan"
               shown={scanShown}
-              title="Show the scan, or put it away. How it is drawn is in the menu over the key"
+              title={t('shell.view.scan.title')}
               changed={anyChanged([scanSeeThrough, scanMesh, scanBackfaces, ...(scanColors ? [scanColours] : [])]) || Boolean(scanKey?.menuChanged)}
             >
               <PartOption
                 icon={<Icon name="transparent" size={16} />}
-                label="Transparent"
+                label={t('shell.view.transparent')}
                 testId="toggle-translucent"
                 value={scanSeeThrough}
-                title="Draw the scan transparent — what lies inside it, the fitted elements and the pinned readings show instead of hiding behind the surface in front of them"
+                title={t('shell.view.scan.transparent.title')}
               />
               <PartOption
                 icon={<Icon name="mesh" size={16} />}
-                label="Mesh"
+                label={t('shell.view.mesh')}
                 testId="toggle-wireframe"
                 value={scanMesh}
-                title="Draw the triangle edges on the scan, to see how fine it is and where it is patchy. The mesh comes up as you zoom in: from a distance the triangles are smaller than a pixel, and the edges fade out rather than turning the part black"
+                title={t('shell.view.scan.mesh.title')}
               />
               <PartOption
                 icon={<Icon name="backfaces" size={16} />}
-                label="Backfaces"
+                label={t('shell.view.backfaces')}
                 testId="toggle-backfaces"
                 value={scanBackfaces}
-                title="Colour the far side of every triangle — holes in the scan and inverted normals stop looking like solid part"
+                title={t('shell.view.scan.backfaces.title')}
               />
               {scanColors && (
                 <PartOption
                   icon={<Icon name="scanColours" size={16} />}
-                  label="Colours"
+                  label={t('shell.view.colours')}
                   testId="toggle-scan-colours"
                   value={scanColours}
-                  title="Show the scan in the colours it was captured in — its texture — or plain, in the stage's scan colour. Maps and tints are drawn over either"
+                  title={t('shell.view.scan.colours.title')}
                 />
               )}
               {scanKey?.menu}
@@ -188,32 +190,32 @@ export function ViewBar({
             {onDeviation && onReference && (
               <PartKey
                 icon={<Icon name="model" size={16} />}
-                label="Reference"
+                label={t('shell.view.reference')}
                 testId="toggle-reference"
                 shown={referenceShown}
-                title="Show the reference, or put it away — inside the scan it is a ghost, solid with the scan put away, which is how it is checked to be the right part"
+                title={t('shell.view.reference.title')}
                 changed={anyChanged([referenceSeeThrough, referenceMesh, referenceBackfaces])}
               >
                 <PartOption
                   icon={<Icon name="transparent" size={16} />}
-                  label="Transparent"
+                  label={t('shell.view.transparent')}
                   testId="toggle-reference-translucent"
                   value={referenceSeeThrough}
-                  title="Draw the reference transparent while it is solid"
+                  title={t('shell.view.reference.transparent.title')}
                 />
                 <PartOption
                   icon={<Icon name="mesh" size={16} />}
-                  label="Mesh"
+                  label={t('shell.view.mesh')}
                   testId="toggle-reference-wireframe"
                   value={referenceMesh}
-                  title="Draw the triangle edges on the reference — how finely the model was exported"
+                  title={t('shell.view.reference.mesh.title')}
                 />
                 <PartOption
                   icon={<Icon name="backfaces" size={16} />}
-                  label="Backfaces"
+                  label={t('shell.view.backfaces')}
                   testId="toggle-reference-backfaces"
                   value={referenceBackfaces}
-                  title="Colour the far side of every triangle of the reference while it is solid — holes and inverted normals in the model stop looking like solid part"
+                  title={t('shell.view.reference.backfaces.title')}
                 />
               </PartKey>
             )}
@@ -221,25 +223,25 @@ export function ViewBar({
             {elementsWorkspace && (
               <PartKey
                 icon={<Icon name="elCylinder" size={16} />}
-                label="Elements"
+                label={t('shell.view.elements')}
                 testId="toggle-elements"
                 shown={elementsShown}
-                title="Show the elements, the dimensions and the sections on the part, or put them all away — each one's own eye in the list stays as it is"
+                title={t('shell.view.elements.title')}
                 changed={anyChanged([labels, surfaces])}
               >
                 <PartOption
                   icon={<Icon name="labels" size={16} />}
-                  label="Labels"
+                  label={t('shell.view.labels')}
                   testId="toggle-labels"
                   value={labels}
-                  title="Show the name tags and readouts on the part. The fitted elements, the sections and the dimension lines stay either way"
+                  title={t('shell.view.labels.title')}
                 />
                 <PartOption
                   icon={<Icon name="markBrush" size={16} />}
-                  label="Surfaces"
+                  label={t('shell.view.surfaces')}
                   testId="toggle-surface-tints"
                   value={surfaces}
-                  title="Colour the scan where each element was fitted, in the element's colour — to see which surface it was measured on. Off, the element alone is drawn over the bare scan"
+                  title={t('shell.view.surfaces.title')}
                 />
               </PartKey>
             )}
@@ -256,12 +258,12 @@ export function ViewBar({
                 onClick={() => setSplit(!split)}
                 title={
                   canSplit
-                    ? 'Show the scan and the reference in two viewports that turn, pan and zoom together'
-                    : 'Load both the scan and the reference to compare them side by side'
+                    ? t('shell.view.split.title')
+                    : t('shell.view.split.none')
                 }
               >
                 <Icon name="splitView" size={16} />
-                Split view
+                {t('shell.view.split')}
               </button>
             )}
             <button
@@ -272,12 +274,12 @@ export function ViewBar({
               onClick={() => setShowMap(!showMap)}
               title={
                 hasMap
-                  ? 'Paint the measured deviation onto the scan. Off leaves the bare surface — nothing measured is lost, and the figures, the readings and the pins all still report it.'
-                  : 'Nothing measured yet — the colour plot appears with the map'
+                  ? t('shell.view.plot.title')
+                  : t('shell.view.plot.none')
               }
             >
               <Icon name="colourPlot" size={16} />
-              Colour plot
+              {t('shell.view.plot')}
             </button>
             {onReference && (
               <button
@@ -288,12 +290,12 @@ export function ViewBar({
                 onClick={() => setMapOn(mapOn === 'reference' ? 'scan' : 'reference')}
                 title={
                   hasMap
-                    ? 'Paint the map on the reference instead of the scan: the reference coloured by its distance to the scan. It shows reference material the scan does not have, and grey where no scan stands behind the reference.'
-                    : 'Nothing measured yet — the map on the reference comes with the map'
+                    ? t('shell.view.onReference.title')
+                    : t('shell.view.onReference.none')
                 }
               >
                 <Icon name="colourPlot" size={16} />
-                {referenceRunning ? 'On reference…' : 'On reference'}
+                {referenceRunning ? t('shell.view.onReference.running') : t('shell.view.onReference')}
               </button>
             )}
           </div>
@@ -310,10 +312,10 @@ export function ViewBar({
                 if (view.on) view.close()
                 else view.open(viewDirection(), stageCentre())
               }}
-              title="Cut the parts open at a plane to look inside — the scan, the reference and everything measured on them. Closed parts are closed where they are cut; an open scan stays a shell. Slide the plane with the arrow, tilt it with the rings"
+              title={t('shell.view.section.title')}
             >
               <Icon name="sectionView" size={16} />
-              Section
+              {t('shell.view.section')}
             </button>
           </div>
         )}

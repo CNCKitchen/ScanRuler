@@ -3,6 +3,7 @@
 // hide it in the viewport, delete it.
 
 import type { ReactNode } from 'react'
+import { useT } from '../i18n/react'
 import { Icon } from './icons'
 
 export function RowTools({
@@ -30,6 +31,7 @@ export function RowTools({
    *  is not shown or hidden but switched some other way. */
   eyeKey?: ReactNode
 }) {
+  const t = useT()
   return (
     <>
       <button
@@ -44,13 +46,13 @@ export function RowTools({
       {eyeKey ?? (
         <button
           className="x eye"
-          title={visible ? `Hide ${name} in the viewport` : `Show ${name}`}
+          title={t(visible ? 'row.hide.title' : 'row.show.title', { name })}
           onClick={onToggleVisible}
         >
           <Icon name={visible ? 'eye' : 'eyeOff'} size={14} />
         </button>
       )}
-      <button className="x" title={`Delete ${name}`} onClick={onDelete}>
+      <button className="x" title={t('row.delete.title', { name })} onClick={onDelete}>
         <Icon name="bin" size={14} />
       </button>
     </>

@@ -7,6 +7,7 @@
 // says which workspace to land in, by the names the command layer uses,
 // after the file is open — or on its own.
 
+import { MessageError, msg, type Words } from '../i18n'
 import { PROJECT_EXTENSION } from '../core/project/manifest'
 import { extensionOf, isImageFile, isReferenceFile } from '../core/formats'
 
@@ -29,17 +30,17 @@ export function openFromAddress(
   { pathname, search }: { pathname: string; search: string },
   base: string,
   filesBase: string | undefined,
-): AddressOpen | { error: string } | null {
+): AddressOpen | { error: Words } | null {
   const open = new URLSearchParams(search).get('open')
   if (open) {
     let url: URL
     try {
       url = new URL(open, base)
     } catch {
-      return { error: `The address does not name a file to open: ${open}` }
+      return { error: msg('files.address.noFile', { address: open }) }
     }
     if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-      return { error: `Only an http or https address can be opened, not ${url.protocol.slice(0, -1)}.` }
+      return { error: msg('files.address.protocol', { protocol: url.protocol.slice(0, -1) }) }
     }
     return { url: url.href, name: nameOf(url) }
   }
@@ -49,12 +50,12 @@ export function openFromAddress(
   try {
     name = decodeURIComponent(short[1]).replace(/\/+$/, '')
   } catch {
-    return { error: `The address is not a file name: ${short[1]}` }
+    return { error: msg('files.address.notName', { name: short[1] }) }
   }
   if (!SHORT_NAME.test(name) || name.split('/').includes('..')) {
-    return { error: `The address is not a file name: ${name}` }
+    return { error: msg('files.address.notName', { name }) }
   }
-  if (!filesBase) return { error: 'This build has no file store, so a short link cannot be opened here.' }
+  if (!filesBase) return { error: msg('files.address.noStore') }
   const known = isReferenceFile(name) || isImageFile(name) || extensionOf(name) === PROJECT_EXTENSION
   const key = known ? name : `${name}.${PROJECT_EXTENSION}`
   const url = new URL(key.split('/').map(encodeURIComponent).join('/'), filesBase.replace(/\/*$/, '/'))
@@ -91,10 +92,10 @@ export async function fetchAddressFile({ url, name }: AddressOpen, maxBytes = MA
     res = await fetch(url, { mode: 'cors' })
   } catch {
     const host = new URL(url).host
-    throw new Error(`${name} could not be fetched from ${host}. The server has to be reachable, and to let this site read the file (CORS).`)
+    throw new MessageError(msg('files.address.unreachable', { name, host }))
   }
-  if (!res.ok) throw new Error(`${name} could not be fetched: ${res.status} ${res.statusText}`.trimEnd() + '.')
-  const tooLarge = () => new Error(`${name} is too large to open from a link: the limit is ${Math.round(maxBytes / 1024 / 1024)} MB. Download it and open it from disk instead.`)
+  if (!res.ok) throw new MessageError(msg('files.address.refused', { name, status: `${res.status} ${res.statusText}`.trimEnd() }))
+  const tooLarge = () => new MessageError(msg('files.address.tooLarge', { name, mb: Math.round(maxBytes / 1024 / 1024) }))
   const length = Number(res.headers.get('content-length'))
   if (length > maxBytes) throw tooLarge()
   // The length a server states can be missing or wrong, so the body is read

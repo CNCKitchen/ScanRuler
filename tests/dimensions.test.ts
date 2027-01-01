@@ -19,6 +19,7 @@ import type {
   SphereFit,
   Vec3,
 } from '../src/core/types'
+import { english } from '../src/i18n'
 
 const stats = { sigma: 0, usedPoints: 0, regionSize: 0 }
 
@@ -76,13 +77,13 @@ describe('point – point', () => {
   it('measures the center distance with signed components', () => {
     const r = evaluateDimension('dist-point-point', [point([0, 0, 0]), sphere([3, 4, 0], 1)])
     expect(r.raw).toBeCloseTo(5, 9)
-    expect(r.label).toBe('Center distance')
+    expect(english(r.label)).toBe('Center distance')
     expect(r.segment).toEqual([
       [0, 0, 0],
       [3, 4, 0],
     ])
-    expect(r.detail).toContain('ΔX +3.000')
-    expect(r.detail).toContain('ΔY +4.000')
+    expect(english(r.detail!)).toContain('ΔX +3.000')
+    expect(english(r.detail!)).toContain('ΔY +4.000')
   })
 
   it('subtracts and adds radii between two spheres', () => {
@@ -98,7 +99,7 @@ describe('point – point', () => {
       anchor: 'gap',
     })
     expect(r.raw).toBeCloseTo(-2, 9)
-    expect(r.warning).toMatch(/overlap/)
+    expect(english(r.warning!)).toMatch(/overlap/)
   })
 })
 
@@ -118,7 +119,7 @@ describe('point – axis', () => {
       cylinder([0, 0, 0], [0, 0, 1], 40),
     ])
     expect(r.raw).toBeCloseTo(7, 9)
-    expect(r.warning).toMatch(/beyond the measured section/)
+    expect(english(r.warning!)).toMatch(/beyond the measured section/)
   })
 
   it('accepts a constructed line as the axis', () => {
@@ -141,7 +142,7 @@ describe('point – plane', () => {
   it('warns when the projection leaves the measured patch', () => {
     const r = evaluateDimension('dist-point-plane', [point([100, 0, 5]), plane([0, 0, 0], 10, 10)])
     expect(r.raw).toBeCloseTo(5, 9)
-    expect(r.warning).toMatch(/outside the measured plane patch/)
+    expect(english(r.warning!)).toMatch(/outside the measured plane patch/)
   })
 
   it('uses a sphere center as the point', () => {
@@ -167,7 +168,7 @@ describe('axis – axis', () => {
       cylinder([0, 4, 0], [1, 0, 0], 40),
     ])
     expect(r.raw).toBeCloseTo(4, 9)
-    expect(r.warning).toMatch(/closest approach/)
+    expect(english(r.warning!)).toMatch(/closest approach/)
   })
 
   it('refuses a skew distance whose closest approach is off the measured sections', () => {
@@ -175,7 +176,7 @@ describe('axis – axis', () => {
       cylinder([0, 0, 0], [0, 0, 1], 40),
       cylinder([0, 4, 1000], [1, 0, 0], 40),
     ])
-    expect(r.invalid).toMatch(/outside the measured sections/)
+    expect(english(r.invalid!)).toMatch(/outside the measured sections/)
     expect(r.value).toBeUndefined()
   })
 })
@@ -196,7 +197,7 @@ describe('axis – plane', () => {
       cylinder([0, 0, 8], [Math.cos(t), 0, Math.sin(t)]),
       plane([0, 0, 0]),
     ])
-    expect(r.invalid).toMatch(/off parallel/)
+    expect(english(r.invalid!)).toMatch(/off parallel/)
   })
 })
 
@@ -218,18 +219,18 @@ describe('plane – plane', () => {
   it('warns between the warn and max fold angles', () => {
     const r = evaluateDimension('dist-plane-plane', [plane([0, 0, 2], 10, 10, 1), plane([0, 0, 0])])
     expect(r.value).toBeDefined()
-    expect(r.warning).toMatch(/off parallel/)
+    expect(english(r.warning!)).toMatch(/off parallel/)
   })
 
   it('refuses clearly non-parallel planes', () => {
     const r = evaluateDimension('dist-plane-plane', [plane([0, 0, 2], 10, 10, 5), plane([0, 0, 0])])
-    expect(r.invalid).toMatch(/no meaning/)
+    expect(english(r.invalid!)).toMatch(/no meaning/)
   })
 
   it('warns when the measured patches do not overlap', () => {
     const r = evaluateDimension('dist-plane-plane', [plane([100, 0, 2]), plane([0, 0, 0], 10, 10)])
     expect(r.raw).toBeCloseTo(2, 9)
-    expect(r.warning).toMatch(/do not overlap/)
+    expect(english(r.warning!)).toMatch(/do not overlap/)
   })
 })
 
@@ -268,7 +269,7 @@ describe('angles', () => {
       plane([0, 0, 0], 10, 10, 0, true),
     ])
     expect(opposing.raw).toBeCloseTo(180, 6)
-    expect(opposing.detail).toContain('Supplement')
+    expect(english(opposing.detail!)).toContain('Supplement')
     const square = evaluateDimension('angle-plane-plane', [plane([0, 0, 0]), plane([0, 0, 0], 10, 10, 90)])
     expect(square.raw).toBeCloseTo(90, 6)
     // The square corner's arc hinges on the intersection line of the planes.
@@ -296,7 +297,7 @@ describe('evaluateDimensions', () => {
     )
     expect(rows[0].title).toBe('Sphere 1 → Sphere 2')
     expect(rows[0].value.raw).toBeCloseTo(10, 9)
-    expect(rows[1].value.invalid).toMatch(/unavailable/)
+    expect(english(rows[1].value.invalid!)).toMatch(/unavailable/)
     expect(rows[2].title).toBe('Sphere 1 → ?')
     expect(rows[2].value.invalid).toBeDefined()
   })
@@ -412,27 +413,27 @@ describe('pinNotes', () => {
       elements,
     )
     expect(pinNotes(plain)).toBeUndefined()
-    expect(pinNotes(limited)).toEqual(['nominal 5.000 mm +0.100 mm / −0.100 mm · Δ +0.000 mm'])
-    expect(pinNotes(tolerance)).toEqual(['Top'])
+    expect(pinNotes(limited)?.map(english)).toEqual(['nominal 5.000 mm +0.100 mm / −0.100 mm · Δ +0.000 mm'])
+    expect(pinNotes(tolerance)?.map(english)).toEqual(['Top'])
     // Past a ceiling the deviation is the excess: said once, not twice.
-    expect(pinNotes(failing)).toEqual(['Top', 'limit 0.000 mm · 0.001 mm over the limit'])
+    expect(pinNotes(failing)?.map(english)).toEqual(['Top', 'limit 0.000 mm · 0.001 mm over the limit'])
   })
 })
 
 describe('verdictLines', () => {
   it('keeps the deviation and the excess apart only where they differ', () => {
     const over = judgeLimit(0.118, { kind: 'max', max: 0.1 }, 'mm')
-    expect(verdictLines(over)).toEqual(['limit 0.100 mm · 0.018 mm over the limit'])
+    expect(verdictLines(over).map(english)).toEqual(['limit 0.100 mm · 0.018 mm over the limit'])
     const within = judgeLimit(0.05, { kind: 'max', max: 0.1 }, 'mm')
-    expect(verdictLines(within)).toEqual(['limit 0.100 mm · Δ -0.050 mm'])
+    expect(verdictLines(within).map(english)).toEqual(['limit 0.100 mm · Δ -0.050 mm'])
     const band = { kind: 'band' as const, nominal: 12, plus: 0.01, minus: 0.01 }
-    expect(verdictLines(judgeLimit(12.03, band, 'mm'))).toEqual([
+    expect(verdictLines(judgeLimit(12.03, band, 'mm')).map(english)).toEqual([
       'nominal 12.000 mm +0.010 mm / −0.010 mm · Δ +0.030 mm',
       '0.020 mm over the upper limit',
     ])
     // A closed band has no room: deviation and excess coincide again.
     const exact = { kind: 'band' as const, nominal: 12, plus: 0, minus: 0 }
-    expect(verdictLines(judgeLimit(12.03, exact, 'mm'))).toEqual([
+    expect(verdictLines(judgeLimit(12.03, exact, 'mm')).map(english)).toEqual([
       'nominal 12.000 mm +0.000 mm / −0.000 mm · 0.030 mm over the upper limit',
     ])
   })
@@ -458,7 +459,7 @@ describe('diameter', () => {
   })
 
   it('has nothing to say about a plane', () => {
-    expect(evaluateDimension('size-diameter', [plane([0, 0, 0])]).invalid).toMatch(/no diameter/)
+    expect(english(evaluateDimension('size-diameter', [plane([0, 0, 0])]).invalid!)).toMatch(/no diameter/)
   })
 })
 
@@ -468,14 +469,14 @@ describe('limits', () => {
     expect(within.pass).toBe(true)
     expect(within.over).toBe(0)
     expect(within.deviation).toBeCloseTo(-0.019, 9)
-    expect(within.allowance).toBe('limit 0.050 mm')
+    expect(english(within.allowance)).toBe('limit 0.050 mm')
     expect(within.delta).toBe('Δ -0.019 mm')
     expect(within.alarm).toBeUndefined()
 
     const over = judgeLimit(0.062, { kind: 'max', max: 0.05 }, 'mm')
     expect(over.pass).toBe(false)
     expect(over.over).toBeCloseTo(0.012, 9)
-    expect(over.alarm).toBe('0.012 mm over the limit')
+    expect(english(over.alarm!)).toBe('0.012 mm over the limit')
   })
 
   it('judges a band about a nominal, either side', () => {
@@ -484,24 +485,24 @@ describe('limits', () => {
     expect(ok.pass).toBe(true)
     expect(ok.deviation).toBeCloseTo(0.015, 9)
     expect(ok.delta).toBe('Δ +0.015 mm')
-    expect(ok.allowance).toBe('nominal 12.000 mm +0.020 mm / −0.010 mm')
+    expect(english(ok.allowance)).toBe('nominal 12.000 mm +0.020 mm / −0.010 mm')
 
     const high = judgeLimit(12.03, band, 'mm')
     expect(high.pass).toBe(false)
     expect(high.over).toBeCloseTo(0.01, 9)
-    expect(high.alarm).toBe('0.010 mm over the upper limit')
+    expect(english(high.alarm!)).toBe('0.010 mm over the upper limit')
 
     const low = judgeLimit(11.985, band, 'mm')
     expect(low.pass).toBe(false)
     expect(low.over).toBeCloseTo(-0.005, 9)
-    expect(low.alarm).toBe('0.005 mm under the lower limit')
+    expect(english(low.alarm!)).toBe('0.005 mm under the lower limit')
   })
 
   it('reads angles in degrees', () => {
     const v = judgeLimit(90.3, { kind: 'band', nominal: 90, plus: 0.5, minus: 0.5 }, '°')
     expect(v.pass).toBe(true)
     expect(v.delta).toBe('Δ +0.30°')
-    expect(v.allowance).toBe('nominal 90.00° +0.50° / −0.50°')
+    expect(english(v.allowance)).toBe('nominal 90.00° +0.50° / −0.50°')
   })
 
   it('passes a reading printed equal to its limit, and fails one a digit past it', () => {
@@ -513,7 +514,7 @@ describe('limits', () => {
     expect(edge.alarm).toBeUndefined()
     const past = judgeLimit(12.0506, band, 'mm')
     expect(past.pass).toBe(false)
-    expect(past.alarm).toBe('0.001 mm over the upper limit')
+    expect(english(past.alarm!)).toBe('0.001 mm over the upper limit')
     expect(judgeLimit(11.9496, band, 'mm').pass).toBe(true)
     expect(judgeLimit(0.10004, { kind: 'max', max: 0.1 }, 'mm').pass).toBe(true)
     // Inches print four decimals: 0.00004 in past the limit rounds away,
@@ -577,7 +578,7 @@ describe('surface-to-surface ranges', () => {
     expect(r.raw).toBeCloseTo(50, 9)
     expect(r.range![0]).toBeCloseTo(49.97, 9)
     expect(r.range![1]).toBeCloseTo(50.07, 9)
-    expect(r.detail).toMatch(/surface to surface 49\.970 – 50\.070 mm/)
+    expect(english(r.detail!)).toMatch(/surface to surface 49\.970 – 50\.070 mm/)
     // Measured the other way round it is the same range.
     const back = evaluateDimension('dist-plane-plane', [bottom, top])
     expect(back.range![0]).toBeCloseTo(49.97, 9)
@@ -598,7 +599,7 @@ describe('surface-to-surface ranges', () => {
   it('has no range when a face carries no residuals', () => {
     const r = evaluateDimension('dist-plane-plane', [plane([0, 0, 2]), plane([0, 0, 0])])
     expect(r.range).toBeUndefined()
-    expect(r.detail).not.toMatch(/surface to surface/)
+    expect(english(r.detail!)).not.toMatch(/surface to surface/)
   })
 
   it('moves a point – plane distance to the measured surface, keeping the sign', () => {
@@ -607,7 +608,7 @@ describe('surface-to-surface ranges', () => {
     expect(above.raw).toBeCloseTo(12, 9)
     expect(above.range![0]).toBeCloseTo(11.96, 9)
     expect(above.range![1]).toBeCloseTo(12.01, 9)
-    expect(above.detail).toMatch(/\+11\.960 to \+12\.010 mm/)
+    expect(english(above.detail!)).toMatch(/\+11\.960 to \+12\.010 mm/)
     const below = evaluateDimension('dist-point-plane', [point([0, 0, -12]), face])
     expect(below.range![0]).toBeCloseTo(-12.04, 9)
     expect(below.range![1]).toBeCloseTo(-11.99, 9)
@@ -626,7 +627,7 @@ describe('surface-to-surface ranges', () => {
     expect(r.raw).toBeCloseTo(10, 9)
     expect(r.range![0]).toBeCloseTo(9.9, 9)
     expect(r.range![1]).toBeCloseTo(10.2, 9)
-    expect(r.detail).toMatch(/min 9\.900 · max 10\.200 mm/)
+    expect(english(r.detail!)).toMatch(/min 9\.900 · max 10\.200 mm/)
     expect(evaluateDimension('size-diameter', [sphere([0, 0, 0], 5)]).range).toBeUndefined()
   })
 })

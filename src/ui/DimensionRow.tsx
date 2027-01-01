@@ -5,18 +5,22 @@
 // dimension lists, and by the tolerances.
 
 import { verdictLines, type Verdict } from '../core/dimensions'
+import type { Words } from '../i18n'
+import { useT } from '../i18n/react'
 import { ValueWindow, type ReadValue } from './DroValue'
 import { RowTools } from './RowTools'
 import { copyText, useContextMenu } from './ContextMenu'
 
-export function WarningNote({ text }: { text: string }) {
-  return <p className="warnnote">⚠ {text}</p>
+export function WarningNote({ text }: { text: Words }) {
+  const t = useT()
+  return <p className="warnnote">⚠ {t.words(text)}</p>
 }
 
 /** How a reading stands to the limit typed for it: the allowance restated
  *  and the signed deviation, with the alarm under them when it is over —
  *  or, when the two would say the same number, the alarm alone. */
 export function VerdictNote({ verdict }: { verdict: Verdict }) {
+  const t = useT()
   const lines = verdictLines(verdict)
   const alarm = verdict.pass ? undefined : lines[lines.length - 1]
   const note = lines.length > 1 || verdict.pass ? lines[0] : undefined
@@ -24,12 +28,12 @@ export function VerdictNote({ verdict }: { verdict: Verdict }) {
     <>
       {note && (
         <div className="dro-note verdict" data-test="verdict">
-          {note}
+          {t.words(note)}
         </div>
       )}
       {alarm && (
         <p className="warnnote fail" data-test="fail">
-          ✕ {alarm}
+          ✕ {t.words(alarm)}
         </p>
       )}
     </>
@@ -64,18 +68,19 @@ export function DimensionRow({
   onToggleVisible: () => void
   onDelete: () => void
 }) {
+  const t = useT()
   const ctx = useContextMenu(name, () => [
-    { label: 'Copy reading', disabled: !value.value || Boolean(value.invalid), onSelect: () => copyText(value.value ?? '') },
-    { label: 'Edit', disabled: editorOpen, onSelect: onEdit },
-    { label: visible ? 'Hide in viewport' : 'Show in viewport', onSelect: onToggleVisible },
-    { label: 'Delete', danger: true, rule: true, onSelect: onDelete },
+    { label: t('dim.row.copy'), disabled: !value.value || Boolean(value.invalid), onSelect: () => copyText(value.value ?? '') },
+    { label: t('common.edit'), disabled: editorOpen, onSelect: onEdit },
+    { label: t(visible ? 'row.hide' : 'row.show'), onSelect: onToggleVisible },
+    { label: t('common.delete'), danger: true, rule: true, onSelect: onDelete },
   ])
   return (
     <>
     <div className={'dro hero dim' + (visible ? '' : ' ghost')} data-test={`${testPrefix}-row`} onContextMenu={ctx.onContextMenu}>
       <div className="dro-label">
         <span>
-          {name} · {value.label}
+          {name} · {t.words(value.label)}
         </span>
         <span className="dro-tools">
           <span className="dro-title">{title}</span>
@@ -85,9 +90,7 @@ export function DimensionRow({
             editTestId={`edit-${testPrefix}`}
             editDisabled={editorOpen}
             editTitle={
-              editorOpen
-                ? 'Finish what is open first'
-                : `Edit ${name} — change its type or what it measures between`
+              editorOpen ? t('common.finishOpenFirst') : t('dim.row.edit.title', { name })
             }
             onEdit={onEdit}
             onToggleVisible={onToggleVisible}
@@ -97,7 +100,7 @@ export function DimensionRow({
       </div>
       <ValueWindow value={value} testId={`${testPrefix}-value`} over={verdict ? !verdict.pass : false} />
       {verdict && <VerdictNote verdict={verdict} />}
-      {value.detail && !value.invalid && <div className="dro-note">{value.detail}</div>}
+      {value.detail && !value.invalid && <div className="dro-note">{t.words(value.detail)}</div>}
       {(value.warning ?? value.invalid) && (
         <WarningNote text={(value.warning ?? value.invalid)!} />
       )}

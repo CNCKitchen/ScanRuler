@@ -5,7 +5,7 @@
 import type * as THREE from 'three'
 import { BACKFACE_GLSL_FRAGMENT, BACKFACE_GLSL_PREAMBLE, type BackfaceUniforms } from './backfaceTint'
 import { DEFLECT_GLSL_VERTEX, DEFLECT_GLSL_VERTEX_BODY, type DeflectionUniform } from './deflection'
-import { PAINT_GLSL_FRAGMENT, PAINT_GLSL_PREAMBLE, PAINT_GLSL_VERTEX, PAINT_GLSL_VERTEX_BODY, type PaintUniform } from './paintTint'
+import { MASK_WHOLE_GLSL, PAINT_GLSL_FRAGMENT, PAINT_GLSL_PREAMBLE, PAINT_GLSL_VERTEX, PAINT_GLSL_VERTEX_BODY, type PaintUniform } from './paintTint'
 import { TINT_GLSL_FRAGMENT, TINT_GLSL_PREAMBLE, TINT_GLSL_VERTEX, TINT_GLSL_VERTEX_BODY, type SurfaceOwnUniform, type SurfaceUniform } from './regionTint'
 import { spliceWireframe, type WireUniforms } from './surfaceModes'
 
@@ -60,6 +60,7 @@ export function patchScanShader(material: THREE.Material, u: ScanShaderUniforms)
         )
         .replace('#include <begin_vertex>', `#include <begin_vertex>\n\t${DEFLECT_GLSL_VERTEX_BODY}`)
     shader.fragmentShader =
+      MASK_WHOLE_GLSL +
       BACKFACE_GLSL_PREAMBLE +
       PAINT_GLSL_PREAMBLE +
       TINT_GLSL_PREAMBLE +

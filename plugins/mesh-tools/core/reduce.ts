@@ -39,6 +39,8 @@ import { emptyHit, NominalSurface } from '../../../src/core/deviation/surface'
 import type { FieldScale } from '../../../src/core/field/colormap'
 import { compactEdit } from './edit'
 import { round125 } from './round125'
+import type { Message, Words } from '../../../src/i18n'
+import { msg } from '../words'
 
 export { round125 }
 
@@ -208,13 +210,13 @@ export function reduceMesh(
   scan: ScanMesh,
   settings: ReduceSettings,
   scanSurface: () => NominalSurface,
-  onProgress?: (text: string, fraction?: number) => void,
+  onProgress?: (text: Words, fraction?: number) => void,
 ): ReducedMesh {
   const { tolerance } = settings
   if (!(tolerance > 0)) throw new Error('The tolerance must be more than zero.')
   if (!(settings.maxTriangles >= 1)) throw new Error('The triangle limit must be at least one.')
 
-  onProgress?.('Preparing the reduction — finding the scan vertices in use…')
+  onProgress?.(msg('mesh.reduce.progress.prepare'))
   // Every vertex a triangle uses is measured, every pass: the pins need to
   // know each point that strayed, not a sample of them.
   const used = new Uint8Array(scan.vertexCount)
@@ -230,31 +232,32 @@ export function reduceMesh(
   let passes = 0
   // What the pass under way is — its number and the points pinned so far,
   // or the cut to the triangle limit — and each phase of it after that.
-  let pass = 'Reducing'
-  const phase = (text: string, fraction?: number) => onProgress?.(`${pass}: ${text}`, fraction)
+  let pass: Message = msg('mesh.reduce.progress.reducing')
+  const phase = (text: Message, fraction?: number) => onProgress?.(msg('mesh.reduce.progress.phase', { pass, phase: text }), fraction)
+  const counted = (n: number) => msg('number.count', { n })
   const run = (target: number, triangles: number, pins: Uint8Array | null): Measured => {
-    phase('copying input geometry…')
+    phase(msg('mesh.reduce.progress.copy'))
     const indices = scan.indices.slice()
     const positions = scan.positions.slice()
-    phase('simplifying geometry (no intermediate progress available)…')
+    phase(msg('mesh.reduce.progress.simplify'))
     const [count] = simplifier.simplifyWithUpdate(
       indices, positions, 3, NO_ATTRIBUTES, 0, [], pins,
       Math.min(indices.length, triangles * 3), target, ['ErrorAbsolute'],
     )
     // The vertices left keep their numbers' order, as an edit's do.
-    phase('compacting reduced geometry…')
+    phase(msg('mesh.reduce.progress.compact'))
     const reduced = compactEdit(positions, indices.subarray(0, count), scan.vertexCount)
-    phase('indexing the reduced surface (no intermediate progress available)…')
+    phase(msg('mesh.reduce.progress.index'))
     const surface = new NominalSurface(reduced.positions, reduced.indices)
     const forward = scanToReduced(surface, scan.positions, measuredVertices, deviation, (done, total) =>
-      phase(`measuring scan to reduced mesh — ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} points`, total ? done / total : 1))
-    phase('sorting scan distances (no intermediate progress available)…')
+      phase(msg('mesh.reduce.progress.forward', { done: counted(done), total: counted(total) }), total ? done / total : 1))
+    phase(msg('mesh.reduce.progress.forward.sort'))
     forward.sort()
-    phase('preparing the original surface (no intermediate progress available)…')
+    phase(msg('mesh.reduce.progress.original'))
     const original = scanSurface()
     const back = reducedToScan(original, reduced.positions, reduced.indices, tolerance, (done, total) =>
-      phase(`measuring reduced mesh to scan — ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} samples`, total ? done / total : 1))
-    phase('sorting reverse distances (no intermediate progress available)…')
+      phase(msg('mesh.reduce.progress.back', { done: counted(done), total: counted(total) }), total ? done / total : 1))
+    phase(msg('mesh.reduce.progress.back.sort'))
     back.distances.sort()
     return { ...reduced, forward, back: back.distances, backStray: back.stray }
   }
@@ -266,10 +269,10 @@ export function reduceMesh(
   let m: Measured
   for (;;) {
     passes++
-    pass = pinned > 0 ? `Reducing — pass ${passes}, ${pinned.toLocaleString('en-US')} points pinned` : `Reducing — pass ${passes}`
+    pass = pinned > 0 ? msg('mesh.reduce.progress.pass.pinned', { pass: passes, n: pinned }) : msg('mesh.reduce.progress.pass', { pass: passes })
     m = run(tolerance, 0, pins)
     if (holds(m) || passes >= MAX_PASSES) break
-    phase('pinning points outside the tolerance…')
+    phase(msg('mesh.reduce.progress.pin'))
     // Pin where it strayed: each scan point left too far from the reduced
     // surface, and the scan under each spot of it that stands too far off.
     let added = 0
@@ -291,13 +294,13 @@ export function reduceMesh(
   let capped = false
   if (m.indices.length / 3 > settings.maxTriangles) {
     passes++
-    pass = `Reducing to ${settings.maxTriangles.toLocaleString('en-US')} triangles`
+    pass = msg('mesh.reduce.progress.toLimit', { n: settings.maxTriangles })
     m = run(UNBOUNDED_ERROR, Math.max(1, Math.floor(settings.maxTriangles)), null)
     capped = true
   }
 
   const { forward, back } = m
-  phase('summarizing measured accuracy…')
+  phase(msg('mesh.reduce.progress.summary'))
   let sq = 0
   let within = 0
   for (let i = 0; i < forward.length; i++) {

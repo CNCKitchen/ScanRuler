@@ -9,7 +9,7 @@
 // feature's reason wraps under its row; that the top face snaps onto the
 // scan's top, 2 mm up, from one click — a Move face unless the box is ticked
 // to change the extrude instead; that a fillet's face offers Edit for the
-// fillet and no Thread or Move face; that a draft leans the walls; that a
+// fillet and Move face, but no Thread; that a draft leans the walls; that a
 // flat face pulls from the chips, joining outward and cutting inward; and
 // that a sketch on a body face opens with the face's outline projected in,
 // with the Project tool bringing in another edge.
@@ -77,7 +77,7 @@ const look = await re(() => {
   const scene = window.__re.scene()
   const bodies = window.__re.reScene()
   const body = [...bodies.bodyMeshes.values()][0]
-  return { bodyOpaque: !body.material.transparent, scanOpacity: scene.mesh.material.opacity, edges: bodies.bodyPicks.edgeLines.reduce((n, l) => n + l.geo.instanceCount, 0), edgeDepth: bodies.bodyPicks.edgeMaterial.depthTest, edgeWidth: bodies.bodyPicks.edgeMaterial.linewidth }
+  return { bodyOpaque: !body.material.transparent, scanOpacity: scene.mesh.material.opacity, edges: [...bodies.bodyPicks.edgeBlocks.values()].reduce((n, b) => n + b.geo.instanceCount, 0), edgeDepth: bodies.bodyPicks.edgeMaterial.depthTest, edgeWidth: bodies.bodyPicks.edgeMaterial.linewidth }
 })
 console.log('look:', JSON.stringify(look))
 check(look.bodyOpaque && look.scanOpacity < 1, 'the body is drawn solid and the scan see-through over it')
@@ -236,15 +236,16 @@ const onMesh = await re(() => {
   }
   let points = 0
   let off = 0
-  for (const l of picks.edgeLines) {
+  for (const l of picks.edgeBlocks.values()) {
     const a = l.geo.attributes.instanceStart.data.array
     for (let i = 0; i < a.length; i += 3, points++) if (!places.has(`${a[i]},${a[i + 1]},${a[i + 2]}`)) off++
   }
   return { points, off }
 })
 check(onMesh.points > 0 && onMesh.off === 0, `the rounded block's edges lie on its triangles (${onMesh.points} points, ${onMesh.off} off them)`)
-// The round's face: a quarter turn takes no thread and is not resized,
-// and Edit opens the fillet that made it.
+// The round's face: a quarter turn takes no thread and is not snapped —
+// it is moved, with what it is tangent to — and Edit opens the fillet
+// that made it.
 const filletId = await re(() => {
   const s = window.__re.store.getState()
   const id = s.bodies[0].id
@@ -255,7 +256,7 @@ const filletId = await re(() => {
 await page.waitForSelector('[data-test=chip-edit]')
 const roundChips = await page.$$eval('[data-test=context-chips] button', (els) => els.map((e) => e.textContent.trim()))
 console.log('fillet face chips:', JSON.stringify(roundChips))
-check(roundChips.some((c) => /^Edit Fillet \d+$/.test(c)) && !['Thread', 'Move face', 'Snap to scan'].some((c) => roundChips.includes(c)), 'a fillet’s face offers Edit Fillet, and no Thread, Move face or Snap to scan')
+check(roundChips.some((c) => /^Edit Fillet \d+$/.test(c)) && roundChips.includes('Move face') && !['Thread', 'Snap to scan'].some((c) => roundChips.includes(c)), 'a fillet’s face offers Edit Fillet and Move face, and no Thread or Snap to scan')
 await page.screenshot({ path: shotPath('reverse-cad-fillet-chips.png') })
 await click(page, '[data-test=chip-edit]')
 await page.waitForSelector('[data-test=fillet-editor]')
@@ -319,6 +320,25 @@ await built()
 await sleep(300)
 const drafted = W * D * H - 2 * 0.5 * H * (H * Math.tan((5 * Math.PI) / 180)) * W
 check(Math.abs((await volume()) - drafted) < 0.5, `the draft leans both long walls 5° (${(await volume()).toFixed(1)} mm³ of ${drafted.toFixed(1)})`)
+// A Move face on the drafted block, not an edit of what made the face: the
+// top raised 2 mm, the leaned walls running on up to it at their draft.
+await re(() => {
+  const s = window.__re.store.getState()
+  const id = s.bodies[0].id
+  const top = window.__re.topology(id).faces.find((f) => f.fingerprint.dir[2] > 0.9)
+  s.startFeature('moveFace', { body: id, faces: [top] })
+  window.__re.store.getState().setFeatureDraft({ offset: 2, history: false })
+})
+await page.waitForSelector('[data-test=move-face-create]')
+await click(page, '[data-test=move-face-create]')
+await sleep(200)
+await built()
+await sleep(300)
+const raisedDraft = W * D * (H + 2) - (H + 2) ** 2 * Math.tan((5 * Math.PI) / 180) * W
+const raisedFaces = await re(() => window.__re.store.getState().bodies[0].faces)
+check(Math.abs((await volume()) - raisedDraft) < 0.5 && raisedFaces === 6, `a Move face raises the drafted top 2 mm, the walls running on at their draft (${(await volume()).toFixed(1)} mm³ of ${raisedDraft.toFixed(1)}, ${raisedFaces} faces)`)
+await re(() => window.__re.store.getState().undoFeatures())
+await built()
 await re(() => window.__re.store.getState().undoFeatures())
 await built()
 

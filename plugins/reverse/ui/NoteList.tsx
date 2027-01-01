@@ -7,8 +7,10 @@
 // note is written or a question answered in, by the pin or by its row.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { InfoDot } from '../../../src/ui/InfoDot'
 import { Icon } from '../../../src/ui/icons'
+import { topModal, useModal } from '../../../src/ui/modalFocus'
 import { useStore } from '../../../src/state/store'
 import type { Note, NoteTarget } from '../core/notes'
 import { useNotes } from '../state/noteStore'
@@ -45,10 +47,10 @@ const Badge = ({ note }: { note: Note }) => <span className={'notebadge' + (note
 function NoteCard() {
   const editing = useNotes((s) => s.editing)
   const note = useNotes((s) => s.notes.find((n) => n.id === s.editing?.id) ?? null)
-  if (!editing || !note) return null
-  // A fresh box for each note opened, its draft on the note's text — or,
-  // for the agent's question, on the answer given so far.
-  return note.by === 'agent' ? <AnswerBox key={note.id} note={note} at={editing.at} /> : <NoteBox key={note.id} note={note} at={editing.at} />
+  if (!editing) return null
+  // A question opens on the answer given so far. The person's note box
+  // stays mounted between picks; each target gets its own fresh draft.
+  return note?.by === 'agent' ? <AnswerBox key={note.id} note={note} at={editing.at} /> : <NoteBox note={note} at={editing.at} />
 }
 
 /** Where a box opened at `at` stands: by it, and wholly on the screen, as
@@ -101,18 +103,18 @@ function useMiddleClick(ready: boolean, done: () => void) {
   useEffect(() => {
     let down: { x: number; y: number } | null = null
     const onDown = (e: PointerEvent) => {
-      if (e.button === 1) down = { x: e.clientX, y: e.clientY }
+      if (e.button === 1 && !topModal()) down = { x: e.clientX, y: e.clientY }
     }
     const onUp = (e: PointerEvent) => {
       if (e.button !== 1 || !down) return
       const still = Math.hypot(e.clientX - down.x, e.clientY - down.y) <= CLICK_SLOP_PX
       down = null
-      if (still) act.current()
+      if (still && !topModal()) act.current()
     }
     // A middle click in a text box pastes or scrolls on some systems: not
     // while a note is being written.
     const onMouseDown = (e: MouseEvent) => {
-      if (e.button === 1) e.preventDefault()
+      if (e.button === 1 && !topModal()) e.preventDefault()
     }
     // Capturing, ahead of the viewport, which keeps the press for itself.
     window.addEventListener('pointerdown', onDown, true)
@@ -161,39 +163,79 @@ function AnswerBox({ note, at }: { note: Note; at: { x: number; y: number } }) {
   )
 }
 
-function NoteBox({ note, at }: { note: Note; at: { x: number; y: number } }) {
-  const bodies = useReverse((s) => s.bodies)
-  const [draft, setDraft] = useState(note.text)
+function NoteBox({ note, at }: { note: Note | null; at: { x: number; y: number } }) {
+  const [keepOpen, setKeepOpen] = useState(false)
   const { cardRef, style } = useCardPlace(at)
-  const keep = () => {
-    useNotes.getState().setText(note.id, draft.trim())
-    useNotes.getState().closeEditor()
-    if (draft.trim()) useStore.getState().setStatus(`Note ${note.id} pinned — the agent reads it with what it is on.`)
-  }
-  useMiddleClick(draft.trim() !== '', keep)
   return (
-    <div ref={cardRef} className="chipbar notecard" data-test="note-card" style={style}>
+    <div ref={cardRef} className="chipbar notecard" data-test="note-card" role="dialog" aria-label="Note for the agent" style={style}>
+      <NoteDraft key={note?.id ?? 'next'} note={note} keepOpen={keepOpen} setKeepOpen={setKeepOpen} />
+    </div>
+  )
+}
+
+function NoteDraft({ note, keepOpen, setKeepOpen }: { note: Note | null; keepOpen: boolean; setKeepOpen: (on: boolean) => void }) {
+  const bodies = useReverse((s) => s.bodies)
+  const [draft, setDraft] = useState(note?.text ?? '')
+  const [asking, setAsking] = useState(false)
+  const prompt = useModal(asking, () => setAsking(false))
+  const text = draft.trim()
+  const ready = !!note && !!text
+  const save = (another: boolean) => {
+    if (!note || !text) return
+    const notes = useNotes.getState()
+    notes.setText(note.id, text)
+    if (another) notes.placeNext()
+    else notes.closeEditor()
+    useStore.getState().setStatus(`Note ${note.id} pinned — the agent reads it with what it is on.`)
+  }
+  const keep = () => save(keepOpen && !note?.text)
+  const close = () => {
+    if (text && text !== note?.text.trim()) setAsking(true)
+    else useNotes.getState().closeEditor()
+  }
+  useMiddleClick(ready, keep)
+  return (
+    <>
       <div className="notecard-head">
-        <Badge note={note} />
-        <span>
-          {note.fromFile ? 'From the project file, on' : 'on'} {noteWhere(note.on, bodies)}
-        </span>
+        {note && <Badge note={note} />}
+        <span>{note ? `${note.fromFile ? 'From the project file, on' : 'on'} ${noteWhere(note.on, bodies)}` : 'Click the part to place the next note'}</span>
+        <button className="x" data-test="note-close" aria-label="Close note" title="Close note" onClick={close}>
+          ×
+        </button>
       </div>
-      <textarea data-test="note-text" rows={3} autoFocus value={draft} placeholder="What should the agent do here?" onChange={(e) => setDraft(e.target.value)} onKeyDown={boxKeys(draft.trim() !== '', keep)} />
-      {note.reply && (
+      <textarea data-test="note-text" rows={3} autoFocus disabled={!note} value={draft} placeholder="What should the agent do here?" onChange={(e) => setDraft(e.target.value)} onKeyDown={boxKeys(ready, keep)} />
+      {note?.reply && (
         <p className="notecard-reply" data-test="note-card-reply">
           <b>Agent:</b> {note.reply}
         </p>
       )}
       <div className="notecard-keys">
-        <button data-test="note-delete" title="Take the note off the part" onClick={() => useNotes.getState().removeNote(note.id)}>
+        {!note?.text && (
+          <label>
+            <input type="checkbox" data-test="note-keep-open" checked={keepOpen} onChange={(e) => setKeepOpen(e.target.checked)} />
+            keep open
+          </label>
+        )}
+        <button data-test="note-delete" title="Take the note off the part" disabled={!note} onClick={() => note && useNotes.getState().removeNote(note.id)}>
           Delete
         </button>
-        <button className="primary" data-test="note-keep" title="Keep the note (Enter, or a middle click)" disabled={!draft.trim()} onClick={keep}>
-          {note.text ? 'Save' : 'Pin note'}
+        <button className="primary" data-test="note-keep" title="Keep the note (Enter, or a middle click)" disabled={!ready} onClick={keep}>
+          {note?.text ? 'Save' : 'Pin note'}
         </button>
       </div>
-    </div>
+      {asking && note && createPortal(
+        <div className="modalback">
+          <div ref={prompt} className="modal note-close-prompt" role="alertdialog" aria-modal="true" aria-labelledby="note-close-title" tabIndex={-1}>
+            <h2 id="note-close-title">Save or delete this note before closing?</h2>
+            <div className="notecard-keys">
+              <button onClick={() => setAsking(false)}>Cancel</button>
+              <button data-test="note-close-delete" onClick={() => useNotes.getState().removeNote(note.id)}>Delete</button>
+              <button className="primary" data-test="note-close-save" onClick={() => save(false)}>Save</button>
+            </div>
+          </div>
+        </div>, document.body
+      )}
+    </>
   )
 }
 

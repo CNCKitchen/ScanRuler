@@ -6,19 +6,20 @@
 
 import type { ElementTarget, MaterialSide } from '../core/deviation/elementField'
 import { describeTarget, isDeviationTarget } from '../core/deviation/elementField'
-import { elementKindInfo } from '../core/elements/kinds'
 import type { Element } from '../state/store'
 import { usePulse } from '../app/useHints'
 import { useUnits } from '../app/useUnits'
+import { msg } from '../i18n'
+import { useT } from '../i18n/react'
 import { InfoDot } from './InfoDot'
 import { MarkTools } from './MarkTools'
 
 /** Which side of the element the material is on, said in words rather than as a
  *  sign — what "outward" means depends on the shape, and a bore is the case
  *  where getting it wrong inverts the entire map. */
-function sideLabel(fit: ElementTarget, side: MaterialSide): string {
-  if (fit.kind === 'plane') return side === 1 ? 'along the normal' : 'against the normal'
-  return side === 1 ? 'outside the surface' : 'inside the surface — a bore or a shell'
+function sideLabel(fit: ElementTarget, side: MaterialSide) {
+  if (fit.kind === 'plane') return side === 1 ? 'deviation.side.plane.along' : 'deviation.side.plane.against'
+  return side === 1 ? 'deviation.side.outside' : 'deviation.side.inside'
 }
 
 export function TargetSection({
@@ -73,6 +74,7 @@ export function TargetSection({
   const options = elements.filter((e) => isDeviationTarget(e.fit))
   const pulseGo = usePulse('target-goto-measure')
   const units = useUnits()
+  const t = useT()
   // A dropdown is a poor thing to ring on its own, so the whole row wears it —
   // label included, which is also what says what is being chosen.
   const pulseSelect = usePulse('target-select')
@@ -80,53 +82,39 @@ export function TargetSection({
   return (
     <div className={className}>
       <div className="sec-head">
-        Element
-        <InfoDot title="The element to measure against">
-          <p>
-            Any plane, cylinder or sphere from the 3D Measure workspace. They are all drawn on the
-            part, so you can <b>click one on the model</b> instead of using the dropdown — the
-            choice is the same either way.
-          </p>
-          <p>
-            The map is measured over the element <b>as it is drawn</b> — extend it in the 3D Measure
-            workspace with the grips and the measured region grows with it, which is how a plane
-            fitted on one pad becomes a flatness map of the whole face it belongs to.
-          </p>
-          <p>
-            A point and a line are not offered: the distance to them has no side, so there is no
-            zero for the scale to run warm and cool around.
-          </p>
+        {t('deviation.target')}
+        <InfoDot title={t('deviation.target.info.title')}>
+          <p>{t.rich('deviation.target.info.any')}</p>
+          <p>{t.rich('deviation.target.info.drawn')}</p>
+          <p>{t('deviation.target.info.noPoint')}</p>
         </InfoDot>
       </div>
 
       {options.length === 0 ? (
         <>
-          <p className="hint">
-            No plane, cylinder or sphere measured yet. Fit one on the scan in the 3D Measure workspace
-            and it appears here.
-          </p>
+          <p className="hint">{t('deviation.target.none')}</p>
           <button
             className={pulseGo ? 'block pulse' : 'block'}
             data-test="target-goto-measure"
             onClick={onGoToMeasure}
           >
-            Go to 3D Measure…
+            {t('deviation.target.goto')}
           </button>
         </>
       ) : (
         <>
           <label className={pulseSelect && !disabled ? 'field pulse' : 'field'}>
-            <span>Measure to</span>
+            <span>{t('deviation.target.measureTo')}</span>
             <select
               data-test="target-select"
               disabled={disabled}
               value={targetId ?? ''}
               onChange={(e) => onSelect(e.target.value === '' ? null : Number(e.target.value))}
             >
-              <option value="">Select…</option>
+              <option value="">{t('deviation.target.select')}</option>
               {options.map((el) => (
                 <option key={el.id} value={el.id}>
-                  {el.name} · {elementKindInfo(el.kind).noun}
+                  {el.name} · {t(`kind.${el.kind}.noun`)}
                 </option>
               ))}
             </select>
@@ -139,52 +127,31 @@ export function TargetSection({
               checked={shown}
               onChange={(e) => onShown(e.target.checked)}
             />
-            <span>Show elements on the part</span>
-            <InfoDot title="The elements on the part">
-              <p>
-                Every plane, cylinder and sphere the map could be measured against is drawn on the
-                part, so that <b>clicking one chooses it</b> — the same choice as the dropdown
-                above, made where you are looking. Switching this off takes them off the stage, and
-                with them the clicking.
-              </p>
-              <p>
-                The one in use is reduced to its <b>border</b>: it lies exactly on the surface being
-                read, and a body there would wash the colour the reading is made of. It is also the
-                one element a click passes straight through, so a click on the map it covers still
-                pins a reading.
-              </p>
-              <p>An element hidden by its own eye in the 3D Measure workspace stays hidden here too.</p>
+            <span>{t('deviation.target.show')}</span>
+            <InfoDot title={t('deviation.target.show.info.title')}>
+              <p>{t.rich('deviation.target.show.info.click')}</p>
+              <p>{t.rich('deviation.target.show.info.border')}</p>
+              <p>{t('deviation.target.show.info.hidden')}</p>
             </InfoDot>
           </label>
 
           {targetId === null && options.length > 1 && (
-            <p className="hint">Click one on the part, or pick it above.</p>
+            <p className="hint">{t('deviation.target.clickOne')}</p>
           )}
 
           {target && (
             <>
               <p className="hint" data-test="target-detail">
-                {describeTarget(target, units)}
+                {t.words(describeTarget(target, units))}
               </p>
 
               <label className="field">
                 <span>
-                  Measured region
-                  <InfoDot title="Which part of the scan is measured">
-                    <p>
-                      <b>Everything the element bounds</b> maps every scan point within the element
-                      as drawn — the whole face a plane covers, all the way around a cylinder.
-                    </p>
-                    <p>
-                      <b>Marked surface only</b> restricts the map to a region you mark by hand,
-                      with the same window, brush and lasso the fits are marked with. Use it to read
-                      one pad, one land or one sector against the element while the rest of the
-                      surface stays out of the map and its statistics.
-                    </p>
-                    <p>
-                      The region is yours until you clear it: it survives switching elements, so the
-                      same patch can be read against several datums in a row.
-                    </p>
+                  {t('deviation.region')}
+                  <InfoDot title={t('deviation.region.info.title')}>
+                    <p>{t.rich('deviation.region.info.all')}</p>
+                    <p>{t.rich('deviation.region.info.marked')}</p>
+                    <p>{t('deviation.region.info.yours')}</p>
                   </InfoDot>
                 </span>
                 <select
@@ -193,8 +160,8 @@ export function TargetSection({
                   value={scope}
                   onChange={(e) => onScope(e.target.value as 'all' | 'marked')}
                 >
-                  <option value="all">Everything the element bounds</option>
-                  <option value="marked">Marked surface only</option>
+                  <option value="all">{t('deviation.region.all')}</option>
+                  <option value="marked">{t('deviation.region.marked')}</option>
                 </select>
               </label>
 
@@ -202,24 +169,20 @@ export function TargetSection({
                 (scopeMarking ? (
                   <>
                     <MarkTools
-                      escapeNote="The region you have marked stays measured."
+                      escapeNote={msg('deviation.region.escape')}
                       onClear={onScopeClear}
                     />
                     <button className="block" data-test="scope-done" onClick={onScopeDone}>
-                      Put the marking tools away
+                      {t('deviation.mark.putAway')}
                     </button>
                     {markCount === 0 && (
-                      <p className="hint">
-                        Nothing marked yet — the map is empty until you mark the surface to
-                        measure.
-                      </p>
+                      <p className="hint">{t('deviation.region.empty')}</p>
                     )}
                   </>
                 ) : (
                   <>
                     <p className="hint" data-test="scope-count">
-                      {scopeCount.toLocaleString('en-US')} point{scopeCount === 1 ? '' : 's'} in
-                      the marked region.
+                      {t('deviation.region.count', { n: scopeCount })}
                     </p>
                     <button
                       className="block"
@@ -227,31 +190,23 @@ export function TargetSection({
                       disabled={disabled}
                       onClick={() => onScope('marked')}
                     >
-                      Edit marked region…
+                      {t('deviation.region.edit')}
                     </button>
                   </>
                 ))}
 
               <div className="field">
                 <span>
-                  Material side
-                  <InfoDot title="Which side the material is on">
-                    <p>
-                      Positive deviation is always too much material, so the tool has to know which
-                      side of the element the part is. It reads that off the scan's own normals
-                      around the element when you choose it.
-                    </p>
-                    <p>
-                      Inside a bore the material is on the <i>inner</i> side, and a fitted plane's
-                      normal points whichever way the fit happened to choose — so when the map comes
-                      out inverted, this is the control that fixes it.
-                    </p>
+                  {t('deviation.side')}
+                  <InfoDot title={t('deviation.side.info.title')}>
+                    <p>{t('deviation.side.info.why')}</p>
+                    <p>{t.rich('deviation.side.info.bore')}</p>
                   </InfoDot>
                 </span>
                 <div className="sidepick">
-                  <b data-test="target-side">{sideLabel(target, side)}</b>
+                  <b data-test="target-side">{t(sideLabel(target, side))}</b>
                   <button data-test="target-flip" disabled={disabled} onClick={onFlip}>
-                    Flip
+                    {t('deviation.side.flip')}
                   </button>
                 </div>
               </div>

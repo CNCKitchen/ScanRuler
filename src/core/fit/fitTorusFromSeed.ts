@@ -7,6 +7,7 @@
 // wider than spine, is never taken for a scanned round.
 
 import type { FitSettings, MeshGraph, Torus, TorusFitOutput } from '../types'
+import { msg, type Message } from '../../i18n'
 import { FitError } from './errors'
 import { growTorusRegion, seededFit } from './regionGrow'
 import { guidePatch, type FitGuide } from './guide'
@@ -48,13 +49,16 @@ export const TORUS_MAX_R_DIAGS = 5
 /** Why a torus is not taken for a scanned round, or null when it may be:
  *  one whose tube is wider than its spine is a spindle, whose two sheets
  *  cross, and a scan of a round never is one; a spine or a tube far larger
- *  than the scan is a surface too flat to place them. */
-function implausible(t: Torus, g: MeshGraph): { why: string; size: boolean } | null {
-  if (!Number.isFinite(t.R) || !Number.isFinite(t.r) || !(t.r > 0)) return { why: 'no torus', size: false }
-  if (!(t.R > t.r * 0.999)) return { why: `R ${round(t.R)} is no larger than r ${round(t.r)} — a spindle, not a round`, size: false }
+ *  than the scan is a surface too flat to place them. `size` is the limit it
+ *  is past, where that is the reason — the one worth saying in a refusal. */
+function implausible(t: Torus, g: MeshGraph): { size: Message | null } | null {
+  // No torus at all, or a spindle: R no larger than r.
+  if (!Number.isFinite(t.R) || !Number.isFinite(t.r) || !(t.r > 0)) return { size: null }
+  if (!(t.R > t.r * 0.999)) return { size: null }
   const maxR = TORUS_MAX_R_DIAGS * g.bboxDiag
-  if (!(t.R < maxR)) return { why: `R ${round(t.R)} is past the limit of ${TORUS_MAX_R_DIAGS} × the scan's diagonal (${round(maxR)} mm) — the surface bends too little the long way to place the spine; fit a cylinder or a B-spline surface`, size: true } // units-ok: built in the worker, which holds no display units
-  if (!(t.r < 0.5 * g.bboxDiag)) return { why: `r ${round(t.r)} is past the limit of half the scan's diagonal (${round(0.5 * g.bboxDiag)} mm)`, size: true } // units-ok: built in the worker, which holds no display units
+  const mm = (v: number) => `${round(v)} mm` // i18n-ok: a figure and its unit · units-ok: built in the worker, which holds no display units
+  if (!(t.R < maxR)) return { size: msg('fit.torus.why.major', { R: round(t.R), times: TORUS_MAX_R_DIAGS, limit: mm(maxR) }) }
+  if (!(t.r < 0.5 * g.bboxDiag)) return { size: msg('fit.torus.why.minor', { r: round(t.r), limit: mm(0.5 * g.bboxDiag) }) }
   return null
 }
 
@@ -85,10 +89,10 @@ export function fitTorusFromSeed(g: MeshGraph, seeds: number[], settings: FitSet
   const within = guide?.within ? { within: guide.within } : undefined
   // The last torus turned down for its size, to name the limit in the
   // refusal.
-  let refused = null as string | null
+  let refused = null as Message | null
   const plausible = (t: Torus) => {
     const no = implausible(t, g)
-    if (no?.size) refused = no.why
+    if (no?.size) refused = no.size
     return !no
   }
   const fit = seededFit(g, seeds, {
@@ -112,8 +116,8 @@ export function fitTorusFromSeed(g: MeshGraph, seeds: number[], settings: FitSet
     },
   })
   if (fit) return fit
-  if (refused) throw new FitError(`Couldn't fit a torus at this point: the one found was turned down — ${refused}.`)
-  throw new FitError("Couldn't fit a torus at this point — try clicking on the middle of a round or a bend.")
+  if (refused) throw new FitError(msg('fit.torus.atPoint.refused', { why: refused }))
+  throw new FitError(msg('fit.torus.atPoint'))
 }
 
 /** Best-fit torus on a hand-painted selection: the marked points as given,
@@ -123,9 +127,9 @@ export function fitTorusOnSelection(g: MeshGraph, selection: Uint32Array, settin
   const cand = ransacTorus(g.positions, g.normals, selection, { seed: selection[0] ?? 1 })
   const fin = cand ? fitTorusClipped(g.positions, selection, settings.sigma, cand.torus) : null
   const no = fin ? implausible(fin.torus, g) : null
-  if (no?.size) throw new FitError(`Couldn't fit a torus to the marked surface: ${no.why}.`)
+  if (no?.size) throw new FitError(msg('fit.torus.marked.refused', { why: no.size }))
   if (!fin || no) {
-    throw new FitError("Couldn't fit a torus to the marked surface — it has to curve two ways, like a fillet's round or a bend. Mark more of it.")
+    throw new FitError(msg('fit.torus.marked'))
   }
   return output(g, fin.torus, fin, selection)
 }

@@ -47,24 +47,61 @@ function liftSpline(frame: SectionFrame, e: SketchSpline, t0?: number, t1?: numb
 }
 
 /** Every drawn piece of a sketch — lines, arcs, circles, splines, not
- *  construction — lifted into the part, for a sheet: the pieces as they
- *  stand, no region needed, an open chain as good as a closed one. */
-export function sketchPieces(sketch: Pick<SketchFeature, 'frame' | 'sketch'>): LoopPiece[] {
-  const out: LoopPiece[] = []
+ *  construction — lifted into the part, for a sheet: no region needed, an
+ *  open chain as good as a closed one. In chains, each run end to end from
+ *  piece to piece as a wire must be: the kernel builds a wire from its
+ *  edges in the order given and leaves out, unsaid, an edge that does not
+ *  meet the run so far — a piece refitted or retyped, stored after the
+ *  rest, lost its face so (33_underRider). A chain ends where no piece
+ *  meets it or where three meet; pieces apart, or branching, are chains of
+ *  their own, each its own run of faces. A circle and a closed spline are
+ *  a chain each. Each piece carries the sketch piece it came from. */
+export function sketchChains(sketch: Pick<SketchFeature, 'frame' | 'sketch'>): LoopPiece[][] {
+  const chains: LoopPiece[][] = []
+  const open: (SketchLine | SketchArc | SketchSpline)[] = []
   for (const e of sketch.sketch.entities) {
     if (e.construction) continue
-    if (e.kind === 'line') out.push({ kind: 'line', a: liftPoint(sketch.frame, e.a), b: liftPoint(sketch.frame, e.b) })
-    else if (e.kind === 'circle') out.push({ kind: 'circle', center: liftPoint(sketch.frame, e.c), normal: sketch.frame.normal, radius: e.r })
-    else if (e.kind === 'spline') {
+    if (e.kind === 'circle') chains.push([{ kind: 'circle', center: liftPoint(sketch.frame, e.c), normal: sketch.frame.normal, radius: e.r, entity: e.id }])
+    else if (e.kind === 'spline' && isClosed(e)) {
       const piece = liftSpline(sketch.frame, e)
-      if (piece) out.push(piece)
-    }
-    else if (e.kind === 'arc') {
-      const at = (angle: number): [number, number] => [e.c[0] + e.r * Math.cos(angle), e.c[1] + e.r * Math.sin(angle)]
-      out.push({ kind: 'arc', a: liftPoint(sketch.frame, at(e.start)), m: liftPoint(sketch.frame, at(e.start + e.sweep / 2)), b: liftPoint(sketch.frame, at(e.start + e.sweep)) })
-    }
+      if (piece) chains.push([{ ...piece, entity: e.id }])
+    } else if (e.kind === 'line' || e.kind === 'arc' || e.kind === 'spline') open.push(e)
   }
-  return out
+  type End = { piece: number; end: 'a' | 'b'; at: Vec2 }
+  const ends: End[] = open.flatMap((e, i) => (['a', 'b'] as const).map((end) => ({ piece: i, end, at: anchorPoint(e, end) })))
+  const partners = (p: End) => ends.filter((q) => q.piece !== p.piece && Math.hypot(q.at[0] - p.at[0], q.at[1] - p.at[1]) <= TOUCH_MM)
+  // The end a chain runs on to from p: the one other end there, when p is
+  // the one there for it too — none at a loose end or where three meet.
+  const onFrom = (p: End): End | null => {
+    const there = partners(p)
+    return there.length === 1 && partners(there[0]).length === 1 ? there[0] : null
+  }
+  const endOf = (piece: number, end: 'a' | 'b') => ends[piece * 2 + (end === 'a' ? 0 : 1)]
+  const used = new Set<number>()
+  const lift = (p: Vec2) => liftPoint(sketch.frame, p)
+  // The piece run from the end it is come to.
+  const run = (e: SketchLine | SketchArc | SketchSpline, from: 'a' | 'b'): LoopPiece | null => {
+    const to = from === 'a' ? 'b' : 'a'
+    if (e.kind === 'line') return { kind: 'line', a: lift(anchorPoint(e, from)), b: lift(anchorPoint(e, to)), entity: e.id }
+    if (e.kind === 'arc') return { kind: 'arc', a: lift(anchorPoint(e, from)), m: lift(arcPoint(e, e.start + e.sweep / 2)), b: lift(anchorPoint(e, to)), entity: e.id }
+    const end = splineEnd(splineCurve(e))
+    const piece = from === 'a' ? liftSpline(sketch.frame, e, 0, end) : liftSpline(sketch.frame, e, end, 0)
+    return piece ? { ...piece, entity: e.id } : null
+  }
+  const walk = (start: End) => {
+    const out: LoopPiece[] = []
+    for (let at: End | null = start; at && !used.has(at.piece); ) {
+      used.add(at.piece)
+      const piece = run(open[at.piece], at.end)
+      if (piece) out.push(piece)
+      at = onFrom(endOf(at.piece, at.end === 'a' ? 'b' : 'a'))
+    }
+    if (out.length > 0) chains.push(out)
+  }
+  // Open chains from an end that runs on to nothing, then the closed loops.
+  for (const p of ends) if (!used.has(p.piece) && onFrom(p) === null) walk(p)
+  for (const p of ends) if (!used.has(p.piece)) walk(p)
+  return chains
 }
 
 /** The rigid map that carries a sketch from one frame to another: a point

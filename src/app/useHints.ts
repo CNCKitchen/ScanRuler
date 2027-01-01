@@ -15,6 +15,7 @@ import { useFlat } from '../state/flatStore'
 import { plugins } from '../plugins/registry'
 import type { WorkspaceTab } from '../plugins/api'
 import { useCommandActivity } from '../commands/activity'
+import type { Words } from '../i18n'
 
 /** The ladder's answer for the workspace on screen, already silenced where it
  *  has no business speaking. Every field is a primitive or a boolean, so the
@@ -129,7 +130,7 @@ export function hintNow(): HintResult {
  *  the workspace has been carried through. */
 interface Ladder {
   active: string | null
-  text: string | null
+  text: Words | null
   done: boolean
 }
 
@@ -166,7 +167,7 @@ export function usePulse(target: string): boolean {
  *  App's alone, and called exactly once, under the HintsProvider: this is also
  *  where a workspace is recorded as carried through, which is what eventually
  *  retires its ring. */
-export function useHintChip(): string | null {
+export function useHintChip(): Words | null {
   const { text, done } = useContext(LadderContext)
   const workspace = useShell((s) => s.workspace)
   const markRun = useHintPrefs((s) => s.markRun)

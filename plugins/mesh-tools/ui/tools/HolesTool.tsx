@@ -7,7 +7,8 @@ import { InfoDot } from '../../../../src/ui/InfoDot'
 import { NumberField } from '../../../../src/ui/NumberField'
 import { useMeshTools } from '../../state/meshStore'
 import { SurveyWait } from '../SurveyWait'
-import { count, typedLen } from '../meshFormat'
+import { typedLen } from '../meshFormat'
+import { useT } from '../../useT'
 
 export function HolesTool({ ready, busy, onFill }: { ready: boolean; busy: boolean; onFill: () => void }) {
   const holeSize = useMeshTools((s) => s.holeSize)
@@ -19,34 +20,21 @@ export function HolesTool({ ready, busy, onFill }: { ready: boolean; busy: boole
   const len = useLength()
   // A count for another size than the one in the field is on its way out.
   const s = survey && survey.maxSize === holeSize ? survey : null
-  const holes = (n: number) => `${count(n)} hole${n === 1 ? '' : 's'}`
+  const t = useT()
 
   return (
     <div className="group" data-test="holes-tool">
       <div className="sec-head">
-        Fill holes
-        <InfoDot title="Filling holes">
-          <p>
-            A scanner leaves holes where it could not see: the bottom of a blind bore, the inside of
-            a sharp corner, a shiny spot, the pin the part stood on. Every rim smaller across than
-            the size below is a hole, marked on the part in orange and ringed; larger rims — the
-            scan's own open border, a hole too big to guess across — are drawn faint and left open.
-          </p>
-          <p>
-            Each hole is closed with the patch across it that bends least, given points as dense as
-            the scan around it, and smoothed: <b>Curved</b> carries the surface's curvature across
-            the hole, so a patch on a ball bulges with the ball; <b>Flat</b> lays the tightest patch
-            across the rim, flat wherever the rim is. The scan's own points stay where they are.
-          </p>
-          <p>
-            A filled patch is a guess at what the scanner did not see — the deviation and thickness
-            maps read it like any other surface. <b>Ctrl+Z</b> opens the holes again.
-          </p>
+        {t('mesh.holes.name')}
+        <InfoDot title={t('mesh.holes.info.title')}>
+          <p>{t('mesh.holes.info.what')}</p>
+          <p>{t.rich('mesh.holes.info.how')}</p>
+          <p>{t.rich('mesh.holes.info.guess')}</p>
         </InfoDot>
       </div>
 
       <NumberField
-        label="Holes up to"
+        label={t('mesh.holes.size')}
         testId="holes-size"
         value={holeSize}
         step={0.5}
@@ -54,12 +42,12 @@ export function HolesTool({ ready, busy, onFill }: { ready: boolean; busy: boole
         kind="length"
         disabled={busy}
         onCommit={setHoleSize}
-        hint="A rim whose longest span is less than this is a hole to fill. It starts at a twentieth of the part's size."
+        hint={t('mesh.holes.size.hint')}
       />
 
       <div className="field">
-        <span>Patch</span>
-        <div className="moderow" role="radiogroup" aria-label="Patch shape">
+        <span>{t('mesh.holes.patch')}</span>
+        <div className="moderow" role="radiogroup" aria-label={t('mesh.holes.patch.label')}>
           {(['curved', 'flat'] as const).map((mode) => (
             <button
               key={mode}
@@ -69,45 +57,40 @@ export function HolesTool({ ready, busy, onFill }: { ready: boolean; busy: boole
               data-test={`fill-${mode}`}
               disabled={busy}
               onClick={() => setFillMode(mode)}
-              title={
-                mode === 'curved'
-                  ? 'Carry the surface’s curvature across the hole'
-                  : 'The tightest patch across the rim — flat where the rim is'
-              }
+              title={t(`mesh.holes.patch.${mode}.title`)}
             >
-              {mode === 'curved' ? 'Curved' : 'Flat'}
+              {t(`mesh.holes.patch.${mode}`)}
             </button>
           ))}
         </div>
       </div>
 
-      {ready && !s && <SurveyWait looking="Looking for holes…" />}
+      {ready && !s && <SurveyWait looking={t('mesh.holes.looking')} />}
       {s && (
         <>
           <div className="kv" data-test="holes-rims">
-            <span className="name">Open rims in the scan</span>
-            <b>{count(s.rims)}</b>
+            <span className="name">{t('mesh.holes.rims')}</span>
+            <b>{t('number.count', { n: s.rims })}</b>
           </div>
           <div className="kv" data-test="holes-count">
-            <span className="name">Holes, under {typedLen(s.maxSize, len.units)}</span>
-            <b>{count(s.holes)}</b>
+            <span className="name">{t('mesh.holes.count', { size: typedLen(s.maxSize, len.units) })}</span>
+            <b>{t('number.count', { n: s.holes })}</b>
           </div>
           {s.holes > 0 && (
             <p className="hint" data-test="holes-gap">
-              Marked on the part in orange, each in a ring — click a ring to fill just that hole.
-              The largest is{' '}
-              {len.fmt(s.largestHole!, 2)} across
-              {s.smallestOpen !== null ? `, the smallest rim left open ${len.fmt(s.smallestOpen, 2)}` : ''}.
+              {s.smallestOpen !== null
+                ? t('mesh.holes.gap.open', { largest: len.fmt(s.largestHole!, 2), smallest: len.fmt(s.smallestOpen, 2) })
+                : t('mesh.holes.gap', { largest: len.fmt(s.largestHole!, 2) })}
             </p>
           )}
           {s.rims === 0 && (
             <p className="hint" data-test="holes-closed">
-              The scan is closed — it has no open edge anywhere.
+              {t('mesh.holes.closed')}
             </p>
           )}
           {s.rims > 0 && s.holes === 0 && (
             <p className="hint" data-test="holes-none">
-              No rim is smaller than that — the smallest is {len.fmt(s.smallestOpen!, 2)} across.
+              {t('mesh.holes.none', { smallest: len.fmt(s.smallestOpen!, 2) })}
             </p>
           )}
         </>
@@ -123,12 +106,12 @@ export function HolesTool({ ready, busy, onFill }: { ready: boolean; busy: boole
         {editing ? (
           <>
             <span className="spinner" />
-            Filling…
+            {t('mesh.holes.filling')}
           </>
         ) : s && s.holes > 0 ? (
-          `Fill ${holes(s.holes)}`
+          t('mesh.holes.fill.n', { n: s.holes })
         ) : (
-          'Fill'
+          t('mesh.holes.fill')
         )}
       </button>
     </div>

@@ -7,7 +7,8 @@
 
 import { creationMethod } from '../core/elements/construct'
 import { roleOf } from '../core/elements/refs'
-import { worldPlaneName, type SectionPlaneRef, type WorldAxis } from '../core/section/frame'
+import type { SectionPlaneRef, WorldAxis } from '../core/section/frame'
+import { msg, type Message } from '../i18n'
 import type { Draft } from './elementModel'
 import { basePlaneAxis, basePlaneIdOf } from './originStore'
 
@@ -18,7 +19,7 @@ export interface OriginPick {
   /** Whether the plane already stands in what is being made. */
   picked(axis: WorldAxis): boolean
   /** What the click does, in a few words, for the row's title. */
-  title(axis: WorldAxis): string
+  title(axis: WorldAxis): Message
   pick(axis: WorldAxis): void
 }
 
@@ -58,8 +59,8 @@ export function originPickOf(
       picked: (axis) => usedSlot(axis) >= 0,
       title: (axis) =>
         usedSlot(axis) >= 0
-          ? `Take the ${worldPlaneName(axis)} out of ${method.slots[usedSlot(axis)].label}`
-          : `Take the ${worldPlaneName(axis)} as ${method.slots[slot].label}`,
+          ? msg('origin.pick.takeOut', { plane: msg(`plane.${axis}`), slot: method.slots[usedSlot(axis)].label })
+          : msg('origin.pick.takeAs', { plane: msg(`plane.${axis}`), slot: method.slots[slot].label }),
       pick: (axis) => {
         const used = usedSlot(axis)
         if (used >= 0) act.setDraftRef(used, null)
@@ -71,7 +72,7 @@ export function originPickOf(
     return {
       takes: () => true,
       picked: (axis) => sectionDraft.ref === axis,
-      title: (axis) => (sectionDraft.ref === axis ? `Let the ${worldPlaneName(axis)} go` : `Cut along the ${worldPlaneName(axis)}`),
+      title: (axis) => msg(sectionDraft.ref === axis ? 'origin.pick.letGo' : 'origin.pick.cutAlong', { plane: msg(`plane.${axis}`) }),
       pick: (axis) => act.setSectionDraftRef(sectionDraft.ref === axis ? null : axis),
     }
   }

@@ -216,17 +216,17 @@ export function guideRefusal(kind: string, g: FitGuide, seen: GuideSeen[]): stri
   const range = g.radius
     ? `${g.radius.min !== undefined ? `R${g.radius.min}` : ''}–${g.radius.max !== undefined ? `R${g.radius.max}` : ''}`
     : ''
-  const found = [...new Map(seen.map((s) => [`${s.radius.toFixed(2)} ${s.why}`, s])).values()]
+  const found = [...new Map(seen.map((s) => [`${s.radius.toFixed(2)} ${s.why}`, s])).values()] // i18n-ok: an agent's terms
     .sort((a, b) => Number(!radiusInRange(g, a.radius)) - Number(!radiusInRange(g, b.radius)))
     .slice(0, 3)
   const fixed = (v: readonly number[], d: number) => `[${v.map((x) => +x.toFixed(d)).join(', ')}]`
   const seenAs = (s: GuideSeen) =>
     s.axis && s.center
-      ? `R${s.radius.toFixed(2)} (axis off by ${s.offDeg?.toFixed(1)}°: axis ${fixed(s.axis, 3)} through ${fixed(s.center, 2)}, ${s.inliers} points)`
+      ? `R${s.radius.toFixed(2)} (axis off by ${s.offDeg?.toFixed(1)}°: axis ${fixed(s.axis, 3)} through ${fixed(s.center, 2)}, ${s.inliers} points)` // i18n-ok: a guided search is an agent's, and so are its words
       : `R${s.radius.toFixed(2)} (${s.why})`
-  const said = found.length ? ` Found ${found.map(seenAs).join(', ')}.` : ''
-  const offAxis = found.some((s) => s.axis) ? ' If that is the surface, give that axis or drop axis.' : ''
-  return `No ${kind} there within the guide${range ? ` (radius ${range})` : ''}.${said}${offAxis} Seed on the surface itself, widen radius, or check side${g.within ? ' and within' : ''}.`
+  const said = found.length ? ` Found ${found.map(seenAs).join(', ')}.` : '' // i18n-ok: a guided search is an agent's, and so are its words
+  const offAxis = found.some((s) => s.axis) ? ' If that is the surface, give that axis or drop axis.' : '' // i18n-ok: a guided search is an agent's, and so are its words
+  return `No ${kind} there within the guide${range ? ` (radius ${range})` : ''}.${said}${offAxis} Seed on the surface itself, widen radius, or check side${g.within ? ' and within' : ''}.` // i18n-ok: a guided search is an agent's, and so are its words
 }
 
 /** A size the guided search saw and turned down, and why — for a round
@@ -247,7 +247,7 @@ export function axisOff(g: FitGuide, radius: number, axis: Vec3, center: Vec3, i
   const l = Math.hypot(axis[0], axis[1], axis[2]) || 1
   const a: Vec3 = [axis[0] / l, axis[1] / l, axis[2] / l]
   const cos = u ? Math.min(1, Math.abs(u[0] * a[0] + u[1] * a[1] + u[2] * a[2])) : 1
-  return { radius, why: 'axis off', axis: a, center, offDeg: (Math.acos(cos) * 180) / Math.PI, inliers }
+  return { radius, why: 'axis off', axis: a, center, offDeg: (Math.acos(cos) * 180) / Math.PI, inliers } // i18n-ok: an agent's terms
 }
 
 /**
@@ -332,7 +332,7 @@ export function judgeRound(
 ): GuideSeen | null {
   if (!radiusInRange(guide, radius, rough)) return { radius, why: 'size' }
   if (guide.side && sideShare(graph, inliers, guide.side, outward) < 0.6) {
-    return { radius, why: guide.side === 'inside' ? 'an outside' : 'an inside' }
+    return { radius, why: guide.side === 'inside' ? 'an outside' : 'an inside' } // i18n-ok: an agent's terms
   }
   return null
 }

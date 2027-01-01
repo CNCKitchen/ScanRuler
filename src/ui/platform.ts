@@ -20,3 +20,24 @@ export const modLabel = isMac ? '⌘' : 'Ctrl'
  *  that adds or takes away asks this, never `ctrlKey` alone. */
 export const modHeld = (e?: { ctrlKey?: boolean; metaKey?: boolean } | null): boolean =>
   !!(e && (e.ctrlKey || e.metaKey))
+
+/** Whether this is an iPhone or iPad. An iPad's browser says it is a Mac;
+ *  its touch screen tells it apart, which no Mac has. */
+export function isTouchApple(nav: { platform?: string; userAgent?: string; maxTouchPoints?: number }): boolean {
+  if (/iPhone|iPad|iPod/.test(`${nav.platform ?? ''} ${nav.userAgent ?? ''}`)) return true
+  return /^Mac/.test(nav.platform ?? '') && (nav.maxTouchPoints ?? 0) > 1
+}
+
+const onTouchApple = typeof navigator !== 'undefined' && isTouchApple(navigator)
+
+/** The extensions iOS has a file type for, and so can filter by. */
+const IOS_KNOWN = /^\.(png|jpe?g|pdf)$/
+
+/** What a file input's `accept` should say here. iOS turns every extension
+ *  into one of the system's file types and greys out the files it has none
+ *  for — an STL, a PLY, a project — so a list that names such a file is left
+ *  out there and every file can be picked. Whatever opens the file checks
+ *  its name anyway, as it does for a dropped one. */
+export function pickerAccept(accept: string, touchApple = onTouchApple): string | undefined {
+  return touchApple && !accept.split(',').every((e) => IOS_KNOWN.test(e)) ? undefined : accept
+}

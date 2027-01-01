@@ -8,14 +8,11 @@ import { InfoDot } from '../../../../src/ui/InfoDot'
 import { NumberField } from '../../../../src/ui/NumberField'
 import type { ThickenSide } from '../../core/offset'
 import { shellModeOf, useMeshTools } from '../../state/meshStore'
-import { count, typedLen } from '../meshFormat'
+import { typedLen } from '../meshFormat'
+import { useT } from '../../useT'
 import { SurveyWait } from '../SurveyWait'
 
-const SIDES: { id: ThickenSide; label: string; title: string }[] = [
-  { id: 'in', label: 'Inward', title: 'The wall grows behind the surface — the scanned surface stays the outside' },
-  { id: 'out', label: 'Outward', title: 'The wall grows in front of the surface — the scanned surface becomes the inside' },
-  { id: 'both', label: 'Both sides', title: 'Half the thickness each way — the scanned surface runs down the middle of the wall' },
-]
+const SIDES: ThickenSide[] = ['in', 'out', 'both']
 
 export function ShellTool({ ready, busy, onShell }: { ready: boolean; busy: boolean; onShell: (mode: 'hollow' | 'thicken') => void }) {
   // Only what the panel reads: the whole store would render it again on
@@ -34,42 +31,23 @@ export function ShellTool({ ready, busy, onShell }: { ready: boolean; busy: bool
   const survey = m.shellSurvey
   const mode = survey ? shellModeOf(survey) : null
   const len = useLength()
-  const t = typedLen(m.shellThickness, len.units)
+  const t = useT()
+  const wall = typedLen(m.shellThickness, len.units)
   const twice = typedLen(2 * m.shellThickness, len.units)
-  const way = m.shellSide === 'out' ? 'outward' : m.shellSide === 'both' ? 'to both sides' : 'inward'
-  const n = (k: number, one: string, many: string) => `${count(k)} ${k === 1 ? one : many}`
 
   return (
     <div className="group" data-test="shell-tool">
       <div className="sec-head">
-        Shell / hollow
-        <InfoDot title="Hollowing a part, or thickening a surface">
-          <p>
-            A <b>closed</b> part is hollowed: its outside stays as scanned, and an inner wall the
-            thickness in from it all round seals a cavity — what a resin print is hollowed with.
-            The inner wall is built from the part's distance field, not by moving the scan in:
-            where the part is thinner than twice the wall it simply stays solid, and the wall never
-            comes nearer the outside than the thickness. It is smoother and lighter than the scan,
-            needing none of its detail. The cavity is sealed; open it with <b>Boolean</b> or{' '}
-            <b>Cut</b> if it should drain.
-          </p>
-          <p>
-            An <b>open</b> surface — one side of a part, a sheet — is thickened into a solid: a
-            second skin the thickness from it, <b>inward</b> (the scanned surface stays the
-            outside), <b>outward</b> or half to <b>both sides</b>, and a wall round every rim
-            joining the two.
-          </p>
-          <p>
-            A part closed but for a few small holes — no larger than Fill holes would fill — is
-            asked to have them filled first, so it can be hollowed; thickened as it is, it would
-            come out with a wall round every hole. <b>Cut</b> shows the inside without cutting.{' '}
-            <b>Ctrl+Z</b> puts the part back.
-          </p>
+        {t('mesh.shell.title')}
+        <InfoDot title={t('mesh.shell.info.title')}>
+          <p>{t.rich('mesh.shell.info.closed')}</p>
+          <p>{t.rich('mesh.shell.info.open')}</p>
+          <p>{t.rich('mesh.shell.info.holes')}</p>
         </InfoDot>
       </div>
 
       <NumberField
-        label={mode === 'hollow' ? 'Wall' : 'Thickness'}
+        label={t(mode === 'hollow' ? 'mesh.shell.wall' : 'mesh.shell.thickness')}
         testId="shell-thickness"
         value={m.shellThickness}
         step={0.5}
@@ -77,57 +55,53 @@ export function ShellTool({ ready, busy, onShell }: { ready: boolean; busy: bool
         kind="length"
         disabled={busy}
         onCommit={m.setShellThickness}
-        hint={`The wall left round the cavity of a hollowed part, or the thickness an open surface is given. It starts at a hundred-and-twenty-fifth of the part's size — ${len.fmt(2, 0)} for a part a hand's width across.`}
+        hint={t('mesh.shell.thickness.hint', { example: len.fmt(2, 0) })}
       />
 
       {mode !== null && mode !== 'hollow' && (
-        <div className="moderow shell-sides" role="radiogroup" aria-label="Which way to thicken">
-          {SIDES.map((x) => (
+        <div className="moderow shell-sides" role="radiogroup" aria-label={t('mesh.shell.side.label')}>
+          {SIDES.map((side) => (
             <button
-              key={x.id}
+              key={side}
               role="radio"
-              aria-checked={m.shellSide === x.id}
-              className={m.shellSide === x.id ? 'on' : undefined}
-              data-test={`shell-side-${x.id}`}
+              aria-checked={m.shellSide === side}
+              className={m.shellSide === side ? 'on' : undefined}
+              data-test={`shell-side-${side}`}
               disabled={busy}
-              onClick={() => m.setShellSide(x.id)}
-              title={x.title}
+              onClick={() => m.setShellSide(side)}
+              title={t(`mesh.shell.side.${side}.title`)}
             >
-              {x.label}
+              {t(`mesh.shell.side.${side}`)}
             </button>
           ))}
         </div>
       )}
 
-      {ready && survey === null && <SurveyWait looking="Looking at the mesh…" />}
+      {ready && survey === null && <SurveyWait looking={t('mesh.shell.looking')} />}
       {survey && mode === 'hollow' && (
         <p className="hint" data-test="shell-closed">
-          The mesh is closed, so it is hollowed: the outside stays as it is, and an inner wall {t}
-          in from it seals a cavity. Where the part is thinner than {twice} it stays solid.
-          {survey.bad > 0 ? ` ${n(survey.bad, 'edge is', 'edges are')} shared by more than two triangles — the inside is read by which way the surface faces, and may be off there.` : ''}
+          {t('mesh.shell.closed', { wall, twice })}
+          {survey.bad > 0 ? ` ${t('mesh.shell.closed.bad', { n: survey.bad })}` : ''}
         </p>
       )}
       {survey && mode === 'thicken' && (
         <p className="hint" data-test="shell-open">
-          The mesh is an open surface — {n(survey.rims, 'open rim', 'open rims')} — so it is thickened
-          into a solid: a second skin {t} {way}, and a wall round every rim.
+          {t(`mesh.shell.open.${m.shellSide}`, { n: survey.rims, thickness: wall })}
         </p>
       )}
       {survey && mode === 'holes' && (
         <p className="warnnote" data-test="shell-holes">
-          ⚠ The mesh is closed but for {n(survey.holes, 'hole', 'holes')} under {typedLen(survey.holeSize, len.units)}.
-          Hollowing needs it closed: fill {survey.holes === 1 ? 'it' : 'them'} first — or thicken it as
-          it is, with a wall round every hole.
+          {t('mesh.shell.holes', { n: survey.holes, size: typedLen(survey.holeSize, len.units) })}
         </p>
       )}
 
       {mode === 'holes' ? (
         <div className="toolrow">
-          <button data-test="shell-thicken-anyway" disabled={!ready || busy} onClick={() => onShell('thicken')} title="Thicken the surface as it is, a wall round every hole">
-            Thicken as it is
+          <button data-test="shell-thicken-anyway" disabled={!ready || busy} onClick={() => onShell('thicken')} title={t('mesh.shell.thickenAnyway.title')}>
+            {t('mesh.shell.thickenAnyway')}
           </button>
-          <button className="primary" data-test="shell-fill-first" data-confirm={1} disabled={busy} onClick={() => m.setTool('holes')} title="Go to Fill holes, to close the holes and hollow the part after">
-            Fill holes first
+          <button className="primary" data-test="shell-fill-first" data-confirm={1} disabled={busy} onClick={() => m.setTool('holes')} title={t('mesh.shell.fillFirst.title')}>
+            {t('mesh.shell.fillFirst')}
           </button>
         </div>
       ) : (
@@ -141,14 +115,14 @@ export function ShellTool({ ready, busy, onShell }: { ready: boolean; busy: bool
           {m.editing ? (
             <>
               <span className="spinner" />
-              {mode === 'hollow' ? 'Hollowing…' : 'Thickening…'}
+              {t(mode === 'hollow' ? 'mesh.shell.hollowing' : 'mesh.shell.thickening')}
             </>
           ) : mode === 'hollow' ? (
-            `Hollow with a ${t} wall`
+            t('mesh.shell.run.hollow', { wall })
           ) : mode === 'thicken' ? (
-            `Thicken ${t} ${way}`
+            t(`mesh.shell.run.thicken.${m.shellSide}`, { thickness: wall })
           ) : (
-            'Shell'
+            t('mesh.shell.run')
           )}
         </button>
       )}

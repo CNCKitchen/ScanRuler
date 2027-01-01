@@ -13,7 +13,8 @@ import { useFlat } from '../state/flatStore'
 import { usePrefs } from '../state/prefsStore'
 import { useStore } from '../state/store'
 import type { FlatScene } from '../viewer/FlatScene'
-import { EDGE_COMB_COLOR, formatCurvature, imageSourceRuns, sectionSourceRuns, sheetComb } from './curvatureCombs'
+import { EDGE_COMB_COLOR, curvatureWords, imageSourceRuns, sectionSourceRuns, sheetComb } from './curvatureCombs'
+import { useT } from '../i18n/react'
 import {
   sheetAlignment,
   sheetCalibrationPicks,
@@ -46,8 +47,10 @@ export function useFlatSceneSync({
   sheetOf: () => SheetView | null
 }) {
   const scene = () => sceneRef.current
-  // The values on the stage are written in the units shown.
+  // The values on the stage are written in the units shown, and what is
+  // said beside them in the language on screen.
   const units = usePrefs((s) => s.units)
+  const t = useT()
 
   const pushCalibration = () => scene()?.setCalibrationPicks(sheetCalibrationPicks(useFlat.getState()))
   const pushEdges = () => {
@@ -76,7 +79,7 @@ export function useFlatSceneSync({
       const chains = sheetOf()?.chains
       if (chains) source = imageSourceRuns(chains, sheetScale(s), comb.window)
     }
-    const elements = sheetElements(s, units)
+    const elements = sheetElements(s, units, t.words)
     const { source: edges, elements: curves, reach } = sheetComb(source, elements.map((e) => e.fit), comb.window, comb.scale)
     const layers = elements.map((e) => ({ runs: [] as CurvatureRun[], color: e.color }))
     for (const run of curves) layers[run.source].runs.push(run)
@@ -86,7 +89,9 @@ export function useFlatSceneSync({
     view.setCurvatureComb({
       layers,
       reach,
-      format: (r) => (inPx && r.radius !== null ? `R ${r.radius.toFixed(1)} px` : formatCurvature(r, units)),
+      label: t('flat.comb.label'),
+      // i18n-ok: a figure and its unit
+      format: (r) => (inPx && r.radius !== null ? `R ${r.radius.toFixed(1)} px` : t.words(curvatureWords(r, units))),
     })
   }
   const pushNotes = () => scene()?.setNotes(sheetNotes(useFlat.getState()))
@@ -100,7 +105,7 @@ export function useFlatSceneSync({
     const s = useFlat.getState()
     const view = scene()
     if (!view) return
-    view.setFlatElements(sheetElements(s, units))
+    view.setFlatElements(sheetElements(s, units, t.words))
     const draft = sheetDraft(s)
     view.setDraftMarks(draft.pins, draft.fit, draft.cloud, draft.color, draft.handles)
     view.setRegionMode(draft.regionMode)
@@ -191,12 +196,12 @@ export function useFlatSceneSync({
   // follows the mirror.
   const draft = useFlat((s) => s.draft)
   const mirror = useFlat((s) => s.mirror)
-  useEffect(pushElements, [elements, draft, scale, datum, mirror, units])
+  useEffect(pushElements, [elements, draft, scale, datum, mirror, units, t])
 
   const combOn = useComb((s) => s.on)
   const combWindow = useComb((s) => s.window)
   const combScale = useComb((s) => s.scale)
-  useEffect(pushComb, [combOn, combWindow, combScale, edgeVersion, showEdges, elements, draft, scale, units])
+  useEffect(pushComb, [combOn, combWindow, combScale, edgeVersion, showEdges, elements, draft, scale, units, t])
 
   // The sheet aligned to the part, mirrored, or turned on the stage — the
   // camera moves, nothing is redrawn. The alignment's direction is read at

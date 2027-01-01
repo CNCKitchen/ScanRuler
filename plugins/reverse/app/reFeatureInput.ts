@@ -149,7 +149,14 @@ function boxFields(s: ReverseSession, kind: FeatureDraftKind, input: Json, box: 
   if (has('body')) out.body = bodyOf().id
   switch (kind) {
     case 'shell':
-      if (has('faces')) out.faces = facesPicked(s, bodyOf(), input.faces as FacePickIn[])
+      if (has('faces')) {
+        const asked = input.faces as FacePickIn[]
+        out.faces = facesPicked(s, bodyOf(), asked)
+        // Every pick optional and missed would open nothing: the body
+        // closed and hollow, which no pick asked for (33_underRider).
+        if (asked.length > 0 && (out.faces as unknown[]).length === 0)
+          throw new CommandError('not_found', `None of the ${asked.length} face picks names a face of ${bodyOf().name} — every one is optional and missed, and a shell that opens nothing is closed and hollow. Pick the faces to open again (reverse.body.describe { where } shows what there is), or give faces: [] for a closed hollow body.`)
+      }
       if (has('thickness')) Object.assign(out, { thickness: input.thickness, thicknessFrom: 'typed' })
       break
     case 'fillet':

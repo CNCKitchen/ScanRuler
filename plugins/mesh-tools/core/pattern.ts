@@ -36,11 +36,23 @@
 import type { CrossSection, Manifold, ManifoldToplevel, Mat4, Mesh } from 'manifold-3d'
 import type { Vec3 } from '../../../src/core/types'
 import { symmetricEigen3 } from '../../../src/core/fit/linalg'
+import { MessageError, type Words } from '../../../src/i18n'
+import { msg } from '../words'
 import { compactEdit, type EditedMesh } from './edit'
 import { cutOutline } from './stretch'
 
 /** Why there is no solid to search: the mesh is not closed. */
-export const PATTERN_NOT_CLOSED = 'Magic extend needs a closed part. Close it first with Fill holes or Wrap.'
+export const PATTERN_NOT_CLOSED = msg('mesh.extend.error.notClosed')
+
+/** A direction's name as the panel and the status line say it. The name
+ *  itself — "X", "axis 30° to X" — is how the store, a project file and an
+ *  agent's commands tell the directions apart, and stays as it is made. */
+export function patternAxisWords(name: string): Words {
+  const off = /^axis (\d+)° to (.+)$/.exec(name)
+  if (off) return msg('mesh.extend.axis.off', { angle: off[1], axis: off[2] })
+  const nth = /^axis (\d+)$/.exec(name)
+  return nth ? msg('mesh.extend.axis.n', { no: nth[1] }) : name
+}
 
 /** A direction to search along: positions along it are measured from
  *  `origin`. `dir` need not be of unit length. */
@@ -85,7 +97,7 @@ export interface PatternSurvey {
   volume: number
 }
 
-export type PatternProgress = (text: string, fraction: number) => void
+export type PatternProgress = (text: Words, fraction: number) => void
 
 /** An edit along a found direction: `count` units put in at the cut —
  *  negative, taken out. */
@@ -357,7 +369,7 @@ export function solidOf(wasm: ManifoldToplevel, positions: Float32Array, indices
     // by four triangles, which Manifold would stitch its own way.
     const shells = shellsOf(positions, indices, vertexCount)
     const whole = shells ? tryManifold(wasm, numbered(positions, shells.corner.length, (c) => shells.corner[c]), shells.triVerts) : null
-    if (!whole) throw new Error(PATTERN_NOT_CLOSED)
+    if (!whole) throw new MessageError(PATTERN_NOT_CLOSED)
     keep(whole)
     const pieces = whole.decompose().map(keep)
     let bodies: Manifold[] = []
@@ -372,10 +384,10 @@ export function solidOf(wasm: ManifoldToplevel, positions: Float32Array, indices
       bodies = pockets
       pockets = []
     }
-    if (bodies.length === 0) throw new Error(PATTERN_NOT_CLOSED)
+    if (bodies.length === 0) throw new MessageError(PATTERN_NOT_CLOSED)
     let solid = bodies.length === 1 ? bodies[0] : keep(wasm.Manifold.union(bodies))
     if (pockets.length > 0) solid = keep(solid.subtract(pockets.length === 1 ? pockets[0] : keep(wasm.Manifold.union(pockets))))
-    if (solid.status() !== 'NoError' || solid.isEmpty()) throw new Error(PATTERN_NOT_CLOSED)
+    if (solid.status() !== 'NoError' || solid.isEmpty()) throw new MessageError(PATTERN_NOT_CLOSED)
     made.splice(made.indexOf(solid), 1)
     return solid
   } finally {
@@ -462,6 +474,7 @@ export function principalAxes(mesh: Mesh, axes: readonly PatternAxis[]): Pattern
     // Pointing the way the nearest axis does.
     if (axes.length > 0 && dot3(e, axes[nearest].dir) < 0) e = [-e[0], -e[1], -e[2]]
     const angle = Math.round(Math.acos(Math.min(1, nearestCos)) / DEG)
+    // i18n-ok: the direction's id, which the store, a project and an agent name it by — patternAxisWords says it on screen
     out.push({ name: axes.length > 0 ? `axis ${angle}° to ${axes[nearest].name}` : `axis ${i + 1}`, origin: [0, 0, 0], dir: e })
   }
   return out
@@ -821,7 +834,7 @@ export function surveyPattern(solid: Manifold, axes: readonly PatternAxis[], pro
   const made: Manifold[] = []
   const sections: CrossSection[] = []
   let done = 0.1
-  const say = (text: string, fraction: number) => {
+  const say = (text: Words, fraction: number) => {
     done = Math.max(done, Math.min(1, fraction))
     progress(text, done)
   }
@@ -874,7 +887,7 @@ export function surveyPattern(solid: Manifold, axes: readonly PatternAxis[], pro
         const box = cs.bounds()
         S.span[i] = S.area[i] > 0 ? box.max[0] - box.min[0] + (box.max[1] - box.min[1]) : 0
         S.loops[i] = cs.numContour()
-        if (i % 32 === 31) say(`Reading the part along ${axis.name}…`, base + (sliceShare * (i + 1)) / n)
+        if (i % 32 === 31) say(msg('mesh.extend.progress.reading', { axis: patternAxisWords(axis.name) }), base + (sliceShare * (i + 1)) / n)
       }
       S.sections = sections.slice(first)
       base += sliceShare
@@ -882,7 +895,7 @@ export function surveyPattern(solid: Manifold, axes: readonly PatternAxis[], pro
       // The pitch: of the candidates that prove out, the one whose run is
       // longest — so a multiple, which runs shorter, does not take the
       // place of the pitch itself.
-      say(`Checking the pitch along ${axis.name}…`, base)
+      say(msg('mesh.extend.progress.pitch', { axis: patternAxisWords(axis.name) }), base)
       const candidates = candidateShifts(S)
       let chosen: { pitch: number; runLength: number } | null = null
       for (const c of candidates) {
@@ -893,15 +906,15 @@ export function surveyPattern(solid: Manifold, axes: readonly PatternAxis[], pro
       }
       const proved = chosen ? proveRepeat(S, chosen.pitch, empty) : null
       base += share
-      say(`Choosing where to cut along ${axis.name}…`, base)
+      say(msg('mesh.extend.progress.cut', { axis: patternAxisWords(axis.name) }), base)
       if (proved) found.push(placeCut(S, proved, empty))
       base += cutShare
-      say(`Choosing where to cut along ${axis.name}…`, base)
+      say(msg('mesh.extend.progress.cut', { axis: patternAxisWords(axis.name) }), base)
       for (const cs of S.sections) cs.delete()
       sections.length = first
     }
     found.sort((a, b) => b.repeat.to - b.repeat.from - (a.repeat.to - a.repeat.from))
-    say('Choosing where to cut…', 1)
+    say(msg('mesh.extend.progress.cut.done'), 1)
     return { searched: all.map((a) => a.name), found, volume: solid.volume() }
   } finally {
     for (const cs of sections) cs.delete()
@@ -999,7 +1012,7 @@ export function extendPattern(
   settings: PatternSettings,
 ): PatternResult {
   const { pitch: p, cut: c, count } = settings
-  if (!Number.isInteger(count) || count === 0) throw new Error('Choose how many units to put in or take out.')
+  if (!Number.isInteger(count) || count === 0) throw new MessageError(msg('mesh.extend.error.count'))
   if (!(p > 0)) throw new Error('The pitch has to be more than zero.')
   const d = unit(settings.dir)
   const o = settings.origin
@@ -1017,7 +1030,7 @@ export function extendPattern(
     const box = rotated.boundingBox()
     const extent = { min: box.min[2], max: box.max[2] }
     const n = Math.abs(count)
-    if (!(c > extent.min && c + (count > 0 ? p : n * p) < extent.max)) throw new Error('The cut lies off the part, or the units reach past its end.')
+    if (!(c > extent.min && c + (count > 0 ? p : n * p) < extent.max)) throw new MessageError(msg('mesh.extend.error.cutOff'))
     const below = (a: number) => keep(solid.trimByPlane(neg, -level(a)))
     const above = (a: number) => keep(solid.trimByPlane(d, level(a)))
     const pieces: Manifold[] = []
@@ -1037,7 +1050,7 @@ export function extendPattern(
       joints = [c]
     }
     const result = keep(wasm.Manifold.union(pieces))
-    if (result.status() !== 'NoError' || result.isEmpty()) throw new Error(`The part could not be put together again (${result.status()}).`)
+    if (result.status() !== 'NoError' || result.isEmpty()) throw new MessageError(msg('mesh.extend.error.rejoin', { why: result.status() }))
     const parts = result.decompose()
     const pieceCount = parts.length
     for (const part of parts) part.delete()

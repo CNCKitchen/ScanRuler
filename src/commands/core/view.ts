@@ -7,6 +7,7 @@
 // for the session to settle and the viewport to draw it first — what a
 // workspace puts on the stage follows its stores a frame or two behind.
 
+import { english } from '../../i18n'
 import { exportStem } from '../../app/exports'
 import { round4, roundTo } from '../../core/round'
 import { canCutAlong, isWorldAxis, tiltOf, worldPlaneName, type SectionRef } from '../../core/section/frame'
@@ -463,7 +464,7 @@ export function describeMapPainted(painted: MapPainted): Record<string, unknown>
   const onReference = d.source === 'reference' && d.mapOn === 'reference'
   const unfit = (what: string) => `the map’s readings are not one a vertex of the ${what}, so it was left unpainted — deviation.measure measures it again.`
   if (onReference) {
-    if (d.referenceStatus !== 'ready') return none(`the map on the reference is not measured${d.alignMessage ? ` (${d.alignMessage})` : ''} — deviation.settings { on: "reference" } measures it.`)
+    if (d.referenceStatus !== 'ready') return none(`the map on the reference is not measured${d.alignMessage ? ` (${english(d.alignMessage)})` : ''} — deviation.settings { on: "reference" } measures it.`)
     if (!d.showNominal) return none('the map is on the reference, which is put away — show: { reference: true }, or deviation.settings { on: "scan" }.')
     if (d.split) return none('the view is split, the reference in a viewport of its own, which the picture leaves out — the map on it is not in this one.')
     if (painted.reference === 'unfit') return none(unfit('reference'))

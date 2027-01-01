@@ -6,6 +6,7 @@
 
 import type { CircleFit, Vec3 } from '../types'
 import { fitCircle2d } from './circle2d'
+import { msg } from '../../i18n'
 import { FitError } from './errors'
 import { orthoBasis, symmetricEigen3 } from './linalg'
 import { minimumZone } from './minZone'
@@ -23,7 +24,7 @@ import { minimumZone } from './minZone'
  */
 export function circleFromPoints(points: Vec3[]): CircleFit {
   const n = points.length
-  if (n < 3) throw new FitError('A circle needs at least three points.')
+  if (n < 3) throw new FitError(msg('fit.circle.three'))
 
   // Centroid and covariance — the TLS plane normal is the direction the
   // points scatter least along.
@@ -50,12 +51,12 @@ export function circleFromPoints(points: Vec3[]): CircleFit {
     czz += z * z
     spread = Math.max(spread, x * x + y * y + z * z)
   }
-  if (!(spread > 0)) throw new FitError('The points coincide — they do not define a circle.')
+  if (!(spread > 0)) throw new FitError(msg('fit.circle.coincide'))
   const { values, vectors } = symmetricEigen3([cxx, cxy, cxz, cxy, cyy, cyz, cxz, cyz, czz])
   // Points on a line scatter along one direction only — the two smaller
   // eigenvalues both vanish and no plane (or circle) is defined.
   if (!(values[1] > 1e-10 * spread)) {
-    throw new FitError('The points lie on a line — they do not define a circle.')
+    throw new FitError(msg('fit.circle.onLine'))
   }
   let normal = vectors[0]
   const [u, v] = orthoBasis(normal)
@@ -75,7 +76,7 @@ export function circleFromPoints(points: Vec3[]): CircleFit {
 
   // The circle itself is the shared 2D kernel's job.
   const fit2d = fitCircle2d(pu, pv)
-  if (!fit2d) throw new FitError("Couldn't fit a circle through these points.")
+  if (!fit2d) throw new FitError(msg('fit.circle.failed'))
   const { cu, cv, r } = fit2d
 
   // Which way the normal points is arbitrary for a TLS plane; pick the same

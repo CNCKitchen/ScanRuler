@@ -4,6 +4,7 @@
 // tools in hand, the counts and notes. The state and its actions are
 // flatStore's, which re-exports these.
 
+import type { Words } from '../i18n'
 import { FitError } from '../core/fit/errors'
 import { flatMethod } from '../core/flat/construct'
 import type { FlatDatum } from '../core/flat/datum'
@@ -56,7 +57,7 @@ export interface FlatDraft {
   closed: boolean
   refs: (number | null)[]
   fit: FlatFit | null
-  error: string | null
+  error: Words | null
   editId?: number
   /** The name as typed while editing; blank keeps the old one. */
   name?: string
@@ -215,7 +216,7 @@ export function evaluateDraft(
   draft: Pick<FlatDraft, 'kind' | 'method' | 'picks' | 'tangents' | 'closed' | 'refs'>,
   elements: readonly FlatElement[],
   pxPerMm: PixelsPerMm | null,
-): { fit: FlatFit | null; error: string | null } {
+): { fit: FlatFit | null; error: Words | null } {
   const m = flatMethod(draft.method)
   try {
     if (m.mode !== 'construct') {
@@ -235,7 +236,7 @@ export function evaluateDraft(
       error: null,
     }
   } catch (e) {
-    if (e instanceof FitError) return { fit: null, error: e.message }
+    if (e instanceof FitError) return { fit: null, error: e.words }
     throw e
   }
 }

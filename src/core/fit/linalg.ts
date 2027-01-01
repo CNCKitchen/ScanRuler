@@ -299,3 +299,54 @@ export function rmsOver(positions: Float32Array, idx: ArrayLike<number>, residua
   }
   return m === 0 ? Infinity : Math.sqrt(sumSq / m)
 }
+
+/**
+ * The k-th smallest of the first `n` numbers of `a` (0 for the least): what
+ * sorting them and reading a[k] gives, found without putting all of them in
+ * order. `a` is moved about in place. None of the numbers may be NaN.
+ */
+export function kthSmallest(a: Float64Array, k: number, n = a.length): number {
+  let lo = 0
+  let hi = n - 1
+  while (hi > lo) {
+    if (hi - lo < 12) {
+      for (let i = lo + 1; i <= hi; i++) {
+        const x = a[i]
+        let j = i - 1
+        while (j >= lo && a[j] > x) {
+          a[j + 1] = a[j]
+          j--
+        }
+        a[j + 1] = x
+      }
+      break
+    }
+    // Split about the middle of the first, the middle and the last.
+    const mid = (lo + hi) >> 1
+    if (a[mid] < a[lo]) swap(a, lo, mid)
+    if (a[hi] < a[lo]) swap(a, lo, hi)
+    if (a[hi] < a[mid]) swap(a, mid, hi)
+    const p = a[mid]
+    let i = lo
+    let j = hi
+    while (i <= j) {
+      while (a[i] < p) i++
+      while (a[j] > p) j--
+      if (i <= j) {
+        swap(a, i, j)
+        i++
+        j--
+      }
+    }
+    if (k <= j) hi = j
+    else if (k >= i) lo = i
+    else break
+  }
+  return a[k]
+}
+
+function swap(a: Float64Array, i: number, j: number): void {
+  const t = a[i]
+  a[i] = a[j]
+  a[j] = t
+}

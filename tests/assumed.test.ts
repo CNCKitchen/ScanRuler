@@ -11,6 +11,7 @@ import {
   hasDiameter,
 } from '../src/core/elements/assumed'
 import { buildStepFile } from '../src/core/exportStep'
+import { english } from '../src/i18n'
 import { buildSummary } from '../src/core/summary'
 import { useStore } from '../src/state/store'
 import type { CircleFit, CylinderFit, FitOutput, PlaneFit, SphereFit } from '../src/core/types'
@@ -50,20 +51,20 @@ describe('the typo check', () => {
   })
 
   it('flags a value that is off by more than a design decision could be', () => {
-    expect(assumedWarning(5.98, 60)).toMatch(/check for a typo/)
-    expect(assumedWarning(5.98, 0.6)).toMatch(/check for a typo/)
-    expect(assumedWarning(5.98, 6.6)).toMatch(/check for a typo/)
+    expect(english(assumedWarning(5.98, 60)!)).toMatch(/check for a typo/)
+    expect(english(assumedWarning(5.98, 0.6)!)).toMatch(/check for a typo/)
+    expect(english(assumedWarning(5.98, 6.6)!)).toMatch(/check for a typo/)
   })
 
   it('scales its limit with the feature', () => {
     // 5% of 148.6 is far more than the flat half-millimetre.
     expect(assumedWarning(148.6, 154)).toBeNull()
-    expect(assumedWarning(148.6, 160)).toMatch(/check for a typo/)
+    expect(english(assumedWarning(148.6, 160)!)).toMatch(/check for a typo/)
   })
 
   it('says how far off the value is', () => {
-    expect(assumedWarning(5.98, 60)).toContain('54.02 mm')
-    expect(assumedWarning(5.98, 60)).toContain('Ø 5.98 mm')
+    expect(english(assumedWarning(5.98, 60)!)).toContain('54.02 mm')
+    expect(english(assumedWarning(5.98, 60)!)).toContain('Ø 5.98 mm')
   })
 
   it('leaves nonsense to the input clamp', () => {

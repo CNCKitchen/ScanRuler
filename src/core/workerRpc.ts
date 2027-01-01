@@ -1,7 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useTaskActivity } from '../state/taskActivity'
+import { isMessage, MessageError } from '../i18n'
 
 let nextWorkerId = 0
+
+/** What a request open when the worker was stopped (WorkerRpc.stop) rejects
+ *  with: not a failure — whoever stopped it asked for that. */
+export class WorkerStopped extends Error {
+  constructor(name: string) {
+    super(`${name} was stopped.`)
+    this.name = 'WorkerStopped'
+  }
+}
 
 /** Request failures and worker failures are different: an ordinary error
  *  rejects one job; a dead worker must release every waiter and stay dead until
@@ -29,7 +39,7 @@ export class WorkerRpc {
     this.dead = false
     worker.onmessage = ({ data }) => {
       if (this.worker !== worker || this.dead) return
-      if (data.type === 'progress' && typeof data.text === 'string') {
+      if (data.type === 'progress' && (typeof data.text === 'string' || isMessage(data.text))) {
         const id = typeof data.requestId === 'number' ? data.requestId : this.activeRequests.values().next().value
         if (id !== undefined && this.activeRequests.has(id)) {
           const percent = typeof data.fraction === 'number' ? data.fraction * 100 : data.percent
@@ -48,7 +58,7 @@ export class WorkerRpc {
       const entry = this.pending.get(data.requestId)
       if (!entry) return
       this.pending.delete(data.requestId)
-      if (data.type === 'error') entry.reject(new Error(data.message))
+      if (data.type === 'error') entry.reject(data.words ? new MessageError(data.words) : new Error(data.message))
       else entry.resolve(data)
     }
     worker.onerror = (error) => {
@@ -59,6 +69,18 @@ export class WorkerRpc {
   }
 
   fail(message: string): void {
+    this.shutDown(() => new Error(message))
+    this.onFailure?.(message)
+  }
+
+  /** Stop whatever the worker is doing: it is shut down as by fail, but
+   *  every request open rejects with WorkerStopped, and onFailure is not
+   *  told — nothing failed. Its owner starts it again. */
+  stop(): void {
+    this.shutDown(() => new WorkerStopped(this.name))
+  }
+
+  private shutDown(error: () => Error): void {
     this.dead = true
     const worker = this.worker
     this.worker = null
@@ -71,9 +93,8 @@ export class WorkerRpc {
     for (const id of this.activeRequests) useTaskActivity.getState().setTask(this.taskId(id), null)
     this.activeRequests.clear()
     for (const entry of entries) {
-      entry.reject(new Error(message))
+      entry.reject(error())
     }
-    this.onFailure?.(message)
   }
 
   /** Ask the worker; resolves with its answer. With `limitMs`, a request not

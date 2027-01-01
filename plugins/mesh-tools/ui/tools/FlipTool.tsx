@@ -8,6 +8,7 @@ import { useStore } from '../../../../src/state/store'
 import { InfoDot } from '../../../../src/ui/InfoDot'
 import { MarkTools } from '../../../../src/ui/MarkTools'
 import { useMeshTools } from '../../state/meshStore'
+import { useT } from '../../useT'
 
 export type FlipScope = 'all' | 'marked'
 
@@ -25,6 +26,7 @@ export function FlipTool({
   const marked = useMark((s) => s.count)
   const editing = useMeshTools((s) => s.editing)
   const backfaces = useStore((s) => s.showBackfaces)
+  const t = useT()
   // Which key the flip in flight came from, to turn that one to a spinner.
   const [asked, setAsked] = useState<FlipScope>('all')
   const flip = (scope: FlipScope) => {
@@ -35,7 +37,7 @@ export function FlipTool({
     editing && asked === scope ? (
       <>
         <span className="spinner" />
-        Flipping…
+        {t('mesh.flip.flipping')}
       </>
     ) : (
       text
@@ -44,31 +46,15 @@ export function FlipTool({
   return (
     <div className="group" data-test="flip-tool">
       <div className="sec-head">
-        Flip normals
-        <InfoDot title="Flipping normals">
-          <p>
-            Which side of a surface is its outside is set by the order of each triangle's corners.
-            A part exported inside-out faces in everywhere, and a scan stitched from patches can
-            have some of them facing in — and the thickness map, the alignment,{' '}
-            <b>Shrink/expand</b>, <b>Shell/hollow</b> and <b>Boolean</b> all go by which way the
-            surface faces.
-          </p>
-          <p>
-            A closed part that encloses its volume inside-out is turned the right way out when it
-            is opened; an open mesh — most scans, and every sheet — or one with patches facing both
-            ways is left as its file winds it. <b>Backfaces</b>, in the menu over the view bar's Scan key, colours the
-            inside of every triangle, so surface facing the wrong way shows.
-          </p>
-          <p>
-            <b>Flip all</b> turns every triangle over. <b>Flip marked</b> turns over the surface
-            you mark with a <b>window</b>, a <b>brush</b> or a <b>lasso</b> — a triangle when all
-            three of its corners are marked, exactly the triangles shown in amber. Nothing moves.
-            It flips the edited copy; <b>Ctrl+Z</b> turns it back.
-          </p>
+        {t('mesh.flip.name')}
+        <InfoDot title={t('mesh.flip.info.title')}>
+          <p>{t.rich('mesh.flip.info.why')}</p>
+          <p>{t.rich('mesh.flip.info.opened')}</p>
+          <p>{t.rich('mesh.flip.info.how')}</p>
         </InfoDot>
       </div>
 
-      <MarkTools escapeNote="The marking stays until it is flipped or cleared." onClear={onClear} />
+      <MarkTools escapeNote={t('mesh.flip.escape')} onClear={onClear} />
 
       <div className="toolrow">
         <button
@@ -79,26 +65,26 @@ export function FlipTool({
           data-confirm={1}
           disabled={!ready || busy || marked === 0}
           onClick={() => flip('marked')}
-          title="Turn the marked surface over — the triangles with all three corners marked"
+          title={t('mesh.flip.marked.title')}
         >
-          {label('marked', 'Flip marked')}
+          {label('marked', t('mesh.flip.marked'))}
         </button>
         <button
           className={marked > 0 ? undefined : 'primary'}
           data-test="flip-all"
           disabled={!ready || busy}
           onClick={() => flip('all')}
-          title="Turn every triangle of the part over"
+          title={t('mesh.flip.all.title')}
         >
-          {label('all', 'Flip all')}
+          {label('all', t('mesh.flip.all'))}
         </button>
       </div>
       {ready && marked === 0 && !editing && (
-        <p className="hint">Mark the surface that faces the wrong way — pick Window, Brush or Lasso — or flip the whole part.</p>
+        <p className="hint">{t('mesh.flip.hint')}</p>
       )}
       {ready && !backfaces && (
         <p className="hint" data-test="flip-backfaces-hint">
-          Turn on <b>Backfaces</b> over the Scan key to see which way the surface faces.
+          {t.rich('mesh.flip.backfaces')}
         </p>
       )}
     </div>

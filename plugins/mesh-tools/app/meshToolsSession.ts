@@ -32,6 +32,7 @@ import { MESH_TOOLS, type ScanEditRequest, type ScanEdited, type TrimBody } from
 import { rigidApplyToPoints, rigidInvert, type Rigid } from '../../../src/core/deviation/rigid'
 import { composeVertexMaps, summarizeCopyDeviation } from '../core/edit'
 import type { BooleanTool } from '../core/boolean'
+import type { BorePick } from '../core/bores'
 import type { TrimReport } from '../core/trimToScan'
 import { buildBinaryPly } from '../core/plyWriter'
 import { cutPlaneOf } from '../core/cutPlane'
@@ -59,20 +60,27 @@ import type { WrapReport } from '../core/wrap'
 import { boundLength } from '../../../src/app/useUnits'
 import type { DisplayUnits } from '../../../src/core/units'
 import { typedLen } from '../ui/meshFormat'
+import { sentences, t as onScreen, wordsOf, type Words } from '../../../src/i18n'
+import { msg } from '../words'
 
-const count = (n: number) => n.toLocaleString('en-US')
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+/** A count as a sentence takes it: written with the language's separator
+ *  between thousands where it is said. */
+const num = (n: number) => msg('number.count', { n })
+
+/** A step of the undo history made in this workspace: "Mesh Tools: cut". */
+const step = (action: Words) => msg('history.step', { area: msg('mesh.tab.label'), action })
 
 /** What mending a moved surface did, for the status line: the points
  *  merged where it closed up on itself — a strip beside an edge, a fold —
- *  and those eased where it would have folded. */
-function mended(merged: number, eased: number, what: string): string {
-  const parts = [
-    merged > 0 ? `${count(merged)} point${merged === 1 ? '' : 's'} merged where ${what} closed up on itself` : '',
-    eased > 0 ? `${count(eased)} eased where it would have folded` : '',
-  ].filter(Boolean)
-  return parts.length ? ` ${parts.join(', ')}.` : ''
+ *  and those eased where it would have folded. A sentence each. */
+function mended(merged: number, eased: number, what: 'surface' | 'skin'): Words[] {
+  return [
+    ...(merged > 0 ? [msg(what === 'surface' ? 'mesh.status.mended.surface.merged' : 'mesh.status.mended.skin.merged', { n: merged })] : []),
+    ...(eased > 0 ? [msg('mesh.status.mended.eased', { n: eased })] : []),
+  ]
 }
+
+const UNDO_IT = msg('mesh.status.undo.it')
 
 /** The chord a solid is meshed to for a boolean, mm: the one Compare in
  *  Deviation meshes bodies to, a bore's wall within a hundredth of its
@@ -94,11 +102,18 @@ export interface EditRun {
  *  asked. */
 const lengthsOf = (units: DisplayUnits = 'mm') => boundLength(units)
 
+/** A marking taken off the part: the mesh's own vertices it covers, and the
+ *  triangles that show marked — three of those vertices each. */
+export interface Marking {
+  vertices: Uint32Array
+  triangles: Uint32Array
+}
+
 /** What an edit that landed did: the line in the list of edits, the status
  *  line, and the worker's report. */
 export interface EditLanded {
   edit: ScanEdit
-  status: string
+  status: Words
   report:
     | ScanEdited['report']
     | { kind: 'pieces'; survey: { pieces: number; islands: number; islandTriangles: number } }
@@ -110,7 +125,7 @@ export interface EditLanded {
 export interface TrimLanded {
   report: TrimReport
   name: string
-  status: string
+  status: Words
 }
 
 export type MeshToolsSession = ReturnType<typeof createMeshToolsSession>
@@ -166,7 +181,7 @@ export function createMeshToolsSession({
     // behind the reduction there.
     const alignment = useStore.getState().appliedAlignment
     m.begin()
-    useStore.getState().setStatus('Reducing the scan…')
+    useStore.getState().setStatus(msg('mesh.status.reducing'))
     try {
       // The worker reduces the mesh Mesh Tools works on — the edited copy, or
       // the scan — as it stands, every alignment baked in.
@@ -184,15 +199,14 @@ export function createMeshToolsSession({
       const r = result.report
       const tol = typedLen(r.settings.tolerance, units)
       useStore.getState().setStatus(
-        `Reduced to ${count(r.triangles)} triangles from ${count(r.inputTriangles)} — ` +
-          (r.held
-            ? `99.9 % of the scan within ±${tol} of it.`
-            : `99.9 % of the scan within ±${boundLength(units).fmt(r.p999, 3)} of it, past the ±${tol} asked for.`),
+        r.held
+          ? msg('mesh.status.reduced.held', { triangles: num(r.triangles), from: num(r.inputTriangles), tolerance: tol })
+          : msg('mesh.status.reduced.past', { triangles: num(r.triangles), from: num(r.inputTriangles), reached: boundLength(units).fmt(r.p999, 3), tolerance: tol }),
       )
       return r
     } catch (e) {
       if (scanVersion !== client.scanVersion || editedVersion !== client.editedVersion) return null
-      useMeshTools.getState().fail(message(e))
+      useMeshTools.getState().fail(wordsOf(e))
       useStore.getState().setStatus('')
       return null
     }
@@ -227,7 +241,7 @@ export function createMeshToolsSession({
     const alignment = useStore.getState().appliedAlignment
     const changed = () => scanVersion !== client.scanVersion || editedVersion !== client.editedVersion
     m.wrapBegin()
-    useStore.getState().setStatus('Wrapping…')
+    useStore.getState().setStatus(msg('mesh.status.wrapping'))
     // The triangles first — the mesh worker answers in turn — then the
     // volume before, measured there while the wrap is worked out in its own.
     const triangles = client.triangles()
@@ -248,16 +262,19 @@ export function createMeshToolsSession({
       useMeshTools.getState().wrapResolve({ report: result.report, volumeBefore: figures?.volume ?? null })
       const r = result.report
       const len = boundLength(units)
+      const made = { n: r.shells, triangles: num(r.triangles), dropped: num(r.dropped), inside: num(r.inputTriangles) }
       useStore.getState().setStatus(
-        `Wrapped — ${count(r.shells)} shell${r.shells === 1 ? '' : 's'}, ${count(r.triangles)} triangles, ` +
-          `${count(r.dropped)} of the ${count(r.inputTriangles)} triangles inside dropped` +
-          `${r.bridgedArea > 0 ? `, ${len.area(r.bridgedArea, 1)} bridging openings` : ''}. ${r.warning ? `${r.warning} ` : ''}A preview: Apply makes it the edited copy.`,
+        sentences([
+          r.bridgedArea > 0 ? msg('mesh.status.wrapped.bridging', { ...made, area: len.area(r.bridgedArea, 1) }) : msg('mesh.status.wrapped', made),
+          ...(r.warning ? [r.warning] : []),
+          msg('mesh.status.wrapped.preview'),
+        ]),
       )
       return r
     } catch (e) {
       if (changed()) return null
-      useMeshTools.getState().wrapFail(e instanceof WrapCancelled ? null : message(e))
-      useStore.getState().setStatus(e instanceof WrapCancelled ? 'Wrap cancelled.' : '')
+      useMeshTools.getState().wrapFail(e instanceof WrapCancelled ? null : wordsOf(e))
+      useStore.getState().setStatus(e instanceof WrapCancelled ? msg('mesh.status.wrap.cancelled') : '')
       return null
     }
   }
@@ -280,14 +297,14 @@ export function createMeshToolsSession({
     const made = wrapped.current
     const w = useMeshTools.getState().wrapMade
     if (!made || !w) {
-      useStore.getState().setError('There is no wrap to apply — wrap the mesh first.')
+      useStore.getState().setError(msg('mesh.session.noWrap'))
       return Promise.resolve(null)
     }
     const r = w.report
     const len = lengthsOf(run?.units)
     return editCopy(
-      'Mesh Tools: apply the wrap',
-      'Applying the wrap…',
+      step(msg('mesh.history.applyWrap')),
+      msg('mesh.status.wrap.applying'),
       async () => {
         // In the frame the scan now stands in, as an edit is handed over.
         const positions = made.positions.slice()
@@ -308,9 +325,10 @@ export function createMeshToolsSession({
             dropped: r.dropped,
             bridged: r.bridgedArea,
           },
-          status:
-            `Applied the wrap — ${count(r.shells)} shell${r.shells === 1 ? '' : 's'}, ${count(r.triangles)} triangles, gaps under ${typedLen(r.settings.gap, len.units)} closed. ` +
-            'Use for analysis takes it into every workspace. Ctrl+Z puts the mesh back.',
+          status: sentences([
+            msg('mesh.status.wrap.applied', { n: r.shells, triangles: num(r.triangles), gap: typedLen(r.settings.gap, len.units) }),
+            msg('mesh.status.applied.next'),
+          ]),
           report: { kind: 'wrap', report: r },
         }
       },
@@ -365,7 +383,7 @@ export function createMeshToolsSession({
 
   /** Refused while something is open that the scan would change under —
    *  unless the edit runs inside a step a command opened, which asked. */
-  const refused = (run: EditRun | undefined, text: string): boolean => {
+  const refused = (run: EditRun | undefined, text: Words): boolean => {
     if (run?.inStep || !historyBlocked()) return false
     useStore.getState().setError(text)
     return true
@@ -381,23 +399,23 @@ export function createMeshToolsSession({
    * did not — the error is the store's.
    */
   const editCopy = async (
-    label: string,
-    busyText: string,
+    label: Words,
+    busyText: Words,
     produce: () => Promise<{
       positions: Float32Array
       indices: Uint32Array
       vertexMap: Int32Array
       edit: ScanEdit
-      status: string
+      status: Words
       report: EditLanded['report']
     }>,
     run?: EditRun,
   ): Promise<EditLanded | null> => {
-    if (refused(run, 'Finish or cancel what is open first — the scan cannot change under it.')) return null
+    if (refused(run, msg('mesh.session.blocked.scan'))) return null
     // What the edit did, once it landed: a failure is said by runImport, and
     // the copy stays as it was.
     let landed: EditLanded | null = null
-    useMeshTools.getState().setEditing(true)
+    useMeshTools.getState().setEditing(true, busyText)
     try {
       await runImport(imports, busyText, async () => {
         const result = await produce()
@@ -410,6 +428,7 @@ export function createMeshToolsSession({
         const name = s.fileName ?? 'scan'
         const source: EditedCopy['source'] = {
           name: `${name.replace(/\.[^.]+$/, '')}.ply`,
+          // i18n-ok: a comment written into the PLY file
           bytes: buildBinaryPly(result.positions, result.indices, `${name}, edited in ScanRuler`),
           // units-ok: the file's own unit, an id — the copy is written in mm.
           units: 'mm',
@@ -438,13 +457,13 @@ export function createMeshToolsSession({
   const adoptEditedCopy = async (run?: EditRun): Promise<boolean> => {
     const copy = editedCopy.current
     if (!copy) return false
-    if (refused(run, 'Finish or cancel what is open first — the scan cannot change under it.')) return false
+    if (refused(run, msg('mesh.session.blocked.scan'))) return false
     const n = useMeshTools.getState().pending.length
     let taken = false
-    useMeshTools.getState().setEditing(true)
+    useMeshTools.getState().setEditing(true, msg('mesh.status.adopting'))
     try {
-      await runImport(imports, 'Taking the edited mesh into use…', async () => {
-        await historyAsync('Mesh Tools: use the edited mesh for analysis', async () => {
+      await runImport(imports, msg('mesh.status.adopting'), async () => {
+        await historyAsync(step(msg('mesh.history.adopt')), async () => {
           // The session keeps a scan as a file: the edited bytes become one.
           const { name, bytes, units } = copy.source
           await swapScan({ name, file: new Blob([bytes as BlobPart]), units }, useStore.getState().appliedAlignment)
@@ -452,11 +471,7 @@ export function createMeshToolsSession({
           useMeshTools.getState().takePending()
           await remeasureScan(true)
         })
-        useStore
-          .getState()
-          .setStatus(
-            `Every workspace measures the edited mesh now — ${count(n)} edit${n === 1 ? '' : 's'} taken into use, the elements fitted again on it. Ctrl+Z goes back to the scan before.`,
-          )
+        useStore.getState().setStatus(msg('mesh.status.adopted', { n }))
         taken = true
       })
     } finally {
@@ -469,17 +484,15 @@ export function createMeshToolsSession({
    *  works on the scan in use again. True when it was. */
   const discardEditedCopy = async (run?: EditRun): Promise<boolean> => {
     if (!editedCopy.current) return false
-    if (refused(run, 'Finish or cancel what is open first.')) return false
+    if (refused(run, msg('mesh.session.blocked'))) return false
     const n = useMeshTools.getState().pending.length
     let gone = false
-    await runImport(imports, 'Discarding the edits…', async () => {
-      await historyAsync('Mesh Tools: discard edits', async () => {
+    await runImport(imports, msg('mesh.status.discarding'), async () => {
+      await historyAsync(step(msg('mesh.history.discard')), async () => {
         await setEditedCopy(null)
         useMeshTools.getState().clearPending()
       })
-      useStore
-        .getState()
-        .setStatus(`Discarded ${count(n)} edit${n === 1 ? '' : 's'} — Mesh Tools works on the scan in use again. Ctrl+Z brings them back.`)
+      useStore.getState().setStatus(msg('mesh.status.discarded', { n }))
       gone = true
     })
     return gone
@@ -494,13 +507,13 @@ export function createMeshToolsSession({
     const reduced = reducedMesh.current
     const r = useMeshTools.getState().report
     if (!reduced || !r) {
-      useStore.getState().setError('There is no reduced mesh to apply — reduce the mesh first.')
+      useStore.getState().setError(msg('mesh.session.noReduction'))
       return Promise.resolve(null)
     }
     const len = lengthsOf(run?.units)
     return editCopy(
-      'Mesh Tools: apply the reduction',
-      'Applying the reduction…',
+      step(msg('mesh.history.applyReduction')),
+      msg('mesh.status.reduce.applying'),
       async () => {
         // In the frame the scan now stands in, as an edit is handed over.
         const positions = reduced.positions.slice()
@@ -511,9 +524,14 @@ export function createMeshToolsSession({
           indices: reduced.indices,
           vertexMap: reduced.vertexMap,
           edit: { kind: 'reduce', tolerance: r.settings.tolerance, held: r.held, p999: r.p999, triangles: r.inputTriangles - r.triangles },
-          status:
-            `Applied the reduction — ${count(r.triangles)} triangles from ${count(r.inputTriangles)}, 99.9 % within ±${r.held ? typedLen(r.settings.tolerance, len.units) : len.fmt(r.p999, 3)}. ` +
-            'Use for analysis takes it into every workspace. Ctrl+Z puts the mesh back.',
+          status: sentences([
+            msg('mesh.status.reduce.applied', {
+              triangles: num(r.triangles),
+              from: num(r.inputTriangles),
+              tolerance: r.held ? typedLen(r.settings.tolerance, len.units) : len.fmt(r.p999, 3),
+            }),
+            msg('mesh.status.applied.next'),
+          ]),
           report: { kind: 'reduce', report: r },
         }
       },
@@ -529,8 +547,8 @@ export function createMeshToolsSession({
     const minSize = useMeshTools.getState().pieceSize
     useMeshTools.getState().setConfirming(false)
     return editCopy(
-      'Mesh Tools: remove islands',
-      'Removing islands…',
+      step(msg('mesh.history.islands')),
+      msg('mesh.status.islands.removing'),
       async () => {
         const { survey, positions, indices, vertexMap } = await tools().removeIslands(minSize)
         const n = survey.islands
@@ -539,7 +557,7 @@ export function createMeshToolsSession({
           indices,
           vertexMap,
           edit: { kind: 'pieces', minSize, pieces: n, triangles: survey.islandTriangles },
-          status: `Removed ${count(n)} island${n === 1 ? '' : 's'} — ${count(survey.islandTriangles)} triangles. Ctrl+Z puts them back.`,
+          status: msg('mesh.status.islands.removed', { n, triangles: num(survey.islandTriangles) }),
           report: { kind: 'pieces', survey: { pieces: survey.pieces, islands: n, islandTriangles: survey.islandTriangles } },
         }
       },
@@ -552,10 +570,10 @@ export function createMeshToolsSession({
   /** One edit the worker makes, as one step of the history: `describe`
    *  turns what it did into the line in the list and the status. */
   const workerEdit = (
-    label: string,
-    busyText: string,
+    label: Words,
+    busyText: Words,
     request: () => ScanEditRequest,
-    describe: (report: ScanEdited['report']) => { edit: ScanEdit; status: string },
+    describe: (report: ScanEdited['report']) => { edit: ScanEdit; status: Words },
     run?: EditRun,
   ) =>
     editCopy(
@@ -572,19 +590,28 @@ export function createMeshToolsSession({
    *  without a viewport. */
   const marked = (): Uint32Array => sceneRef.current?.paintedVertices() ?? new Uint32Array(0)
 
-  /** Delete `vertices` — the surface marked on the part, unless given —
-   *  called once the panel has had its yes. */
-  const deleteMarked = (vertices: Uint32Array = marked(), run?: EditRun) => {
+  /** The marking on the part with the triangles that show marked, three of
+   *  the mesh's own vertices each: what Delete and Flip take of a marking
+   *  made by hand, so that what goes is what was coloured — the wall of a
+   *  pocket without the triangles of the face around it whose corners all
+   *  lie on its rim. */
+  const marking = (): Marking => ({ vertices: marked(), triangles: sceneRef.current?.paintedTriangles() ?? new Uint32Array(0) })
+
+  /** Delete a region — its vertices, or a marking with its triangles: the
+   *  surface marked on the part, unless given — called once the panel has
+   *  had its yes. */
+  const deleteMarked = (region: Uint32Array | Marking = marking(), run?: EditRun) => {
     useMeshTools.getState().setConfirming(false)
+    const request: ScanEditRequest = region instanceof Uint32Array ? { type: 'delete-marked', vertices: region } : { type: 'delete-marked', ...region }
     return workerEdit(
-      'Mesh Tools: delete marked surface',
-      'Deleting the marked surface…',
-      () => ({ type: 'delete-marked', vertices }),
+      step(msg('mesh.history.delete')),
+      msg('mesh.status.deleting'),
+      () => request,
       (r) => {
         const n = r.kind === 'delete' ? r.triangles : 0
         return {
           edit: { kind: 'delete', triangles: n },
-          status: `Deleted ${count(n)} triangles of marked surface. Ctrl+Z puts them back.`,
+          status: msg('mesh.status.deleted', { n }),
         }
       },
       run,
@@ -595,23 +622,23 @@ export function createMeshToolsSession({
    *  marked on the part (or `region`, given) — so they face the other way.
    *  The marking goes with the mesh it was on, so the surface turned is in
    *  plain view. */
-  const flipScan = async (region: Uint32Array | 'marked' | null = null, run?: EditRun): Promise<EditLanded | null> => {
-    const r = region === 'marked' ? marked() : region
+  const flipScan = async (region: Uint32Array | Marking | 'marked' | null = null, run?: EditRun): Promise<EditLanded | null> => {
+    const given = region === 'marked' ? marking() : region
+    const r = given instanceof Uint32Array || given === null ? given : given.vertices
+    const triangles = given instanceof Uint32Array || given === null ? null : given.triangles
     if (r && r.length === 0) {
-      useStore.getState().setError('Mark the surface to flip on the part first — with a window, the brush or a lasso.')
+      useStore.getState().setError(msg('mesh.session.mark.flip'))
       return null
     }
     return workerEdit(
-      r ? 'Mesh Tools: flip the normals of a marked region' : 'Mesh Tools: flip the normals',
-      'Flipping the normals…',
-      () => ({ type: 'flip', ...(r ? { vertices: r } : {}) }),
+      step(msg(r ? 'mesh.history.flip.region' : 'mesh.history.flip')),
+      msg('mesh.status.flipping'),
+      () => ({ type: 'flip', ...(r ? { vertices: r } : {}), ...(triangles ? { triangles } : {}) }),
       (rep) => {
         const n = rep.kind === 'flip' ? rep.triangles : 0
         return {
           edit: { kind: 'flip', triangles: n, ...(r ? { region: r.length } : {}) },
-          status: r
-            ? `Flipped the ${count(n)} triangles of the marked region — they face the other way. Ctrl+Z turns them back.`
-            : `Flipped every triangle — ${count(n)} — the part faces the other way. Ctrl+Z turns it back.`,
+          status: msg(r ? 'mesh.status.flipped.region' : 'mesh.status.flipped', { n }),
         }
       },
       run,
@@ -627,28 +654,24 @@ export function createMeshToolsSession({
     // the units the run asked for.
     const shown = run?.units ? cutPlaneOf(m.cutRef, m.cutOffset, m.cutOffsetAuto, m.cutKeep, s.elements, s.modelCenter, run.units, 2 * s.modelSize) : plane
     if (!plane || !shown) {
-      s.setError('Choose what to cut across — a coordinate plane, or an element with a direction.')
+      s.setError(msg('mesh.session.choose.cut'))
       return null
     }
     const cap = m.cutCap
     return workerEdit(
-      'Mesh Tools: cut',
-      'Cutting the scan…',
+      step(msg('mesh.history.cut')),
+      msg('mesh.status.cutting'),
       () => ({ type: 'cut', origin: plane.frame.origin, normal: plane.frame.normal, cap }),
       (r) => {
         const c = r.kind === 'cut' ? r.report : { removed: 0, split: 0, capped: 0, capTriangles: 0, open: 0, bridged: 0 }
-        const closed = cap && c.capped > 0 ? `, closed flat` : ''
-        const bridged =
-          c.bridged > 0
-            ? ` — the cap bridges ${count(c.bridged)} hole${c.bridged === 1 ? '' : 's'} in the scan at the cut; Fill holes closes what is left of ${c.bridged === 1 ? 'it' : 'them'}`
-            : ''
-        const open =
-          c.open > 0
-            ? ` — ${count(c.open)} stretch${c.open === 1 ? '' : 'es'} of the cut left open, where the scan is open across the plane`
-            : ''
         return {
           edit: { kind: 'cut', plane: plane.label, removed: c.removed, capped: c.capped, open: c.open },
-          status: `Cut at ${shown.label} — ${count(c.removed)} triangles off${closed}${bridged}${open}. Ctrl+Z puts them back.`,
+          status: sentences([
+            msg(cap && c.capped > 0 ? 'mesh.status.cut.capped' : 'mesh.status.cut', { plane: shown.label, n: c.removed }),
+            ...(c.bridged > 0 ? [msg('mesh.status.cut.bridged', { n: c.bridged })] : []),
+            ...(c.open > 0 ? [msg('mesh.status.cut.open', { n: c.open })] : []),
+            msg('mesh.status.undo.them'),
+          ]),
         }
       },
       run,
@@ -668,22 +691,22 @@ export function createMeshToolsSession({
     const plane = planeIn()
     const shown = run?.units ? planeIn(run.units) : plane
     if (!plane || !shown) {
-      s.setError('Choose what to mirror across — a coordinate plane, or an element with a direction.')
+      s.setError(msg('mesh.session.choose.mirror'))
       return null
     }
     return workerEdit(
-      mode === 'whole' ? 'Mesh Tools: mirror' : 'Mesh Tools: make symmetric',
-      mode === 'whole' ? 'Mirroring the scan…' : 'Making the scan symmetric…',
+      step(msg(mode === 'whole' ? 'mesh.history.mirror' : 'mesh.history.symmetric')),
+      msg(mode === 'whole' ? 'mesh.status.mirroring' : 'mesh.status.symmetric.making'),
       () => ({ type: 'mirror', origin: plane.frame.origin, normal: plane.frame.normal, mode }),
       (r) => {
         const x = r.kind === 'mirror' ? r.report : { mode, mirrored: 0, removed: 0, split: 0, inPlane: 0 }
-        const flat = x.inPlane > 0 ? `, dropping ${count(x.inPlane)} triangle${x.inPlane === 1 ? '' : 's'} that lay in the plane` : ''
         return {
           edit: { kind: 'mirror', mode, plane: plane.label, triangles: x.mirrored },
-          status:
-            mode === 'whole'
-              ? `Mirrored the part across ${shown.label} — ${count(x.mirrored)} triangles. Ctrl+Z puts it back.`
-              : `Made the part symmetric about ${shown.label} — the side kept mirrored onto the other, ${count(x.mirrored)} triangles each side${flat}. Ctrl+Z puts it back.`,
+          status: sentences([
+            msg(mode === 'whole' ? 'mesh.status.mirrored' : 'mesh.status.symmetric', { plane: shown.label, n: x.mirrored }),
+            ...(mode !== 'whole' && x.inPlane > 0 ? [msg('mesh.status.symmetric.dropped', { n: x.inPlane })] : []),
+            UNDO_IT,
+          ]),
         }
       },
       run,
@@ -698,31 +721,36 @@ export function createMeshToolsSession({
     const s = useStore.getState()
     const setup = stretchSetupOf(m, s.elements)
     if (!setup) {
-      s.setError('Choose what to stretch along — a coordinate axis, or an element with a direction.')
+      s.setError(msg('mesh.session.choose.stretch'))
       return null
     }
     if (m.stretchAmount === 0) {
-      s.setError('Set how much to put in at the cut first — or, negative, to take out.')
+      s.setError(msg('mesh.session.stretch.amount'))
       return null
     }
     if (pickingPiece(m) && !m.stretchPiece) {
-      s.setError('Click the piece to stretch on the part first, where it is to be cut.')
+      s.setError(msg('mesh.session.stretch.piece'))
       return null
     }
     const { settings, axisName } = setup
     const len = lengthsOf(run?.units)
     return workerEdit(
-      'Mesh Tools: stretch',
-      settings.amount > 0 ? 'Stretching the scan…' : 'Shortening the scan…',
+      step(msg('mesh.history.stretch')),
+      msg(settings.amount > 0 ? 'mesh.status.stretching' : 'mesh.status.shortening'),
       () => ({ type: 'stretch', settings }),
       (r) => {
         const x = r.kind === 'stretch' ? r.report : null
         const at = x?.at ?? settings.at ?? 0
         const reach = x ? x.newExtent.max - x.newExtent.min : 0
-        const what = settings.amount > 0 ? `Put ${typedLen(settings.amount, len.units)} in` : `Took ${typedLen(-settings.amount, len.units)} out`
+        const values = { amount: typedLen(Math.abs(settings.amount), len.units), axis: axisName, at: typedLen(at, len.units), reach: len.fmt(reach, 3) }
         return {
           edit: { kind: 'stretch', axis: axisName, at, amount: settings.amount, ...(x?.piece ? { piece: true } : {}) },
-          status: `${what} at ${axisName} ${typedLen(at, len.units)}${x?.piece ? ', the piece picked alone' : ''} — the part now reaches ${len.fmt(reach, 3)} along ${axisName}. Ctrl+Z puts it back.`,
+          status: sentences([
+            settings.amount > 0
+              ? msg(x?.piece ? 'mesh.status.stretched.in.piece' : 'mesh.status.stretched.in', values)
+              : msg(x?.piece ? 'mesh.status.stretched.out.piece' : 'mesh.status.stretched.out', values),
+            UNDO_IT,
+          ]),
         }
       },
       run,
@@ -735,16 +763,16 @@ export function createMeshToolsSession({
     const m = useMeshTools.getState()
     const s = useStore.getState()
     if (m.patternStatus !== 'ready') {
-      s.setError(m.patternStatus === 'running' ? 'The part is still being searched for its repeat.' : 'No repeating unit has been found to extend.')
+      s.setError(msg(m.patternStatus === 'running' ? 'mesh.session.pattern.searching' : 'mesh.session.pattern.none'))
       return null
     }
     if (m.patternCount === 0) {
-      s.setError('Choose how many units to put in — or, negative, to take out.')
+      s.setError(msg('mesh.session.pattern.count'))
       return null
     }
     const setup = patternSetupOf(m)
     if (!setup) {
-      s.setError('No repeating unit has been found to extend.')
+      s.setError(msg('mesh.session.pattern.none'))
       return null
     }
     if ('error' in setup) {
@@ -754,17 +782,24 @@ export function createMeshToolsSession({
     const { settings } = setup
     const len = lengthsOf(run?.units)
     const n = Math.abs(settings.count)
-    const units = `${n} unit${n === 1 ? '' : 's'}`
     const landed = await workerEdit(
-      'Mesh Tools: magic extend',
-      settings.count > 0 ? 'Putting the units in…' : 'Taking the units out…',
+      step(msg('mesh.history.pattern')),
+      msg(settings.count > 0 ? 'mesh.status.pattern.adding' : 'mesh.status.pattern.removing'),
       () => ({ type: 'pattern', settings }),
       (r) => {
         const x = r.kind === 'pattern' ? r.report : null
         const reach = x ? x.newExtent.max - x.newExtent.min : 0
         return {
           edit: { kind: 'pattern', axis: settings.name, pitch: settings.pitch, count: settings.count, at: settings.cut },
-          status: `${settings.count > 0 ? `Put ${units} in` : `Took ${units} out`} along ${settings.name}, ${len.fmt(settings.pitch, 2)} apart — the part now reaches ${len.fmt(reach, 2)} along ${settings.name}. Ctrl+Z puts it back.`,
+          status: sentences([
+            msg(settings.count > 0 ? 'mesh.status.pattern.added' : 'mesh.status.pattern.removed', {
+              n,
+              axis: settings.name,
+              pitch: len.fmt(settings.pitch, 2),
+              reach: len.fmt(reach, 2),
+            }),
+            UNDO_IT,
+          ]),
         }
       },
       run,
@@ -779,16 +814,18 @@ export function createMeshToolsSession({
   const fillScanHoles = (at?: Vec3, run?: EditRun) => {
     const { holeSize, fillMode } = useMeshTools.getState()
     return workerEdit(
-      at ? 'Mesh Tools: fill a hole' : 'Mesh Tools: fill holes',
-      at ? 'Filling the hole…' : 'Filling holes…',
+      step(msg(at ? 'mesh.history.fill.one' : 'mesh.history.fill')),
+      msg(at ? 'mesh.status.filling.one' : 'mesh.status.filling'),
       () => ({ type: 'fill-holes', maxSize: holeSize, mode: fillMode, ...(at ? { at } : {}) }),
       (r) => {
         const f = r.kind === 'fill' ? r.report : { filled: 0, triangles: 0, vertices: 0, failed: 0, left: 0 }
-        const failed = f.failed > 0 ? ` — ${count(f.failed)} could not be closed, the rim crossing itself too much` : ''
-        const what = at ? 'the hole' : `${count(f.filled)} hole${f.filled === 1 ? '' : 's'}`
         return {
           edit: { kind: 'fill', maxSize: holeSize, mode: fillMode, holes: f.filled, triangles: f.triangles },
-          status: `Filled ${what} with ${count(f.triangles)} triangles${failed}. Ctrl+Z opens ${at ? 'it' : 'them'} again.`,
+          status: sentences([
+            at ? msg('mesh.status.filled.one', { triangles: num(f.triangles) }) : msg('mesh.status.filled', { n: f.filled, triangles: num(f.triangles) }),
+            ...(f.failed > 0 ? [msg('mesh.status.filled.failed', { n: f.failed })] : []),
+            msg(at ? 'mesh.status.filled.undo.one' : 'mesh.status.filled.undo'),
+          ]),
         }
       },
       run,
@@ -798,7 +835,7 @@ export function createMeshToolsSession({
   /** The region a tool works on alone: `region` when given — null for the
    *  whole mesh — else, while the panel says Marked region, the surface
    *  marked on the part. Null too when that is empty, with the error said. */
-  const regionOf = (scope: 'all' | 'marked', region: Uint32Array | null | undefined, ask: string): Uint32Array | null | false => {
+  const regionOf = (scope: 'all' | 'marked', region: Uint32Array | null | undefined, ask: Words): Uint32Array | null | false => {
     const r = region !== undefined ? region : scope === 'marked' ? marked() : null
     if (r && r.length === 0) {
       useStore.getState().setError(ask)
@@ -814,26 +851,23 @@ export function createMeshToolsSession({
   const smoothScan = async (region?: Uint32Array | null, run?: EditRun): Promise<EditLanded | null> => {
     const { smoothScope, smoothSize: size, smoothLimit: limit, smoothEdges: keepEdges } = useMeshTools.getState()
     const len = lengthsOf(run?.units)
-    const r = regionOf(smoothScope, region, 'Mark the surface to smooth on the part first — with a window, the brush or a lasso.')
+    const r = regionOf(smoothScope, region, msg('mesh.session.mark.smooth'))
     if (r === false) return null
     return workerEdit(
-      r ? 'Mesh Tools: smooth a marked region' : 'Mesh Tools: smooth',
-      'Smoothing…',
+      step(msg(r ? 'mesh.history.smooth.region' : 'mesh.history.smooth')),
+      msg('mesh.status.smoothing'),
       () => ({ type: 'smooth', settings: { size, limit, keepEdges, ...(r ? { region: r } : {}) } }),
       (rep) => {
         const s = rep.kind === 'smooth' ? rep.report : null
         const maxMove = s?.maxMove ?? 0
-        const held =
-          s && s.held > 0
-            ? ` ${count(s.held)} left as they were${keepEdges ? ', on sharp edges or' : ''} with too little scan around them to fit.`
-            : ''
-        const limited = s && s.atLimit > 0 ? ` ${count(s.atLimit)} stopped at the ${typedLen(limit, len.units)} limit.` : ''
-        const what = r ? `the marked region — ${count(s?.moved ?? 0)} points` : `${count(s?.moved ?? 0)} points`
         return {
           edit: { kind: 'smooth', size, limit, maxMove, ...(r ? { region: r.length } : {}) },
-          status:
-            `Smoothed ${what} — moved at most ${len.fmt(maxMove, 3)}, RMS ${len.fmt(s?.rmsMove ?? 0, 3)}.` +
-            `${held}${limited} Ctrl+Z puts it back.`,
+          status: sentences([
+            msg(r ? 'mesh.status.smoothed.region' : 'mesh.status.smoothed', { n: s?.moved ?? 0, max: len.fmt(maxMove, 3), rms: len.fmt(s?.rmsMove ?? 0, 3) }),
+            ...(s && s.held > 0 ? [msg(keepEdges ? 'mesh.status.smoothed.held.edges' : 'mesh.status.smoothed.held', { n: s.held })] : []),
+            ...(s && s.atLimit > 0 ? [msg('mesh.status.smoothed.limited', { n: s.atLimit, limit: typedLen(limit, len.units) })] : []),
+            UNDO_IT,
+          ]),
         }
       },
       run,
@@ -850,8 +884,8 @@ export function createMeshToolsSession({
     const { densifyEdge: maxEdge } = useMeshTools.getState()
     const len = lengthsOf(run?.units)
     return workerEdit(
-      'Mesh Tools: densify',
-      'Densifying…',
+      step(msg('mesh.history.densify')),
+      msg('mesh.status.densifying'),
       () => ({ type: 'densify', maxEdge }),
       (rep) => {
         const d = rep.kind === 'densify' ? rep.report : null
@@ -860,12 +894,57 @@ export function createMeshToolsSession({
           edit: { kind: 'densify', maxEdge, added, triangles: d?.triangles ?? 0 },
           status:
             added === 0
-              ? `No edge was longer than ${len.fmt(maxEdge, 3)} — nothing to cut. Ctrl+Z takes the step back.`
-              : `Densified: ${count(d?.trianglesBefore ?? 0)} triangles cut into ${count(d?.triangles ?? 0)}, none with an edge over ${len.fmt(maxEdge, 3)} — the surface where it was. Ctrl+Z puts it back.`,
+              ? msg('mesh.status.densified.none', { edge: len.fmt(maxEdge, 3) })
+              : sentences([
+                  msg('mesh.status.densified', { from: num(d?.trianglesBefore ?? 0), triangles: num(d?.triangles ?? 0), edge: len.fmt(maxEdge, 3) }),
+                  UNDO_IT,
+                ]),
         }
       },
       run,
     )
+  }
+
+  // ---- Hole size ----------------------------------------------------------------------
+
+  /** Make a round hole or boss another size: the one `pick` names — the
+   *  panel's choice unless given — `diameter` across, mm — the size typed in
+   *  the panel unless given — its wall moved or by a boolean, as the panel's
+   *  mode says. The choice follows the bore to its new size. */
+  const resizeBore = async (pick?: BorePick, diameter?: number, run?: EditRun): Promise<EditLanded | null> => {
+    const m = useMeshTools.getState()
+    const at = pick ?? m.boreAt
+    const to = diameter ?? m.boreDiameter
+    if (!at || to === null) {
+      useStore.getState().setError(msg('mesh.session.bore.pick'))
+      return null
+    }
+    const len = lengthsOf(run?.units)
+    const mode = m.boreMode
+    const landed = await workerEdit(
+      step(msg('mesh.history.bore')),
+      msg('mesh.status.resizing'),
+      () => ({ type: 'resize-bore', pick: at, diameter: to, mode, units: len.units }),
+      (rep) => {
+        const b = rep.kind === 'bore' ? rep.report : null
+        const kind = b?.kind ?? 'hole'
+        const from = b?.from ?? 0
+        return {
+          edit: { kind: 'bore', bore: kind, from, to, ...(mode === 'boolean' ? { mode } : {}) },
+          status: sentences([
+            mode === 'boolean'
+              ? msg(kind === 'hole' ? 'mesh.status.resized.hole.boolean' : 'mesh.status.resized.boss.boolean', { from: len.fmt(from, 3), to: len.fmt(to, 3) })
+              : msg(kind === 'hole' ? 'mesh.status.resized.hole' : 'mesh.status.resized.boss', { from: len.fmt(from, 3), to: len.fmt(to, 3), n: num(b?.followed ?? 0) }),
+            UNDO_IT,
+          ]),
+        }
+      },
+      run,
+    )
+    // The bore's middle is where it was: its wall moved straight out from
+    // the axis, its ends no further along it.
+    if (landed && useMeshTools.getState().boreAt === m.boreAt) useMeshTools.getState().chooseBore({ center: at.center, diameter: to })
+    return landed
   }
 
   // ---- Shrink / expand -----------------------------------------------------------------
@@ -877,32 +956,48 @@ export function createMeshToolsSession({
   const offsetScan = async (region?: Uint32Array | null, run?: EditRun): Promise<EditLanded | null> => {
     const { offsetScope, offsetDirection, offsetDistance } = useMeshTools.getState()
     const len = lengthsOf(run?.units)
-    const r = regionOf(offsetScope, region, 'Mark the surface to move on the part first — with a window, the brush or a lasso.')
+    const r = regionOf(offsetScope, region, msg('mesh.session.mark.offset'))
     if (r === false) return null
     const distance = offsetDirection === 'expand' ? offsetDistance : -offsetDistance
-    const verb = distance > 0 ? 'Expanded' : 'Shrank'
     return workerEdit(
-      `Mesh Tools: ${distance > 0 ? 'expand' : 'shrink'}${r ? ' a marked region' : ''}`,
-      distance > 0 ? 'Expanding…' : 'Shrinking…',
+      step(
+        distance > 0
+          ? msg(r ? 'mesh.history.expand.region' : 'mesh.history.expand')
+          : msg(r ? 'mesh.history.shrink.region' : 'mesh.history.shrink'),
+      ),
+      msg(distance > 0 ? 'mesh.status.expanding' : 'mesh.status.shrinking'),
       () => ({ type: 'offset', settings: { distance, ...(r ? { region: r } : {}) } }),
       (rep) => {
         const o = rep.kind === 'offset' ? rep.report : null
         const maxMove = o?.maxMove ?? Math.abs(distance)
-        const further = maxMove > Math.abs(distance) * 1.001 ? `, the furthest ${len.fmt(maxMove, 3)} at an edge or a corner` : ''
-        const rim =
+        const moved = { distance: typedLen(Math.abs(distance), len.units), points: num(o?.moved ?? 0) }
+        const further = { ...moved, max: len.fmt(maxMove, 3) }
+        // The furthest point is named when an edge or a corner took it past
+        // the distance asked for.
+        const past = maxMove > Math.abs(distance) * 1.001
+        const did =
+          distance > 0
+            ? r
+              ? past ? msg('mesh.status.expanded.region.further', further) : msg('mesh.status.expanded.region', moved)
+              : past ? msg('mesh.status.expanded.further', further) : msg('mesh.status.expanded', moved)
+            : r
+              ? past ? msg('mesh.status.shrunk.region.further', further) : msg('mesh.status.shrunk.region', moved)
+              : past ? msg('mesh.status.shrunk.further', further) : msg('mesh.status.shrunk', moved)
+        const rim: Words[] =
           o && r
             ? o.stepped > 0
-              ? ` Its rim stepped off the surface at ${count(o.stepped)} points, joined to it by a wall of ${count(o.wall)} triangles${o.slid > 0 ? `, and slid along the face beside it at ${count(o.slid)}` : ''}.`
+              ? [
+                  o.slid > 0
+                    ? msg('mesh.status.offset.stepped.slid', { points: num(o.stepped), triangles: num(o.wall), slid: num(o.slid) })
+                    : msg('mesh.status.offset.stepped', { points: num(o.stepped), triangles: num(o.wall) }),
+                ]
               : o.slid > 0
-                ? ` Its rim slid along the face beside it, which is ${distance > 0 ? 'stretched' : 'shortened'} with it.`
-                : ''
-            : ''
-        const eased = o ? mended(o.merged, o.relaxed, 'the surface') : ''
+                ? [msg(distance > 0 ? 'mesh.status.offset.slid.stretched' : 'mesh.status.offset.slid.shortened')]
+                : []
+            : []
         return {
           edit: { kind: 'offset', distance, maxMove, ...(r ? { region: r.length } : {}) },
-          status:
-            `${verb} ${r ? 'the marked region' : 'the part'} by ${typedLen(Math.abs(distance), len.units)} — ${count(o?.moved ?? 0)} points moved${further}.` +
-            `${rim}${eased} Ctrl+Z puts it back.`,
+          status: sentences([did, ...rim, ...(o ? mended(o.merged, o.relaxed, 'surface') : []), UNDO_IT]),
         }
       },
       run,
@@ -919,8 +1014,8 @@ export function createMeshToolsSession({
     const wall = typedLen(thickness, len.units)
     if (mode === 'hollow') {
       return workerEdit(
-        'Mesh Tools: hollow',
-        'Hollowing…',
+        step(msg('mesh.history.hollow')),
+        msg('mesh.status.hollowing'),
         () => ({ type: 'hollow', thickness }),
         (r) => {
           const h = r.kind === 'hollow' ? r.report : null
@@ -928,28 +1023,34 @@ export function createMeshToolsSession({
           const removed = h?.removed ?? 0
           return {
             edit: { kind: 'shell', mode, thickness, triangles: h?.triangles ?? 0, cavities, volume: removed },
-            status:
-              `Hollowed with a ${wall} wall — ${count(cavities)} ${cavities === 1 ? 'cavity' : 'cavities'}, ${len.vol(removed, 1)} of material out` +
-              `${h ? ` (${((100 * removed) / h.volumeBefore).toFixed(0)} %)` : ''}, an inner wall of ${count(h?.triangles ?? 0)} triangles. ` +
-              `Where the part is thinner than ${typedLen(2 * thickness, len.units)} it stays solid. Cut shows the inside without cutting. Ctrl+Z fills it again.`,
+            status: sentences([
+              msg('mesh.status.hollowed', {
+                wall,
+                n: cavities,
+                volume: len.vol(removed, 1),
+                percent: h ? ((100 * removed) / h.volumeBefore).toFixed(0) : '0',
+                triangles: num(h?.triangles ?? 0),
+              }),
+              msg('mesh.status.hollowed.thin', { twice: typedLen(2 * thickness, len.units) }),
+            ]),
           }
         },
         run,
       )
     }
     return workerEdit(
-      'Mesh Tools: thicken',
-      'Thickening…',
+      step(msg('mesh.history.thicken')),
+      msg('mesh.status.thickening'),
       () => ({ type: 'thicken', thickness, side }),
       (r) => {
         const t = r.kind === 'thicken' ? r.report : null
-        const way = side === 'out' ? 'outward' : side === 'both' ? 'to both sides' : 'inward'
-        const eased = t ? mended(t.merged, t.relaxed, 'the second skin') : ''
         return {
           edit: { kind: 'shell', mode, thickness, side, triangles: t?.triangles ?? 0 },
-          status:
-            `Thickened ${wall} ${way} — a second skin and a wall round ${count(t?.rimEdges ?? 0)} open edges, ${count(t?.triangles ?? 0)} triangles.` +
-            `${eased} Ctrl+Z puts it back.`,
+          status: sentences([
+            msg('mesh.status.thickened', { side, wall, edges: num(t?.rimEdges ?? 0), triangles: num(t?.triangles ?? 0) }),
+            ...(t ? mended(t.merged, t.relaxed, 'skin') : []),
+            UNDO_IT,
+          ]),
         }
       },
       run,
@@ -965,28 +1066,28 @@ export function createMeshToolsSession({
     const len = lengthsOf(run?.units)
     const by = factorText(factor)
     return workerEdit(
-      `Mesh Tools: smart scale ${by}`,
-      `Scaling ${by}…`,
+      step(msg('mesh.history.scale', { factor: by })),
+      msg('mesh.status.scaling', { factor: by }),
       () => ({ type: 'smart-scale', settings: { factor, minWall, minTopBottom, grow } }),
       (r) => {
         const x = r.kind === 'scale' ? r.report : null
         const thickened = x?.thickened ?? 0
-        const limits = `${typedLen(minWall, len.units)} (tops and bottoms ${typedLen(minTopBottom, len.units)})`
-        const what =
+        const limits = { wall: typedLen(minWall, len.units), topBottom: typedLen(minTopBottom, len.units) }
+        const walls =
           factor >= 1
-            ? ' Scaled up, no wall gets thinner — none was thickened.'
+            ? msg('mesh.status.scaled.up')
             : thickened === 0
-              ? ` No wall came out under ${limits} — none was thickened.`
-              : ` The walls of ${count(thickened)} triangles thickened back to at least ${limits}` +
-                `${grow === 'hidden' ? ', grown on their hidden side where they have one' : ', half on each side'}.`
-        const kept = x && x.keptThin > 0 ? ` ${count(x.keptThin)} were under it before the scale too, and keep the thickness they had.` : ''
-        const short =
-          x && x.short > 0 && x.thinnest !== null
-            ? ` ${count(x.short)} sit too close to the next wall to reach it — the thinnest ends ${len.fmt(x.thinnest, 3)}.`
-            : ''
+              ? msg('mesh.status.scaled.none', limits)
+              : msg(grow === 'hidden' ? 'mesh.status.scaled.thickened.hidden' : 'mesh.status.scaled.thickened.both', { n: thickened, ...limits })
         return {
           edit: { kind: 'scale', factor, minWall, minTopBottom, grow, thickened, short: x?.short ?? 0 },
-          status: `Scaled the part ${by}.${what}${kept}${short} Ctrl+Z puts it back.`,
+          status: sentences([
+            msg('mesh.status.scaled', { factor: by }),
+            walls,
+            ...(x && x.keptThin > 0 ? [msg('mesh.status.scaled.keptThin', { n: x.keptThin })] : []),
+            ...(x && x.short > 0 && x.thinnest !== null ? [msg('mesh.status.scaled.short', { n: x.short, thinnest: len.fmt(x.thinnest, 3) })] : []),
+            UNDO_IT,
+          ]),
         }
       },
       run,
@@ -1014,7 +1115,7 @@ export function createMeshToolsSession({
     const onOffer = booleanSolids()
     const solids = keys.flatMap((key) => onOffer.filter((s) => s.key === key))
     if (solids.length === 0) {
-      useStore.getState().setError('Click the solids to make one with the mesh on the part.')
+      useStore.getState().setError(msg('mesh.session.boolean.pick'))
       return null
     }
     const tools: BooleanTool[] = []
@@ -1023,23 +1124,37 @@ export function createMeshToolsSession({
         const mesh = await meshOfSolid(solid)
         tools.push({ name: solid.name, positions: mesh.positions, indices: mesh.indices })
       } catch (e) {
-        useStore.getState().setError(`${solid.name} could not be meshed: ${message(e)}`)
+        useStore.getState().setError(msg('mesh.session.solid.failed', { name: solid.name, why: wordsOf(e) }))
         return null
       }
     }
     const names = namesOf(solids.map((s) => s.name))
-    const one = solids.length === 1
-    const did = op === 'subtract' ? `Took ${names} out of the mesh` : op === 'add' ? `Added ${names} to the mesh` : `Kept what the mesh and ${names} share`
+    // The list keeps the solids by the names they had then, as they were
+    // said when the edit was made.
+    const named = onScreen.words(names)
+    const n = solids.length
     const landed = await workerEdit(
-      `Mesh Tools: ${op} ${names}`,
-      op === 'subtract' ? `Taking ${names} out…` : op === 'add' ? `Adding ${names}…` : `Keeping what ${names} ${one ? 'shares' : 'share'}…`,
+      step(msg(`mesh.history.boolean.${op}`, { names })),
+      op === 'subtract'
+        ? msg('mesh.status.boolean.subtracting', { names })
+        : op === 'add'
+          ? msg('mesh.status.boolean.adding', { names })
+          : msg('mesh.status.boolean.intersecting', { n, names }),
       () => ({ type: 'boolean', op, tools }),
       (r) => {
         const b = r.kind === 'boolean' ? r.report : { removed: 0, added: 0, volumeBefore: 0, volumeAfter: 0 }
         const change = b.volumeAfter - b.volumeBefore
         return {
-          edit: { kind: 'boolean', op, solid: names, removed: b.removed, added: b.added, volume: change },
-          status: `${did} — ${change >= 0 ? '+' : '−'}${len.vol(Math.abs(change), 1)}, ${count(b.added)} triangles of surface ${one ? 'it' : 'they'} made, grey in the Deviation view. Ctrl+Z puts it back.`,
+          edit: { kind: 'boolean', op, solid: named, removed: b.removed, added: b.added, volume: change },
+          status: sentences([
+            msg(op === 'subtract' ? 'mesh.status.boolean.subtracted' : op === 'add' ? 'mesh.status.boolean.added' : 'mesh.status.boolean.intersected', {
+              n,
+              names,
+              change: `${change >= 0 ? '+' : '−'}${len.vol(Math.abs(change), 1)}`,
+              triangles: num(b.added),
+            }),
+            UNDO_IT,
+          ]),
         }
       },
       run,
@@ -1066,12 +1181,12 @@ export function createMeshToolsSession({
     const m = useMeshTools.getState()
     const solid = m.trimSolid === null ? undefined : booleanSolids().find((s) => s.key === m.trimSolid)
     if (!solid) {
-      useStore.getState().setError('Click the body to trim on the part.')
+      useStore.getState().setError(msg('mesh.session.trim.pick'))
       return null
     }
     const marking = break_ !== undefined ? break_ : marked()
     if (marking && marking.length === 0) {
-      useStore.getState().setError('Mark the break on the part first — Find again marks it where the body reaches into the part.')
+      useStore.getState().setError(msg('mesh.session.trim.mark'))
       return null
     }
     const { trimOffset: offset, trimDepth: depth, trimFlip: flip } = m
@@ -1079,7 +1194,7 @@ export function createMeshToolsSession({
     const scanVersion = client.scanVersion
     const editedVersion = client.editedVersion
     m.trimBegin()
-    useStore.getState().setStatus(`Trimming ${solid.name} to the break…`)
+    useStore.getState().setStatus(msg('mesh.status.trimming', { name: solid.name }))
     try {
       const body = await trimBodyOf(solid)
       const piece = await client.trimToScan(body, { depth, offset, flip, ...(marking ? { marked: marking } : {}) })
@@ -1088,16 +1203,17 @@ export function createMeshToolsSession({
       const gapRange = summarizeCopyDeviation(piece.gap).range
       useMeshTools.getState().trimResolve({ report: piece.report, solid: solid.key, name: solid.name, depth, flip, gapRange })
       const r = piece.report
-      const dropped = r.dropped > 0 ? `, ${count(r.dropped)} piece${r.dropped === 1 ? '' : 's'} on the other side of the break dropped` : ''
       const len = boundLength(units)
-      const status =
-        `Trimmed ${solid.name} to the break — ${len.vol(r.volume, 1)}, its mating face ${len.area(r.matingArea, 1)}` +
-        `${offset > 0 ? `, ${typedLen(offset, units)} off the break` : ', on the break'}${dropped}.`
+      const cut = { name: solid.name, volume: len.vol(r.volume, 1), area: len.area(r.matingArea, 1) }
+      const status = sentences([
+        offset > 0 ? msg('mesh.status.trimmed.off', { ...cut, offset: typedLen(offset, units) }) : msg('mesh.status.trimmed.on', cut),
+        ...(r.dropped > 0 ? [msg('mesh.status.trimmed.dropped', { n: r.dropped })] : []),
+      ])
       useStore.getState().setStatus(status)
       return { report: r, name: solid.name, status }
     } catch (e) {
       if (scanVersion !== client.scanVersion || editedVersion !== client.editedVersion) return null
-      useMeshTools.getState().trimFail(message(e))
+      useMeshTools.getState().trimFail(wordsOf(e))
       useStore.getState().setStatus('')
       return null
     }
@@ -1210,6 +1326,7 @@ export function createMeshToolsSession({
     stretchScan,
     patternScan,
     fillScanHoles,
+    resizeBore,
     smoothScan,
     densifyScan,
     offsetScan,
