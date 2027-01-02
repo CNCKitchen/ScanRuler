@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Cotes et tolérances GD&T : les deux groupes du panneau Mesure 3D, les types
+// et leurs champs, les valeurs, leurs avertissements et leurs limites.
+
+import type en from '../en/dimension'
+import type { Translation } from '../../i18n'
+
+export default {
+  // ---- Le groupe des cotes ----------------------------------------------------
+  'dim.section': 'Créer des cotes',
+  'dim.list': 'Cotes',
+  'dim.info.what': 'Ce que vous relevez réellement sur la pièce\u00a0: distances, diamètres et angles mesurés entre les éléments que vous avez créés.',
+  'dim.info.fill': 'Remplissez un champ avec la liste déroulante, ou cliquez directement sur l’élément dans la vue 3D — le type de cote s’adapte à ce que vous choisissez\u00a0: un clic sur deux cercles devient un entraxe sans que vous ayez à le sélectionner.',
+  'dim.info.spheres': 'Entre deux sphères, vous pouvez aussi mesurer l’espace entre les surfaces ou la distance hors tout au lieu de la distance de centre à centre — la longueur d’un ballbar se mesure de centre à centre.',
+  'dim.info.add': '<b>Ajouter une cote</b> laisse l’éditeur ouvert pour la suivante du même type, avec des champs vides\u202f; <b>Annuler</b> ou <b>Esc</b> le ferme.',
+  'dim.info.oneBox': 'Un seul éditeur est ouvert à la fois\u00a0: si un type d’élément est en cours, quittez-le d’abord avec <b>Annuler</b> ou <b>Esc</b>.',
+  'dim.new': 'Nouvelle cote',
+  'dim.head.edit': 'Modifier {name}',
+  'dim.noun': 'cote',
+  'dim.field.type': 'Type',
+  'dim.group.distance': 'Distance',
+  'dim.group.angle': 'Angle',
+  'dim.group.size': 'Taille',
+  'dim.group.form': 'Forme',
+  'dim.group.orientation': 'Orientation',
+  'dim.group.location': 'Position',
+  'dim.anchor': 'Mesurer',
+  'dim.anchor.center': 'De centre à centre',
+  'dim.anchor.gap': 'Entre surfaces (− rayons)',
+  'dim.anchor.span': 'Hors tout (+ rayons)',
+  'dim.add': 'Ajouter une cote',
+  'dim.hideAll': 'Masquer toutes les cotes dans la vue 3D',
+  'dim.showAll': 'Afficher toutes les cotes',
+
+  // La ligne d’une cote ou d’une tolérance terminée.
+  'dim.row.copy': 'Copier la valeur mesurée',
+  'dim.row.edit.title': 'Modifier {name} — changer son type ou ce qu’elle mesure',
+  'dim.noValue': 'aucune valeur',
+  'dim.unit.deg': 'DEG',
+
+  // ---- Les types de cotes -------------------------------------------------------
+  'dim.type.dist-point-point': 'Point – Point',
+  'dim.type.dist-point-point.hint': 'Distance en ligne droite entre deux points ou centres de sphères.',
+  'dim.type.dist-point-axis': 'Point – Axe',
+  'dim.type.dist-point-axis.hint': 'Distance perpendiculaire d’un point à l’axe d’un cylindre ou à une droite.',
+  'dim.type.dist-point-plane': 'Point – Plan',
+  'dim.type.dist-point-plane.hint': 'Distance perpendiculaire d’un point à un plan ajusté, signée le long de la normale du plan — la façon dont une machine à mesurer tridimensionnelle relève une largeur, sans le décalage dans le plan qu’apportent deux points cliqués.',
+  'dim.type.dist-axis-axis': 'Axe – Axe',
+  'dim.type.dist-axis-axis.hint': 'Distance entre deux axes presque parallèles, ou au point de plus grande proximité d’axes non coplanaires.',
+  'dim.type.dist-axis-plane': 'Axe – Plan',
+  'dim.type.dist-axis-plane.hint': 'Distance du milieu d’un axe à un plan presque parallèle, signée le long de la normale.',
+  'dim.type.dist-plane-plane': 'Plan – Plan',
+  'dim.type.dist-plane-plane.hint': 'Distance entre deux plans presque parallèles, mesurée depuis le centre du premier.',
+  'dim.type.angle-axis-axis': 'Axe – Axe',
+  'dim.type.angle-axis-axis.hint': 'Angle entre deux axes (0–90°).',
+  'dim.type.angle-axis-plane': 'Axe – Plan',
+  'dim.type.angle-axis-plane.hint': 'Angle entre un axe et une surface plane (0–90°).',
+  'dim.type.angle-plane-plane': 'Plan – Plan',
+  'dim.type.angle-plane-plane.hint': 'Angle entre deux surfaces planes d’après leurs normales extérieures (0–180°).',
+  'dim.type.size-diameter': 'Diamètre',
+  'dim.type.size-diameter.hint': 'Le diamètre ajusté d’une sphère, d’un cylindre ou d’un cercle — pour qu’une taille puisse porter un nominal et une tolérance.',
+
+  // Le nom d’une nouvelle cote, avec son numéro.
+  'dim.stem.distance': 'Distance',
+  'dim.stem.angle': 'Angle',
+  'dim.stem.diameter': 'Diamètre',
+
+  // Les champs à remplir.
+  'dim.slot.from': 'De',
+  'dim.slot.to': 'À',
+  'dim.slot.axis': 'Axe',
+  'dim.slot.axisA': 'Axe A',
+  'dim.slot.axisB': 'Axe B',
+  'dim.slot.planeA': 'Plan A',
+  'dim.slot.planeB': 'Plan B',
+  'dim.slot.feature': 'Élément',
+  'dim.slot.datum': 'Référence',
+  'dim.slot.datumAxis': 'Axe de référence',
+
+  // ---- Une valeur mesurée -------------------------------------------------------
+  'dim.label.centerDistance': 'Entraxe',
+  'dim.label.surfaceGap': 'Distance entre surfaces',
+  'dim.label.outerSpan': 'Distance hors tout',
+  'dim.label.toAxis': 'Distance à l’axe',
+  'dim.label.toPlane': 'Distance au plan',
+  'dim.label.axisDistance': 'Distance entre axes',
+  'dim.label.axisToPlane': 'De l’axe au plan',
+  'dim.label.planeDistance': 'Distance entre plans',
+  'dim.label.axisAngle': 'Angle entre axes',
+  'dim.label.axisPlaneAngle': 'Angle axe – plan',
+  'dim.label.planeAngle': 'Angle entre plans',
+  'dim.label.dimension': 'Cote',
+
+  // Pourquoi il n’y a pas de valeur.
+  'dim.invalid.notPoint': 'Une référence n’est pas un point.',
+  'dim.invalid.coincide': 'Les deux centres coïncident.',
+  'dim.invalid.missing': 'Une référence manque.',
+  'dim.invalid.unavailable': 'Un élément de référence n’est pas disponible.',
+  'dim.invalid.skewOutside': 'Les axes forment un angle de {angle} et leur point de plus grande proximité se trouve en dehors des tronçons mesurés.',
+  'dim.invalid.axisNotParallel': 'L’axe s’écarte de {angle} du parallélisme avec le plan — il n’y a pas de distance unique. Utilisez plutôt une cote d’angle.',
+  'dim.invalid.planesNotParallel': 'Les plans forment un angle de {angle} — une distance entre des plans non parallèles n’a pas de sens. Utilisez plutôt une cote d’angle.',
+  'dim.invalid.noDiameter': 'La référence n’a pas de diamètre.',
+  'dim.invalid.unknownType': 'Type de cote inconnu\u00a0: «\u00a0{type}\u00a0».',
+
+  // La valeur est affichée, avec une réserve.
+  'dim.warn.overlap': 'Les sphères ajustées se chevauchent — la distance entre surfaces est négative.',
+  'dim.warn.footBeyond': 'Le pied de la perpendiculaire se trouve au-delà du tronçon mesuré de l’axe.',
+  'dim.warn.outsidePatch': 'La projection tombe en dehors de la surface mesurée du plan.',
+  'dim.warn.axesOffParallel': 'Les axes s’écartent de {angle} du parallélisme — la valeur dépend de l’endroit où elle est prise le long des axes.',
+  'dim.warn.beyondSecond': 'Mesuré au-delà du tronçon ajusté du second axe.',
+  'dim.warn.closestApproach': 'Les axes forment un angle de {angle} — voici leur distance au point de plus grande proximité.',
+  'dim.warn.axisOffParallel': 'L’axe s’écarte de {angle} du parallélisme — mesuré au milieu de son tronçon ajusté.',
+  'dim.warn.planesOffParallel': 'Les plans s’écartent de {angle} du parallélisme — la valeur dépend du plan à partir duquel on mesure.',
+  'dim.warn.noOverlap': 'Les surfaces mesurées ne se recouvrent pas — la distance est prise au centre du premier plan.',
+
+  // Les chiffres complémentaires sous la valeur.
+  'dim.detail.signed': 'Signée le long de la normale du plan\u00a0: + est à l’extérieur de la surface.',
+  'dim.detail.signed.surface': 'Signée le long de la normale du plan\u00a0: + est à l’extérieur de la surface. Jusqu’à la surface mesurée elle-même {range}.',
+  'dim.detail.toSurface': 'Jusqu’à la surface mesurée elle-même {range}',
+  'dim.detail.axesApart': 'Angle entre les axes {angle}',
+  'dim.detail.planesOffParallel': 'Plans à {angle} du parallélisme',
+  'dim.detail.planesOffParallel.surface': 'Plans à {angle} du parallélisme · de surface à surface {range}',
+  'dim.detail.supplement': 'Supplément {angle}',
+  'dim.detail.diameterRange': 'Moyenne gaussienne · min {min} · max {max} {unit} d’après les extrêmes radiaux des points utilisés',
+  'dim.range.signed': '{lo} à {hi} {unit}',
+
+  'dim.join.sentences': '{a} {b}',
+  'dim.join.dot': '{a} · {b}',
+
+  // ---- Limites ------------------------------------------------------------------
+  'limit.label': 'Limite',
+  'limit.info.what': 'La valeur de tolérance du cadre de tolérance sur le dessin\u00a0: la zone peut avoir cette largeur, pas davantage. Laissez vide pour lire la valeur sans la juger.',
+  'limit.info.judged': 'Avec une limite, la ligne et le repère indiquent de combien la valeur mesurée reste en deçà ou la dépasse, et deviennent rouges en cas de dépassement. Le résumé copié indique PASS ou FAIL.',
+  'limit.none': 'aucune',
+  'limit.nominal': 'Nominal',
+  'limit.nominal.info.title': 'Nominal et tolérance',
+  'limit.nominal.info.what': 'La valeur que demande le dessin, et l’écart encore acceptable de part et d’autre. Laissez le nominal vide pour lire la valeur sans la juger\u202f; laissez − vide pour une tolérance symétrique.',
+  'limit.nominal.info.judged': 'Avec un nominal, la ligne et le repère affichent l’écart par rapport à celui-ci, et deviennent rouges hors tolérance. Le résumé copié indique PASS ou FAIL.',
+  'limit.tolerance': 'Tolérance',
+
+  'limit.allowance.max': 'limite {max}',
+  'limit.allowance.band': 'nominal {nominal} +{plus} / −{minus}',
+  'limit.alarm.over': '{over} au-dessus de la limite',
+  'limit.alarm.overUpper': '{over} au-dessus de la limite supérieure',
+  'limit.alarm.underLower': '{under} en dessous de la limite inférieure',
+
+  // ---- Le groupe GD&T -------------------------------------------------------------
+  'tol.section': 'GD&T',
+  'tol.list': 'Tolérances',
+  'tol.info.title': 'Tolérances géométriques',
+  'tol.info.what': 'Ce que demandent les cadres de tolérance d’un dessin\u00a0: à quel point un élément est plan, circulaire, cylindrique ou sphérique en lui-même, à quel point il est parallèle, perpendiculaire ou incliné comme prévu par rapport à une référence, et à quel point il partage l’axe de celle-ci.',
+  'tol.info.reads': 'Chacune se lit sur les éléments que vous avez ajustés — une face par sa surface mesurée, un alésage ou une goupille par son axe, une bille par son centre — et vaut la largeur de la zone la plus étroite qui contient encore l’élément\u00a0: le nombre à comparer au cadre. Les références sont aussi des éléments\u00a0: choisissez celle que nomme le dessin.',
+  'tol.info.limit': 'Saisissez une limite et la valeur mesurée est jugée par rapport à elle, ici, sur le repère et dans le résumé copié.',
+  'tol.new': 'Nouvelle tolérance',
+  'tol.noun': 'tolérance',
+  'tol.basic': 'Angle théorique',
+  'tol.basic.info': 'L’angle encadré auquel le dessin représente l’élément\u00a0: la zone est placée exactement à cet angle par rapport à la référence, et la valeur indique sur quelle largeur l’élément s’y étale.',
+  'tol.basic.placeholder': 'saisir',
+  'tol.add': 'Ajouter une tolérance',
+  'tol.hideAll': 'Masquer toutes les tolérances dans la vue 3D',
+  'tol.showAll': 'Afficher toutes les tolérances',
+
+  // Les types de tolérances.
+  'tol.type.form-flatness': 'Planéité',
+  'tol.type.form-flatness.hint': 'De combien la face mesurée s’écarte d’un plan parfait\u00a0: la distance entre les deux plans parallèles les plus proches qui contiennent ses points.',
+  'tol.type.form-cylindricity': 'Cylindricité',
+  'tol.type.form-cylindricity.hint': 'De combien la paroi mesurée s’écarte d’un cylindre parfait\u00a0: la différence de rayon des deux cylindres coaxiaux les plus proches qui contiennent ses points.',
+  'tol.type.form-circularity': 'Circularité',
+  'tol.type.form-circularity.hint': 'De combien les points cliqués s’écartent d’un cercle parfait, radialement, de crête à crête.',
+  'tol.type.form-sphericity': 'Sphéricité',
+  'tol.type.form-sphericity.hint': 'De combien la surface mesurée s’écarte d’une sphère parfaite\u00a0: la différence de rayon des deux sphères concentriques les plus proches qui contiennent ses points.',
+  'tol.type.orient-parallelism': 'Parallélisme',
+  'tol.type.orient-parallelism.hint': 'La largeur de la zone la plus étroite, parallèle à la référence, qui contient l’élément — une face par sa surface mesurée, un cylindre par son axe.',
+  'tol.type.orient-perpendicularity': 'Perpendicularité',
+  'tol.type.orient-perpendicularity.hint': 'La largeur de la zone la plus étroite, perpendiculaire à la référence, qui contient l’élément — une face par sa surface mesurée, un cylindre par son axe.',
+  'tol.type.orient-angularity': 'Inclinaison',
+  'tol.type.orient-angularity.hint': 'La largeur de la zone la plus étroite, à l’angle théorique par rapport à la référence, qui contient l’élément — une face par sa surface mesurée, un cylindre par son axe.',
+  'tol.type.loc-coaxiality': 'Coaxialité',
+  'tol.type.loc-coaxiality.hint': 'Le diamètre de la zone la plus étroite autour de l’axe de référence qui contient l’axe de l’élément — ou, pour une sphère ou un cercle, son centre\u00a0: le double de son plus grand éloignement.',
+  'tol.label.concentricity': 'Concentricité',
+  'tol.label.tolerance': 'Tolérance',
+
+  // Pourquoi une tolérance n’a pas de valeur.
+  'tol.invalid.kind.form-flatness': 'La planéité est une propriété d’un plan.',
+  'tol.invalid.kind.form-cylindricity': 'La cylindricité est une propriété d’un cylindre.',
+  'tol.invalid.kind.form-circularity': 'La circularité est une propriété d’un cercle.',
+  'tol.invalid.kind.form-sphericity': 'La sphéricité est une propriété d’une sphère.',
+  'tol.invalid.noFormError': 'L’élément n’a pas d’erreur de forme\u00a0: il a été construit, et non mesuré sur le scan.',
+  'tol.invalid.noAxisOrCentre': 'L’élément n’a ni axe ni centre.',
+  'tol.invalid.basic': 'Saisissez l’angle théorique auquel l’élément est dessiné.',
+  'tol.invalid.unknownType': 'Type de tolérance inconnu\u00a0: «\u00a0{type}\u00a0».',
+
+  // Les réserves d’une tolérance.
+  'tol.warn.weakArc.feature': 'L’élément ne repose que sur {deg}° d’arc\u202f; la position de son axe est donc peu fiable.',
+  'tol.warn.weakArc.datum': 'La référence ne repose que sur {deg}° d’arc\u202f; la position de son axe est donc peu fiable.',
+  'tol.warn.patchCorners': 'Lu sur les coins de la surface dessinée — l’élément n’a pas de surface mesurée.',
+  'tol.warn.beyondDatum': 'L’élément dépasse le tronçon mesuré de l’axe de référence.',
+
+  // Les chiffres complémentaires sous la valeur d’une tolérance.
+  'tol.detail.minZone': { one: 'Zone minimale · {n} point · {peak} de crête à crête autour du meilleur ajustement', other: 'Zone minimale · {n} points · {peak} de crête à crête autour du meilleur ajustement' },
+  'tol.detail.peak': { one: 'De crête à crête autour du meilleur ajustement · {n} point', other: 'De crête à crête autour du meilleur ajustement · {n} points' },
+  'tol.detail.offParallel': 'à {angle} du parallélisme',
+  'tol.detail.offSquare': 'à {angle} de la perpendicularité',
+  'tol.detail.offBasic': 'à {angle} de l’angle théorique de {basic}°',
+  'tol.detail.centreOff': 'Centre à {offset} de l’axe de référence',
+  'tol.detail.axisEndsOff': 'Extrémités de l’axe à {a} et {b} de l’axe de référence',
+} satisfies Translation<typeof en>

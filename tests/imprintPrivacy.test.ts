@@ -13,6 +13,8 @@ import { describe, expect, it } from 'vitest'
 
 import en from '../src/locales/en/settings'
 import de from '../src/locales/de/settings'
+import fr from '../src/locales/fr/settings'
+import nl from '../src/locales/nl/settings'
 
 /** The policy's words: the `imprint.` keys of a language's Settings catalogue. */
 const policy = (words: object): string =>
@@ -21,7 +23,7 @@ const policy = (words: object): string =>
     .map(([, said]) => String(said))
     .join(' ')
 const imprint = policy(en)
-const german = policy(de)
+const translated = [['German', policy(de)], ['French', policy(fr)], ['Dutch', policy(nl)]] as const
 
 /** Every source file under a folder, tests left out. */
 function sources(dir: string): string[] {
@@ -37,7 +39,7 @@ describe('the Imprint’s privacy policy', () => {
   it('names the recovery copy in IndexedDB where the app keeps one', () => {
     expect(code.includes('indexedDB.open('), 'the app keeps an IndexedDB store').toBe(true)
     expect(/IndexedDB/.test(imprint), 'names IndexedDB').toBe(true)
-    expect(/IndexedDB/.test(german), 'names IndexedDB in German').toBe(true)
+    for (const [name, words] of translated) expect(/IndexedDB/.test(words), `names IndexedDB in ${name}`).toBe(true)
     expect(/held in memory for the duration of the session only/.test(imprint), 'says scans stay in memory').toBe(false)
   })
 
@@ -47,12 +49,12 @@ describe('the Imprint’s privacy policy', () => {
     expect(/\b(four|five|six) preferences\b/.test(imprint), 'counts the preferences').toBe(false)
     expect(code.includes("'scanruler.agenttoken'"), 'the agent token is a key').toBe(true)
     expect(/token/.test(imprint), 'names the token').toBe(true)
-    expect(/Token/.test(german), 'names the token in German').toBe(true)
+    for (const [name, words] of translated) expect(/token/i.test(words), `names the token in ${name}`).toBe(true)
   })
 
   it('says a link that opens a file fetches it from where it points', () => {
     expect(code.includes("get('open')"), 'the app reads ?open=').toBe(true)
     expect(/\?open=/.test(imprint), 'names ?open=').toBe(true)
-    expect(/\?open=/.test(german), 'names ?open= in German').toBe(true)
+    for (const [name, words] of translated) expect(/\?open=/.test(words), `names ?open= in ${name}`).toBe(true)
   })
 })

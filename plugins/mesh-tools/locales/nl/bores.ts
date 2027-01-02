@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import type en from '../en/bores'
+import type { Translation } from '../../../../src/i18n'
+
+// Gatgrootte: het paneel, de markeringen op het onderdeel, wat het meldt.
+export default {
+  // ---- Gatgrootte: het gereedschap ---------------------------------------------
+  'mesh.panel.tool.bore': 'Gatgrootte',
+  'mesh.panel.tool.bore.title': 'Een rond gat of een ronde nok groter of kleiner van diameter maken — een te krap geprint gat, een te losse pen — terwijl het oppervlak eromheen volgt, zonder dat er iets openscheurt of doorheen steekt',
+  'mesh.bore.name': 'Gatgrootte',
+  'mesh.bore.info.title': 'Gatgrootte',
+  'mesh.bore.info.what': 'Vindt elk rond gat en elke ronde nok in de mesh — een cilinderwand die grotendeels rond zijn as loopt — en tekent ze groen op het onderdeel. Klik er een aan, typ de gewenste diameter, en het gat of de nok krijgt die maat.',
+  'mesh.bore.info.how': 'De wand verschuift recht van zijn as weg, of ernaartoe, zodat een gefacetteerd gat dezelfde veelhoek blijft op de nieuwe cirkel en een scan zijn textuur behoudt. Het oppervlak eromheen — het vlak waarin het gat uitkomt, een afschuining, de bodem van een verzinking — volgt over een strook, die stopt vóór elke andere wand.',
+  'mesh.bore.info.safe': 'Er wordt geen driehoek toegevoegd of weggenomen, en het resultaat wordt gecontroleerd: niets omgeklapt, niets doorsneden. Een maat die niet past, wordt geweigerd, met vermelding van de grootste — of kleinste — die wel past.',
+  'mesh.bore.looking': 'Ronde gaten en nokken zoeken…',
+  'mesh.bore.found': 'Gevonden elementen',
+  'mesh.bore.info.boolean': 'Toevoegen/snijden doet het als booleaanse bewerking: een cilinder met de nieuwe diameter wordt uit het onderdeel gesneden, of er wordt materiaal toegevoegd, en het oppervlak eromheen verschuift helemaal niet — een afschuining wordt teruggesneden tot de nieuwe wand, een blind gat wordt niet dieper, een nok niet hoger, en een gat dat in een schuin vlak uitloopt, eindigt langs dat vlak. De mesh moet gesloten zijn.',
+  'mesh.bore.mode': 'Hoe',
+  'mesh.bore.mode.label': 'Hoe de grootte gewijzigd wordt',
+  'mesh.bore.mode.move': 'Wand verplaatsen',
+  'mesh.bore.mode.move.title': 'De wand naar buiten of naar binnen verplaatsen, terwijl het oppervlak eromheen volgt — geen driehoek toegevoegd of weggenomen',
+  'mesh.bore.mode.boolean': 'Toevoegen/snijden',
+  'mesh.bore.mode.boolean.title': 'Een cilinder met de nieuwe diameter uit het onderdeel snijden, of materiaal toevoegen, als booleaanse bewerking — het oppervlak eromheen blijft waar het is; de mesh moet gesloten zijn',
+  'mesh.history.setBoreMode': 'manier van gatgrootte wijzigen kiezen',
+  'mesh.status.resized.hole.boolean': 'Diameter van het gat van {from} naar {to} gebracht, met een booleaanse bewerking.',
+  'mesh.status.resized.boss.boolean': 'Diameter van de nok van {from} naar {to} gebracht, met een booleaanse bewerking.',
+  'mesh.copy.edit.bore.hole.boolean': 'Gat Ø{from} naar Ø{to}, booleaans',
+  'mesh.copy.edit.bore.boss.boolean': 'Nok Ø{from} naar Ø{to}, booleaans',
+  'mesh.bore.none': 'Geen rond gat of ronde nok gevonden. Een afronding of het ronde uiteinde van een sleuf telt niet mee: die loopt niet ver genoeg rond.',
+  'mesh.bore.hint': '<b>Klik</b> een gat of nok op het onderdeel aan — ze zijn groen getekend.',
+  'mesh.bore.current': 'Huidige diameter',
+  'mesh.bore.diameter': 'Nieuwe diameter',
+  'mesh.bore.diameter.hint': 'De diameter die het gat of de nok moet krijgen. Bij een gefacetteerde vorm blijven de hoekpunten op de nieuwe cirkel.',
+  'mesh.bore.run.hole': 'Gatgrootte wijzigen',
+  'mesh.bore.run.boss': 'Nokgrootte wijzigen',
+  'mesh.bore.running': 'Grootte wijzigen…',
+  'mesh.bore.label': 'Ø{diameter}',
+  'mesh.bore.progress': 'Ronde gaten en nokken zoeken…',
+  'mesh.bore.resizing': 'Grootte wijzigen…',
+  'mesh.history.bore': 'gatgrootte wijzigen',
+  'mesh.session.bore.pick': 'Kies eerst een gat of nok — klik erop op het onderdeel — en typ de gewenste diameter.',
+  'mesh.status.resizing': 'Grootte wijzigen…',
+  'mesh.status.resized.hole': 'Diameter van het gat van {from} naar {to} gebracht; het oppervlak eromheen volgde op {n} punten.',
+  'mesh.status.resized.boss': 'Diameter van de nok van {from} naar {to} gebracht; het oppervlak eromheen volgde op {n} punten.',
+  'mesh.copy.edit.bore.hole': 'Gat Ø{from} naar Ø{to}',
+  'mesh.copy.edit.bore.boss': 'Nok Ø{from} naar Ø{to}',
+
+  // ---- Gatgrootte: weigeringen ---------------------------------------------------
+  'mesh.bore.error.none': 'Daar is geen rond gat of ronde nok meer — kies een van de gevonden elementen.',
+  'mesh.bore.error.size': 'Geef een diameter boven nul op.',
+  'mesh.bore.error.same': 'Die maat is er al.',
+  'mesh.bore.error.stuck.hole': 'De grootte van dit gat kan niet gewijzigd worden: het oppervlak eromheen heeft geen ruimte om te volgen.',
+  'mesh.bore.error.stuck.boss': 'De grootte van deze nok kan niet gewijzigd worden: het oppervlak eromheen heeft geen ruimte om te volgen.',
+  'mesh.bore.error.largest.hole': 'Daarmee zou het gat in het oppervlak eromheen lopen. {diameter} is de grootst mogelijke diameter.',
+  'mesh.bore.error.largest.boss': 'Daarmee zou de nok in het oppervlak eromheen lopen. {diameter} is de grootst mogelijke diameter.',
+  'mesh.bore.error.smallest.hole': 'Daarmee zou het oppervlak rond het gat over zichzelf vouwen. {diameter} is de kleinst mogelijke diameter.',
+  'mesh.bore.error.smallest.boss': 'Daarmee zou het oppervlak rond de nok over zichzelf vouwen. {diameter} is de kleinst mogelijke diameter.',
+} satisfies Translation<typeof en>
