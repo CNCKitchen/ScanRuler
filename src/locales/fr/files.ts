@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import type en from '../en/files'
+import type { Translation } from '../../i18n'
+
+// Ouvrir, enregistrer et exporter : les projets, la récupération, ce que dit un fichier illisible et ce que le worker annonce pendant son travail.
+export default {
+  // ---- Projets --------------------------------------------------------------
+  'project.nothingToSave': 'Il n’y a encore rien à enregistrer — ni scan, ni image, ni travail.',
+  'project.saving': 'Enregistrement du projet…',
+  'project.saved': 'Projet enregistré — {size} Mo.',
+  'project.saved.as': 'Projet enregistré\u00a0: {name} — {size} Mo.',
+  'project.saveFailed': 'Le projet n’a pas pu être enregistré — {why}',
+  'project.reading': 'Lecture du projet…',
+  'project.opened': 'Projet ouvert — {name}.',
+  'project.lostSurfaces': {
+    one: 'La surface de {names} n’a pas été retrouvée — son ajustement enregistré est conservé ({why}).',
+    other: 'Les surfaces de {names} n’ont pas été retrouvées — leurs ajustements enregistrés sont conservés ({why}).',
+  },
+  'project.list.comma': '{a}, {b}',
+  'project.list.and': '{head} et {last}',
+  'project.unowned': 'Il contient aussi du travail pour lequel cette version n’a pas d’espace de travail\u202f; il est conservé et enregistré avec le projet.',
+  'project.confirmOpen': 'Ouvrir un projet remplace les mesures de cette session. Continuer\u202f?',
+  'project.starting': 'Création d’un nouveau projet…',
+  'project.new': 'Nouveau projet.',
+  'project.confirmNew': 'Commencer un nouveau projet\u202f? Les modifications non enregistrées de celui-ci seront perdues.',
+  // Ce que contient une session, compté.
+  'project.holds.elements': { one: '{n} élément', other: '{n} éléments' },
+  'project.holds.dimensions': { one: '{n} cote', other: '{n} cotes' },
+  'project.holds.sections': { one: '{n} section', other: '{n} sections' },
+  'project.holds.sheetItems': { one: '{n} objet sur la feuille 2D', other: '{n} objets sur la feuille 2D' },
+
+  // Ce que dit un fichier de projet qui ne s’ouvre pas.
+  'project.notProject': 'Ce n’est pas un fichier de projet ScanRuler.',
+  'project.newer': 'Ce projet a été enregistré par une version plus récente de ScanRuler — rechargez l’application pour l’ouvrir.',
+  'project.newer.name': 'Ce projet a été enregistré par une version plus récente de ScanRuler — rechargez l’application pour l’ouvrir. Il contient {what} «\u00a0{value}\u00a0», que cette version ne connaît pas.',
+  'project.schema': 'Version du schéma de projet non prise en charge.',
+  'project.malformed': 'Projet mal formé\u00a0: {what}.',
+  'project.tooLarge': 'Le projet dépasse la taille d’archive prise en charge.',
+  'project.missing': 'Il manque {member} dans le projet.',
+  'project.badMember': 'Le projet ne peut pas contenir de fichier nommé «\u00a0{name}\u00a0».',
+
+  // ---- Récupération : les points de restauration gardés dans ce navigateur -----
+  'recovery.unavailable': 'Récupération locale indisponible\u00a0: {why}. Utilisez «\u00a0Enregistrer le projet\u00a0».',
+  'recovery.saving': 'Enregistrement du point de restauration local…',
+  'recovery.saved': 'Point de restauration local enregistré',
+  'recovery.failed': 'Échec de la récupération\u00a0: {why}',
+  'recovery.discardFailed': 'Impossible de supprimer le point de restauration\u00a0: {why}',
+  'recovery.unnamed': 'Projet CAO',
+
+  // ---- Un fichier qui ne peut plus être lu -----------------------------------------
+  'files.unreadable': '{name} ne peut plus être lu — le fichier a été modifié, déplacé ou supprimé après son ouverture, et un fichier de cette taille est relu depuis le disque au lieu d’être gardé en mémoire. Ouvrez-le à nouveau.',
+
+  // ---- Un fichier désigné dans l’adresse ---------------------------------------------
+  'files.address.noFile': 'L’adresse ne désigne aucun fichier à ouvrir\u00a0: {address}',
+  'files.address.protocol': 'Seule une adresse http ou https peut être ouverte, pas {protocol}.',
+  'files.address.notName': 'L’adresse n’est pas un nom de fichier\u00a0: {name}',
+  'files.address.noStore': 'Cette version n’a pas d’espace de stockage de fichiers\u202f; un lien court ne peut donc pas être ouvert ici.',
+  'files.address.noWorkspace': 'Il n’existe pas d’espace de travail «\u00a0{name}\u00a0» — les espaces disponibles sont {names}.',
+  'files.address.fetching': 'Téléchargement de {name}…',
+  'files.address.unreachable': '{name} n’a pas pu être téléchargé depuis {host}. Le serveur doit être joignable et autoriser ce site à lire le fichier (CORS).',
+  'files.address.refused': '{name} n’a pas pu être téléchargé\u00a0: {status}.',
+  'files.address.tooLarge': '{name} est trop volumineux pour être ouvert à partir d’un lien\u00a0: la limite est de {mb} Mo. Téléchargez-le et ouvrez-le depuis le disque.',
+
+  // ---- Exports ------------------------------------------------------------------------
+  'export.preparing': 'Préparation ou enregistrement de l’export…',
+  'export.failed': 'Échec de l’export — {why}',
+  // Les éléments en STEP : ce qui est sorti, compté, puis la phrase qui le dit.
+  'export.step.elements': { one: '{n} élément', other: '{n} éléments' },
+  'export.step.onSection': '{n} sur {name}',
+  'export.step.onSections': '{n} sur {sections} sections',
+  'export.step.shadows': { one: '{n} ombre extrudée', other: '{n} ombres extrudées' },
+  'export.step.and': '{a} et {b}',
+  'export.step.done': {
+    $by: 'style',
+    solids: 'Export vers {name} en solides et faces\u00a0: {what}.',
+    other: 'Export vers {name} en surfaces de construction\u00a0: {what}.',
+  },
+  'export.step.done.assumed': {
+    $by: 'style',
+    solids: 'Export vers {name} en solides et faces\u00a0: {what} — {assumed}.',
+    other: 'Export vers {name} en surfaces de construction\u00a0: {what} — {assumed}.',
+  },
+  'export.step.assumed': { one: '{n} avec son Ø supposé', other: '{n} avec leur Ø supposé' },
+  // Le scan en maillage, et en nuage de points.
+  'export.mesh.done': { one: 'Scan exporté vers {name} — {n} triangle.', other: 'Scan exporté vers {name} — {n} triangles.' },
+  'export.mesh.done.moved': { one: 'Scan exporté vers {name} — {n} triangle, dans sa position alignée.', other: 'Scan exporté vers {name} — {n} triangles, dans sa position alignée.' },
+  'export.cloud.done': { one: 'Nuage de points exporté vers {name} — {n} point.', other: 'Nuage de points exporté vers {name} — {n} points.' },
+  'export.cloud.done.moved': { one: 'Nuage de points exporté vers {name} — {n} point, dans sa position alignée.', other: 'Nuage de points exporté vers {name} — {n} points, dans sa position alignée.' },
+  'export.cloud.done.normals': { one: 'Nuage de points exporté vers {name} — {n} point avec normale.', other: 'Nuage de points exporté vers {name} — {n} points avec normales.' },
+  'export.cloud.done.normals.moved': { one: 'Nuage de points exporté vers {name} — {n} point avec normale, dans sa position alignée.', other: 'Nuage de points exporté vers {name} — {n} points avec normales, dans sa position alignée.' },
+
+  // ---- Ce que le worker annonce pendant qu’il lit un fichier --------------------------
+  'parse.progress.stl': 'Lecture du STL…',
+  'parse.progress.stl.percent': 'Lecture du STL… {percent}\u00a0%',
+  'parse.progress.ply': 'Lecture du PLY…',
+  'parse.progress.ply.percent': 'Lecture du PLY… {percent}\u00a0%',
+  'parse.progress.ply.vertices': 'Lecture des sommets du PLY… {percent}\u00a0%',
+  'parse.progress.ply.faces': 'Lecture des faces du PLY… {percent}\u00a0%',
+  'parse.progress.obj': 'Lecture de l’OBJ…',
+  'parse.progress.obj.percent': 'Lecture de l’OBJ… {percent}\u00a0%',
+  'parse.progress.obj.texture': 'Coloration du scan à partir de sa texture…',
+  'parse.progress.glb': 'Lecture du GLB…',
+  'parse.progress.glb.placing': 'Mise en place des maillages du GLB…',
+  'parse.progress.glb.joining': 'Assemblage des coutures du GLB…',
+  'parse.progress.3mf.placing': 'Mise en place des objets du 3MF…',
+  'parse.progress.step': 'Lecture du fichier STEP…',
+  'parse.progress.step.geometry': 'Lecture de la géométrie STEP…',
+  'parse.progress.step.checking': 'Vérification du maillage converti…',
+  'parse.progress.step.tessellating': 'Tessellation des surfaces CAO… {percent}\u00a0%',
+  'parse.progress.welding': 'Fusion des sommets… {percent}\u00a0%',
+  'parse.progress.topology': 'Construction de la topologie de la surface…',
+  'parse.progress.normals': 'Calcul des normales…',
+
+  // ---- Ce que dit un fichier illisible ---------------------------------------------------
+  'parse.this.glb': 'Ce GLB',
+  'parse.this.step': 'Ce fichier STEP',
+  'parse.this.3mf': 'Ce 3MF',
+  'parse.tooLarge': '{what} est trop volumineux\u00a0: {size} Mo de texte, alors qu’un navigateur peut contenir au plus {limit} Mo d’un seul tenant. {instead}',
+  'parse.tooLarge.here': '{what} est trop volumineux\u00a0: ce navigateur n’a pas pu contenir ses {size} Mo de texte d’un seul tenant. {instead}',
+  'parse.instead.glb': 'Exportez-le en STL binaire ou en PLY binaire.',
+  'parse.instead.step': 'Exportez la pièce avec moins de contenu, ou en STL binaire ou PLY binaire.',
+  'parse.instead.3mf': 'Exportez-le en STL binaire ou en PLY binaire, qui n’ont pas cette limite.',
+
+  'parse.stl.invalid': 'Ce n’est pas un fichier STL valide.',
+  'parse.stl.noTriangles': 'Impossible de lire des triangles dans le STL ASCII.',
+
+  'parse.ply.invalid': 'Ce n’est pas un fichier PLY valide.',
+  'parse.ply.noVertexElement': 'Le fichier PLY n’a pas d’élément vertex.',
+  'parse.ply.noFaces': 'Ce PLY ne contient aucune face — les nuages de points ne sont pas encore pris en charge.',
+  'parse.ply.format': 'Format PLY «\u00a0{format}\u00a0» non pris en charge.',
+  'parse.ply.noVertices': 'Le fichier PLY n’a pas de sommets.',
+  'parse.ply.type': 'Type PLY «\u00a0{type}\u00a0» non pris en charge.',
+  'parse.ply.missingXyz': 'Il manque x/y/z dans l’élément vertex du PLY.',
+
+  'parse.obj.vertex': 'Sommet OBJ non valide à la ligne {line}.',
+  'parse.obj.faceIndex': 'Indice de face OBJ non valide à la ligne {line}.',
+  'parse.obj.noVertices': 'Le fichier OBJ n’a pas de sommets.',
+  'parse.obj.noFaces': 'Cet OBJ ne contient aucune face — les nuages de points ne sont pas encore pris en charge.',
+
+  'parse.glb.invalid': 'Ce n’est pas un fichier GLB valide.',
+  'parse.glb.invalid.json': 'Ce n’est pas un fichier GLB valide\u00a0: il ne commence pas par son JSON.',
+  'parse.glb.version': 'C’est un fichier glTF {version} — seul glTF 2 est pris en charge.',
+  'parse.glb.jsonDamaged': 'Ce GLB n’a pas pu être lu\u00a0: son JSON est endommagé.',
+  'parse.glb.external': 'Ce GLB garde ses données dans {uri}, un fichier à part — exportez-le en un seul GLB où tout est intégré.',
+  'parse.glb.meshopt': 'Ce GLB est compressé avec meshopt, et le décodeur correspondant n’a pas pu être chargé.',
+  'parse.glb.unpacksTooMuch': 'Une fois décompressé, ce GLB contient plus de données que ScanRuler ne peut en ouvrir.',
+  'parse.glb.compressedDamaged': 'La géométrie compressée de ce GLB n’a pas pu être décodée — le fichier est endommagé.',
+  'parse.glb.holdsTooMuch': 'Ce GLB contient plus de géométrie que ScanRuler ne peut en ouvrir.',
+  'parse.glb.draco': 'Ce GLB est compressé avec Draco, que ScanRuler ne lit pas. Exportez-le sans compression Draco, ou en STL, PLY ou OBJ.',
+  'parse.glb.placesTooMuch': 'Ce GLB met en place plus de géométrie que ScanRuler ne peut en ouvrir.',
+  'parse.glb.ring': 'Les nœuds de ce GLB se contiennent mutuellement en boucle.',
+  'parse.glb.tooManyObjects': 'Ce GLB met en place plus d’objets que ScanRuler ne peut en ouvrir.',
+  'parse.glb.noTriangles': 'Ce GLB ne contient aucun triangle — les nuages de points ne sont pas pris en charge.',
+
+  'parse.step.notStep': 'Ce n’est pas un fichier STEP part 21 (pas d’en-tête ISO-10303-21).',
+  'parse.step.noGeometry': 'Le fichier STEP ne contient aucune géométrie solide ou surfacique utilisable par cet outil — il s’agit peut-être d’un export filaire ou composé uniquement de points.',
+
+  'parse.3mf.archiveLimits': 'Le 3MF dépasse la taille d’archive prise en charge.',
+  'parse.3mf.unit': 'L’unité 3MF «\u00a0{unit}\u00a0» ne fait pas partie de micron, millimeter, centimeter, inch, foot ou meter.',
+  'parse.3mf.noModel': 'Ce 3MF ne contient aucun modèle.',
+  'parse.3mf.damaged': 'Ce 3MF n’a pas pu être décompressé — le fichier est endommagé ou n’est pas un 3MF.',
+  'parse.3mf.missingPath': 'Ce 3MF mentionne {path}, qu’il ne contient pas.',
+  'parse.3mf.ring': 'Les composants de ce 3MF se désignent mutuellement en boucle.',
+  'parse.3mf.tooManyObjects': 'Ce 3MF met en place plus d’objets que ScanRuler ne peut en ouvrir.',
+  'parse.3mf.missingObject': 'Ce 3MF mentionne l’objet {id}, qu’il ne contient pas.',
+  'parse.3mf.placesTooMuch': 'Ce 3MF met en place plus de géométrie que ScanRuler ne peut en ouvrir.',
+  'parse.3mf.noTriangles': 'Ce 3MF ne contient aucun triangle d’une pièce — les nuages de points et les fichiers composés uniquement de supports ne sont pas pris en charge.',
+
+  // ---- Ce que dit le worker du maillage ------------------------------------------------------
+  'worker.noModel': 'Aucun modèle chargé.',
+  'worker.noScan': 'Aucun scan chargé.',
+  'worker.importGone': 'L’import préparé n’est plus disponible.',
+  'worker.needBoth': 'Chargez d’abord un scan et une géométrie de référence.',
+  'worker.needReference': 'Chargez d’abord une géométrie de référence.',
+  'worker.normalsNotScans': 'Les normales envoyées ne sont pas celles du scan.',
+  'worker.sharpEdges': 'Recherche des arêtes vives…',
+  'worker.indexingReference': 'Indexation de la géométrie de référence…',
+  'worker.cuttingReference': 'Découpage de la référence à la densité demandée…',
+  'worker.movingReference': 'Déplacement de la référence à l’inverse de la déformation du scan…',
+  'worker.symmetry.marked': 'Préparation de la surface marquée pour la recherche de symétrie…',
+  'worker.symmetry.scan': 'Préparation du scan pour la recherche de symétrie…',
+  'worker.symmetry.firstLook': 'Recherche du plan de symétrie — premier examen, passe {pass}…',
+  'worker.symmetry.trying': 'Recherche du plan de symétrie — essai du plan {plane} sur {planes}…',
+  'worker.symmetry.refining': 'Recherche du plan de symétrie — affinage, passe {pass}…',
+  'worker.directions': 'Lecture des directions de la pièce…',
+  'worker.thickness.indexing': 'Indexation du scan pour l’épaisseur…',
+  'worker.thickness.measuring': 'Mesure de l’épaisseur de paroi — {percent}\u00a0%…',
+  'worker.reference.preparing': 'Préparation du scan pour la carte sur la référence…',
+  'worker.reference.cutting': 'Découpage de la référence en points de mesure espacés de {spacing} mm…', // units-ok: composé dans le worker, qui ne connaît pas les unités d’affichage
+  'worker.reference.measuring': 'Mesure de la référence par rapport au scan — {percent}\u00a0%…',
+  'worker.volume.preparing': 'Préparation du scan pour l’erreur de volume…',
+  'worker.deviation.measuring': 'Mesure du scan par rapport à la référence — {percent}\u00a0%…',
+} satisfies Translation<typeof en>

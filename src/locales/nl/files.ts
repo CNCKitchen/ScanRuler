@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import type en from '../en/files'
+import type { Translation } from '../../i18n'
+
+// Openen, opslaan en exporteren: projecten, herstel, wat een onleesbaar bestand meldt, en wat de worker meldt terwijl hij werkt.
+export default {
+  // ---- Projecten ------------------------------------------------------------
+  'project.nothingToSave': 'Er valt nog niets op te slaan — geen scan, afbeelding of werk.',
+  'project.saving': 'Project opslaan…',
+  'project.saved': 'Project opgeslagen — {size} MB.',
+  'project.saved.as': 'Project opgeslagen: {name} — {size} MB.',
+  'project.saveFailed': 'Het project kon niet worden opgeslagen — {why}',
+  'project.reading': 'Project lezen…',
+  'project.opened': 'Project geopend — {name}.',
+  'project.lostSurfaces': {
+    one: 'Het oppervlak van {names} kon niet worden teruggevonden — de opgeslagen inpassing blijft gelden ({why}).',
+    other: 'De oppervlakken van {names} konden niet worden teruggevonden — de opgeslagen inpassingen blijven gelden ({why}).',
+  },
+  'project.list.comma': '{a}, {b}',
+  'project.list.and': '{head} en {last}',
+  'project.unowned': 'Het bevat ook werk waarvoor deze versie geen werkruimte heeft; dat blijft behouden en wordt met het project opgeslagen.',
+  'project.confirmOpen': 'Een project openen vervangt de metingen in deze sessie. Doorgaan?',
+  'project.starting': 'Nieuw project beginnen…',
+  'project.new': 'Nieuw project.',
+  'project.confirmNew': 'Een nieuw project beginnen? De niet-opgeslagen wijzigingen in dit project gaan verloren.',
+  // Wat een sessie bevat, geteld.
+  'project.holds.elements': { one: '{n} element', other: '{n} elementen' },
+  'project.holds.dimensions': { one: '{n} maat', other: '{n} maten' },
+  'project.holds.sections': { one: '{n} doorsnede', other: '{n} doorsneden' },
+  'project.holds.sheetItems': { one: '{n} item op het 2D-blad', other: '{n} items op het 2D-blad' },
+
+  // Wat een projectbestand meldt dat niet opengaat.
+  'project.notProject': 'Geen ScanRuler-projectbestand.',
+  'project.newer': 'Dit project is opgeslagen met een nieuwere versie van ScanRuler — laad de app opnieuw om het te openen.',
+  'project.newer.name': 'Dit project is opgeslagen met een nieuwere versie van ScanRuler — laad de app opnieuw om het te openen. Het bevat {what} "{value}", en dat kent deze versie niet.',
+  'project.schema': 'Niet-ondersteunde versie van het projectschema.',
+  'project.malformed': 'Ongeldig project: {what}.',
+  'project.tooLarge': 'Het project overschrijdt de ondersteunde archiefgrootte.',
+  'project.missing': 'In het project ontbreekt {member}.',
+  'project.badMember': 'Het project kan geen bestand met de naam "{name}" bevatten.',
+
+  // ---- Herstel: de herstelpunten in deze browser --------------------------------
+  'recovery.unavailable': 'Lokaal herstel niet beschikbaar: {why}. Gebruik ‘Opslaan’.',
+  'recovery.saving': 'Lokaal herstelpunt opslaan…',
+  'recovery.saved': 'Lokaal herstelpunt opgeslagen',
+  'recovery.failed': 'Herstel mislukt: {why}',
+  'recovery.discardFailed': 'Herstelpunt kon niet worden verworpen: {why}',
+  'recovery.unnamed': 'CAD-project',
+
+  // ---- Een bestand dat niet meer gelezen kan worden -------------------------------
+  'files.unreadable': '{name} kan niet meer worden gelezen — het bestand is na het openen gewijzigd, verplaatst of verwijderd, en een bestand van deze grootte wordt opnieuw van de schijf gelezen in plaats van in het geheugen bewaard. Open het opnieuw.',
+
+  // ---- Een bestand in het adres -----------------------------------------------------
+  'files.address.noFile': 'Het adres noemt geen bestand om te openen: {address}',
+  'files.address.protocol': 'Alleen een http- of https-adres kan worden geopend, niet {protocol}.',
+  'files.address.notName': 'Het adres is geen bestandsnaam: {name}',
+  'files.address.noStore': 'Deze versie heeft geen bestandsopslag, dus een korte link kan hier niet worden geopend.',
+  'files.address.noWorkspace': 'Er is geen werkruimte "{name}" — wel {names}.',
+  'files.address.fetching': '{name} ophalen…',
+  'files.address.unreachable': '{name} kon niet worden opgehaald van {host}. De server moet bereikbaar zijn en deze site toestaan het bestand te lezen (CORS).',
+  'files.address.refused': '{name} kon niet worden opgehaald: {status}.',
+  'files.address.tooLarge': '{name} is te groot om via een link te openen: de limiet is {mb} MB. Download het en open het vanaf je schijf.',
+
+  // ---- Exports ------------------------------------------------------------------------
+  'export.preparing': 'Export voorbereiden of opslaan...',
+  'export.failed': 'Export mislukt — {why}',
+  // De elementen als STEP: wat eruit ging, geteld, en dan de zin erover.
+  'export.step.elements': { one: '{n} element', other: '{n} elementen' },
+  'export.step.onSection': '{n} op {name}',
+  'export.step.onSections': '{n} op {sections} doorsneden',
+  'export.step.shadows': { one: '{n} geëxtrudeerde schaduw', other: '{n} geëxtrudeerde schaduwen' },
+  'export.step.and': '{a} en {b}',
+  'export.step.done': {
+    $by: 'style',
+    solids: '{what} geëxporteerd naar {name} als lichamen en vlakken.',
+    other: '{what} geëxporteerd naar {name} als constructievlakken.',
+  },
+  'export.step.done.assumed': {
+    $by: 'style',
+    solids: '{what} geëxporteerd naar {name} als lichamen en vlakken — {assumed}.',
+    other: '{what} geëxporteerd naar {name} als constructievlakken — {assumed}.',
+  },
+  'export.step.assumed': { one: '{n} met zijn aangenomen Ø', other: '{n} met hun aangenomen Ø' },
+  // De scan als mesh en als puntenwolk.
+  'export.mesh.done': { one: 'Scan geëxporteerd naar {name} — {n} driehoek.', other: 'Scan geëxporteerd naar {name} — {n} driehoeken.' },
+  'export.mesh.done.moved': { one: 'Scan geëxporteerd naar {name} — {n} driehoek, in zijn uitgelijnde stand.', other: 'Scan geëxporteerd naar {name} — {n} driehoeken, in zijn uitgelijnde stand.' },
+  'export.cloud.done': { one: 'Puntenwolk geëxporteerd naar {name} — {n} punt.', other: 'Puntenwolk geëxporteerd naar {name} — {n} punten.' },
+  'export.cloud.done.moved': { one: 'Puntenwolk geëxporteerd naar {name} — {n} punt, in de uitgelijnde stand.', other: 'Puntenwolk geëxporteerd naar {name} — {n} punten, in de uitgelijnde stand.' },
+  'export.cloud.done.normals': { one: 'Puntenwolk geëxporteerd naar {name} — {n} punt met normaal.', other: 'Puntenwolk geëxporteerd naar {name} — {n} punten met normalen.' },
+  'export.cloud.done.normals.moved': { one: 'Puntenwolk geëxporteerd naar {name} — {n} punt met normaal, in de uitgelijnde stand.', other: 'Puntenwolk geëxporteerd naar {name} — {n} punten met normalen, in de uitgelijnde stand.' },
+
+  // ---- Wat de worker meldt terwijl hij een bestand leest ---------------------------
+  'parse.progress.stl': 'STL lezen…',
+  'parse.progress.stl.percent': 'STL lezen… {percent}%',
+  'parse.progress.ply': 'PLY lezen…',
+  'parse.progress.ply.percent': 'PLY lezen… {percent}%',
+  'parse.progress.ply.vertices': 'PLY-hoekpunten lezen… {percent}%',
+  'parse.progress.ply.faces': 'PLY-driehoeken lezen… {percent}%',
+  'parse.progress.obj': 'OBJ lezen…',
+  'parse.progress.obj.percent': 'OBJ lezen… {percent}%',
+  'parse.progress.obj.texture': 'Scan inkleuren vanuit de textuur…',
+  'parse.progress.glb': 'GLB lezen…',
+  'parse.progress.glb.placing': 'Meshes van de GLB plaatsen…',
+  'parse.progress.glb.joining': 'Naden van de GLB samenvoegen…',
+  'parse.progress.3mf.placing': 'Objecten van de 3MF plaatsen…',
+  'parse.progress.step': 'STEP-bestand lezen…',
+  'parse.progress.step.geometry': 'STEP-geometrie lezen…',
+  'parse.progress.step.checking': 'Omgezette mesh controleren…',
+  'parse.progress.step.tessellating': 'CAD-oppervlakken in driehoeken verdelen… {percent}%',
+  'parse.progress.welding': 'Hoekpunten samenvoegen… {percent}%',
+  'parse.progress.topology': 'Topologie van het oppervlak opbouwen…',
+  'parse.progress.normals': 'Normalen berekenen…',
+
+  // ---- Wat een onleesbaar bestand meldt ------------------------------------------------
+  'parse.this.glb': 'Deze GLB',
+  'parse.this.step': 'Dit STEP-bestand',
+  'parse.this.3mf': 'Deze 3MF',
+  'parse.tooLarge': '{what} is te groot: {size} MB tekst, en een browser kan hoogstens {limit} MB in één stuk bevatten. {instead}',
+  'parse.tooLarge.here': '{what} is te groot: deze browser kon de {size} MB tekst niet in één stuk bevatten. {instead}',
+  'parse.instead.glb': 'Exporteer hem als binaire STL of binaire PLY.',
+  'parse.instead.step': 'Exporteer het onderdeel met minder erin, of als binaire STL of binaire PLY.',
+  'parse.instead.3mf': 'Exporteer hem als binaire STL of binaire PLY; die hebben zo’n limiet niet.',
+
+  'parse.stl.invalid': 'Geen geldig STL-bestand.',
+  'parse.stl.noTriangles': 'Uit de ASCII-STL konden geen driehoeken worden gelezen.',
+
+  'parse.ply.invalid': 'Geen geldig PLY-bestand.',
+  'parse.ply.noVertexElement': 'Het PLY-bestand heeft geen vertex-element.',
+  'parse.ply.noFaces': 'Deze PLY bevat geen driehoeken — puntenwolken worden nog niet ondersteund.',
+  'parse.ply.format': 'Niet-ondersteund PLY-formaat "{format}".',
+  'parse.ply.noVertices': 'Het PLY-bestand heeft geen hoekpunten.',
+  'parse.ply.type': 'Niet-ondersteund PLY-type "{type}".',
+  'parse.ply.missingXyz': 'In het vertex-element van de PLY ontbreekt x/y/z.',
+
+  'parse.obj.vertex': 'Ongeldig OBJ-hoekpunt op regel {line}.',
+  'parse.obj.faceIndex': 'Ongeldige OBJ-vlakindex op regel {line}.',
+  'parse.obj.noVertices': 'Het OBJ-bestand heeft geen hoekpunten.',
+  'parse.obj.noFaces': 'Deze OBJ bevat geen driehoeken — puntenwolken worden nog niet ondersteund.',
+
+  'parse.glb.invalid': 'Geen geldig GLB-bestand.',
+  'parse.glb.invalid.json': 'Geen geldig GLB-bestand: het begint niet met zijn JSON.',
+  'parse.glb.version': 'Dit is een bestand in glTF {version} — alleen glTF 2 wordt ondersteund.',
+  'parse.glb.jsonDamaged': 'Deze GLB kon niet worden gelezen: de JSON is beschadigd.',
+  'parse.glb.external': 'Deze GLB bewaart zijn gegevens in {uri}, een bestand ernaast — exporteer hem als één GLB met alles erin opgenomen.',
+  'parse.glb.meshopt': 'Deze GLB is met meshopt gecomprimeerd, en de decoder daarvoor kon niet worden geladen.',
+  'parse.glb.unpacksTooMuch': 'Deze GLB bevat uitgepakt meer gegevens dan ScanRuler kan openen.',
+  'parse.glb.compressedDamaged': 'De gecomprimeerde geometrie van deze GLB kon niet worden gedecodeerd — het bestand is beschadigd.',
+  'parse.glb.holdsTooMuch': 'Deze GLB bevat meer geometrie dan ScanRuler kan openen.',
+  'parse.glb.draco': 'Deze GLB is met Draco gecomprimeerd, en dat leest ScanRuler niet. Exporteer hem zonder Draco-compressie, of als STL, PLY of OBJ.',
+  'parse.glb.placesTooMuch': 'Deze GLB plaatst meer geometrie dan ScanRuler kan openen.',
+  'parse.glb.ring': 'De nodes van deze GLB verwijzen in een kring naar elkaar.',
+  'parse.glb.tooManyObjects': 'Deze GLB plaatst meer objecten dan ScanRuler kan openen.',
+  'parse.glb.noTriangles': 'Deze GLB bevat geen driehoeken — puntenwolken worden niet ondersteund.',
+
+  'parse.step.notStep': 'Dit is geen STEP-bestand volgens part 21 (geen ISO-10303-21-header).',
+  'parse.step.noGeometry': 'Het STEP-bestand bevat geen volume- of oppervlaktegeometrie die dit programma kan gebruiken — misschien is het een draadmodel of een export met alleen punten.',
+
+  'parse.3mf.archiveLimits': 'De 3MF overschrijdt de ondersteunde archiefgrootte.',
+  'parse.3mf.unit': 'De 3MF-eenheid "{unit}" is niet micron, millimeter, centimeter, inch, foot of meter.',
+  'parse.3mf.noModel': 'Deze 3MF bevat geen model.',
+  'parse.3mf.damaged': 'Deze 3MF kon niet worden uitgepakt — het bestand is beschadigd of geen 3MF.',
+  'parse.3mf.missingPath': 'Deze 3MF verwijst naar {path}, maar bevat dat niet.',
+  'parse.3mf.ring': 'De componenten van deze 3MF verwijzen in een kring naar elkaar.',
+  'parse.3mf.tooManyObjects': 'Deze 3MF plaatst meer objecten dan ScanRuler kan openen.',
+  'parse.3mf.missingObject': 'Deze 3MF verwijst naar object {id}, maar bevat dat niet.',
+  'parse.3mf.placesTooMuch': 'Deze 3MF plaatst meer geometrie dan ScanRuler kan openen.',
+  'parse.3mf.noTriangles': 'Deze 3MF bevat geen driehoeken van een onderdeel — puntenwolken en bestanden met alleen ondersteuningsmateriaal worden niet ondersteund.',
+
+  // ---- Wat de mesh-worker meldt ------------------------------------------------------------
+  'worker.noModel': 'Geen model geladen.',
+  'worker.noScan': 'Geen scan geladen.',
+  'worker.importGone': 'De voorbereide import is niet meer beschikbaar.',
+  'worker.needBoth': 'Laad eerst een scan en een referentiegeometrie.',
+  'worker.needReference': 'Laad eerst een referentiegeometrie.',
+  'worker.normalsNotScans': 'De verzonden normalen zijn niet die van de scan.',
+  'worker.sharpEdges': 'Scherpe randen zoeken…',
+  'worker.indexingReference': 'Referentiegeometrie indexeren…',
+  'worker.cuttingReference': 'Referentie verdelen tot de gevraagde dichtheid…',
+  'worker.movingReference': 'Referentie tegen de vervorming van de scan in verplaatsen…',
+  'worker.symmetry.marked': 'Gemarkeerd oppervlak voorbereiden om symmetrie te zoeken…',
+  'worker.symmetry.scan': 'Scan voorbereiden om symmetrie te zoeken…',
+  'worker.symmetry.firstLook': 'Symmetrievlak zoeken — eerste verkenning, ronde {pass}…',
+  'worker.symmetry.trying': 'Symmetrievlak zoeken — vlak {plane} van {planes} proberen…',
+  'worker.symmetry.refining': 'Symmetrievlak zoeken — verfijnen, ronde {pass}…',
+  'worker.directions': 'Richtingen van het onderdeel aflezen…',
+  'worker.thickness.indexing': 'Scan indexeren voor de wanddikte…',
+  'worker.thickness.measuring': 'Wanddikte meten — {percent}%…',
+  'worker.reference.preparing': 'Scan voorbereiden voor de kaart op de referentie…',
+  'worker.reference.cutting': 'Referentie verdelen in meetwaarden om de {spacing} mm…', // units-ok: gemaakt in de worker, die geen weergave-eenheden kent
+  'worker.reference.measuring': 'Referentie meten ten opzichte van de scan — {percent}%…',
+  'worker.volume.preparing': 'Scan voorbereiden voor de volumefout…',
+  'worker.deviation.measuring': 'Scan meten ten opzichte van de referentie — {percent}%…',
+} satisfies Translation<typeof en>

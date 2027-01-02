@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import type en from '../en/bores'
+import type { Translation } from '../../../../src/i18n'
+
+// Taille des trous : le panneau, les marques sur la pièce, ce que dit l’outil.
+export default {
+  // ---- Taille des trous : l’outil ----------------------------------------------
+  'mesh.panel.tool.bore': 'Taille des trous',
+  'mesh.panel.tool.bore.title': 'Agrandir ou réduire le diamètre d’un trou rond ou d’un bossage — un trou imprimé trop serré, un axe trop lâche —, la surface qui l’entoure suivant le mouvement, sans rien déchirer ni transpercer',
+  'mesh.bore.name': 'Taille des trous',
+  'mesh.bore.info.title': 'Taille des trous',
+  'mesh.bore.info.what': 'Trouve tous les trous ronds et les bossages du maillage — une paroi cylindrique qui fait presque tout le tour de son axe — et les dessine en vert sur la pièce. Cliquez sur l’un d’eux pour le choisir, saisissez le diamètre voulu, et il est mis à cette taille.',
+  'mesh.bore.info.how': 'La paroi s’écarte de son axe ou s’en rapproche en ligne droite\u00a0: un trou à facettes reste donc le même polygone sur le nouveau cercle, et un scan garde sa texture. La surface qui l’entoure — la face où il débouche, un chanfrein, le fond d’un lamage — suit sur une bande et s’arrête avant toute autre paroi.',
+  'mesh.bore.info.safe': 'Aucun triangle n’est ajouté ni retiré, et le résultat est vérifié\u00a0: rien de retourné, rien de transpercé. Une taille qui ne convient pas est refusée, avec l’indication de la plus grande — ou de la plus petite — qui convient.',
+  'mesh.bore.looking': 'Recherche de trous ronds et de bossages…',
+  'mesh.bore.found': 'Éléments trouvés',
+  'mesh.bore.info.boolean': 'Ajouter / couper procède plutôt par opération booléenne\u00a0: un cylindre du nouveau diamètre est découpé dans la pièce, ou de la matière est ajoutée, sans que la surface qui l’entoure ne bouge — un chanfrein est recoupé jusqu’à la nouvelle paroi, un trou borgne n’est pas approfondi, un bossage n’est pas rehaussé, et un trou qui débouche dans une face inclinée se termine le long de cette face. Le maillage doit être fermé.',
+  'mesh.bore.mode': 'Méthode',
+  'mesh.bore.mode.label': 'Méthode de changement de taille',
+  'mesh.bore.mode.move': 'Déplacer la paroi',
+  'mesh.bore.mode.move.title': 'Déplacer la paroi vers l’extérieur ou l’intérieur, la surface qui l’entoure suivant le mouvement — aucun triangle ajouté ni retiré',
+  'mesh.bore.mode.boolean': 'Ajouter / couper',
+  'mesh.bore.mode.boolean.title': 'Découper dans la pièce un cylindre du nouveau diamètre, ou ajouter de la matière, par opération booléenne — la surface qui l’entoure reste en place\u202f; le maillage doit être fermé',
+  'mesh.history.setBoreMode': 'choisir la méthode de changement de taille d’un trou',
+  'mesh.status.resized.hole.boolean': 'Diamètre du trou passé de {from} à {to}, par opération booléenne.',
+  'mesh.status.resized.boss.boolean': 'Diamètre du bossage passé de {from} à {to}, par opération booléenne.',
+  'mesh.copy.edit.bore.hole.boolean': 'Trou Ø{from} passé à Ø{to} par opération booléenne',
+  'mesh.copy.edit.bore.boss.boolean': 'Bossage Ø{from} passé à Ø{to} par opération booléenne',
+  'mesh.bore.none': 'Aucun trou rond ni bossage trouvé. Un congé ou l’extrémité arrondie d’une rainure n’en est pas un\u00a0: il n’en fait pas assez le tour.',
+  'mesh.bore.hint': '<b>Cliquez</b> sur un trou ou un bossage de la pièce — ils sont dessinés en vert.',
+  'mesh.bore.current': 'Diamètre actuel',
+  'mesh.bore.diameter': 'Nouveau diamètre',
+  'mesh.bore.diameter.hint': 'Le diamètre que doit avoir le trou ou le bossage. S’il est à facettes, ses sommets restent sur le nouveau cercle.',
+  'mesh.bore.run.hole': 'Redimensionner le trou',
+  'mesh.bore.run.boss': 'Redimensionner le bossage',
+  'mesh.bore.running': 'Redimensionnement…',
+  'mesh.bore.label': 'Ø{diameter}',
+  'mesh.bore.progress': 'Recherche de trous ronds et de bossages…',
+  'mesh.bore.resizing': 'Redimensionnement…',
+  'mesh.history.bore': 'redimensionner un trou',
+  'mesh.session.bore.pick': 'Choisissez d’abord un trou ou un bossage — cliquez dessus sur la pièce — et saisissez le diamètre voulu.',
+  'mesh.status.resizing': 'Redimensionnement…',
+  'mesh.status.resized.hole': 'Diamètre du trou passé de {from} à {to}\u202f; la surface qui l’entoure a suivi en {n} points.',
+  'mesh.status.resized.boss': 'Diamètre du bossage passé de {from} à {to}\u202f; la surface qui l’entoure a suivi en {n} points.',
+  'mesh.copy.edit.bore.hole': 'Trou Ø{from} passé à Ø{to}',
+  'mesh.copy.edit.bore.boss': 'Bossage Ø{from} passé à Ø{to}',
+
+  // ---- Taille des trous : les refus --------------------------------------------
+  'mesh.bore.error.none': 'Il n’y a plus de trou rond ni de bossage à cet endroit — choisissez-en un parmi ceux trouvés.',
+  'mesh.bore.error.size': 'Indiquez un diamètre supérieur à zéro.',
+  'mesh.bore.error.same': 'Il a déjà cette taille.',
+  'mesh.bore.error.stuck.hole': 'Ce trou ne peut pas être redimensionné\u00a0: la surface qui l’entoure n’a pas la place de suivre.',
+  'mesh.bore.error.stuck.boss': 'Ce bossage ne peut pas être redimensionné\u00a0: la surface qui l’entoure n’a pas la place de suivre.',
+  'mesh.bore.error.largest.hole': 'Le trou empiéterait sur la surface qui l’entoure. {diameter} est le plus grand diamètre possible.',
+  'mesh.bore.error.largest.boss': 'Le bossage empiéterait sur la surface qui l’entoure. {diameter} est le plus grand diamètre possible.',
+  'mesh.bore.error.smallest.hole': 'La surface qui entoure le trou se replierait sur elle-même. {diameter} est le plus petit diamètre possible.',
+  'mesh.bore.error.smallest.boss': 'La surface qui entoure le bossage se replierait sur elle-même. {diameter} est le plus petit diamètre possible.',
+} satisfies Translation<typeof en>

@@ -23,6 +23,8 @@ export interface Language {
 export const LANGUAGES: readonly Language[] = [
   { id: 'de', name: 'Deutsch', partial: true },
   { id: 'en', name: 'English' },
+  { id: 'fr', name: 'Français', partial: true },
+  { id: 'nl', name: 'Nederlands', partial: true },
 ]
 
 const LANGUAGE_KEY = 'scanruler.lang'

@@ -5,6 +5,18 @@ bar and the imprint is the entry it belongs to; the `.scanruler` projects it
 saves carry the same number as `appVersion`. How a release is cut is in
 `docs/development.md` under "Releases".
 
+## Unreleased
+
+- **French and Dutch** (2027-01-02). Settings → **Language** now offers
+  **Français** and **Nederlands** beside German, over the same ground: the
+  top bar, Settings and the imprint, opening, saving and exporting, and the
+  workspaces **3D Measure**, **2D Measure**, **Deviation**, **Wall
+  thickness** and **Mesh Tools**. Still English, as in German: the Reverse
+  engineer, the reports that are copied out or written to a file, and
+  everything an agent reads and writes. Both are marked as partial, so they
+  are chosen in Settings or with `?lang=fr` and `?lang=nl`, never from the
+  browser's language.
+
 ## 0.15.14 — 2026-12-30
 
 - **Faster Build solid on freeform parts** (2026-12-30).
