@@ -18,6 +18,7 @@
 // All coordinates are millimetres, angles radians.
 
 import type { FitData, Vec3 } from './types'
+import { hasStepForm } from './elements/kinds'
 import { orthoBasis } from './fit/linalg'
 import { isFullTurn, type ArcGeometry, type SplineGeometry } from './section/lift'
 import { addScaled } from './vec'
@@ -117,6 +118,15 @@ function writeElement(w: StepWriter, name: string, fit: StepGeometry): number {
       const surf = w.add(`TOROIDAL_SURFACE('',#${pl},${num(Math.max(fit.majorRadius, 1e-6))},${num(Math.max(fit.minorRadius, 1e-6))})`)
       return w.add(`RECTANGULAR_TRIMMED_SURFACE('${label}',#${surf},0.,${num(TWO_PI)},0.,${num(TWO_PI)},.T.,.T.)`)
     }
+
+    // STEP has no paraboloid surface. A surface of revolution sweeping a
+    // PARABOLA would do, but the surface is trimmed by the parabola's
+    // parameter, which ISO 10303-42 and Open CASCADE's reader scale
+    // differently (2·f·t against ρ), so the paraboloid would arrive at one size
+    // here and another there; and as a body it reads back invalid. The
+    // buildStepFile leaves paraboloids out.
+    case 'paraboloid':
+      throw new Error('A paraboloid has no STEP form.')
 
     // A circle is a curve in either form, the way a line is: reference
     // geometry to sketch against, not a body.
@@ -333,6 +343,7 @@ export function buildStepFile(
   style: StepStyle = 'solids',
   sections: StepSection[] = [],
 ): string {
+  elements = elements.filter((e) => hasStepForm(e.fit.kind))
   const w = new StepWriter()
   const { shape, geomCtx } = writeContext(w, sourceName)
   const root =

@@ -17,8 +17,10 @@ export type RefRole = 'point' | 'axis' | 'plane'
 
 const ROLE_PROVIDERS: Record<RefRole, readonly ElementKind[]> = {
   // A torus is its ring's centre as a point, as a circle is (issue 46).
-  point: ['point', 'sphere', 'circle', 'torus'],
-  axis: ['line', 'cylinder', 'cone', 'circle', 'torus'],
+  // A paraboloid is its vertex as a point and its axis as an axis; the
+  // focus is a construction of its own (point-focus).
+  point: ['point', 'sphere', 'circle', 'torus', 'paraboloid'],
+  axis: ['line', 'cylinder', 'cone', 'circle', 'torus', 'paraboloid'],
   plane: ['plane'],
 }
 
@@ -29,7 +31,7 @@ export function providesRole(kind: ElementKind, role: RefRole): boolean {
 /** The one role an element kind plays in a measurement. */
 export function roleOf(kind: ElementKind): RefRole {
   if (kind === 'plane') return 'plane'
-  if (kind === 'line' || kind === 'cylinder' || kind === 'cone' || kind === 'torus') return 'axis'
+  if (kind === 'line' || kind === 'cylinder' || kind === 'cone' || kind === 'torus' || kind === 'paraboloid') return 'axis'
   return 'point'
 }
 
@@ -50,7 +52,7 @@ export function slotTakes(slot: SlotRoles, kind: ElementKind): boolean {
 
 /** The point an element stands for, or null if it has none. */
 export function refPoint(fit: FitData): Vec3 | null {
-  return fit.kind === 'point' || fit.kind === 'sphere' || fit.kind === 'circle' || fit.kind === 'torus'
+  return fit.kind === 'point' || fit.kind === 'sphere' || fit.kind === 'circle' || fit.kind === 'torus' || fit.kind === 'paraboloid'
     ? fit.center
     : null
 }
@@ -75,6 +77,11 @@ export function refAxis(fit: FitData): AxisRef | null {
   // A torus's axis is the ring's; the tube radius stands in for its reach
   // along the axis, as the circle's radius does.
   if (fit.kind === 'torus') return { origin: fit.center, dir: fit.axis, halfLength: fit.minorRadius }
+  // A paraboloid's axis starts at its vertex and runs out past the focus, and
+  // a measurement is as likely to be taken at the focus as at the rim plane,
+  // so the half-length covers both: the depth alone is tiny on a shallow
+  // patch and would warn of every foot beyond it.
+  if (fit.kind === 'paraboloid') return { origin: fit.center, dir: fit.axis, halfLength: Math.max(fit.depth, fit.focalLength) }
   // A circle's axis is its normal through the center. The radius stands in for
   // the measured extent — the circle was measured in its own plane, so a foot
   // landing much further out than that along the axis deserves the warning.

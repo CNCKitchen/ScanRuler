@@ -41,6 +41,7 @@ export default {
   'kind.cone': 'Kegel',
   'kind.circle': 'Kreis',
   'kind.torus': 'Torus',
+  'kind.paraboloid': 'Paraboloid',
   'kind.point.noun': 'Punkt',
   'kind.line.noun': 'Linie',
   'kind.plane.noun': 'Ebene',
@@ -49,6 +50,7 @@ export default {
   'kind.cone.noun': 'Kegel',
   'kind.circle.noun': 'Kreis',
   'kind.torus.noun': 'Rundung',
+  'kind.paraboloid.noun': 'Paraboloid',
   'kind.element.noun': 'Element',
 
   'plane.x': 'YZ-Ebene',

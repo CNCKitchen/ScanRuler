@@ -191,6 +191,7 @@ export default {
   'deviation.target.is.plane': 'plane, {u} × {v} as drawn',
   'deviation.target.is.cylinder': 'cylinder, ⌀{diameter} × {length} as drawn',
   'deviation.target.is.torus': 'torus, tube R {tube} on a ring ⌀{ring}',
+  'deviation.target.is.paraboloid': 'paraboloid, f {focal}, ⌀{diameter} as drawn',
   'deviation.target.is.sphere': 'sphere, ⌀{diameter}',
 
   'deviation.region': 'Measured region',

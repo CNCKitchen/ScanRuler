@@ -21,6 +21,7 @@ import {
   scale,
   sub,
 } from '../vec'
+import { focusOf, paraboloidOfFit } from '../fit/paraboloid'
 import { orthoBasis } from '../fit/linalg'
 import { fmtLen, type DisplayUnits } from '../units'
 import { msg, MessageError, type Message, type Words } from '../../i18n'
@@ -163,6 +164,15 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     params: [],
   },
   {
+    id: 'point-focus',
+    kind: 'point',
+    mode: 'construct',
+    label: msg('method.point-focus'),
+    hint: msg('method.point-focus.hint'),
+    slots: [{ role: 'point', label: msg('slot.paraboloid'), kinds: ['paraboloid'] }],
+    params: [],
+  },
+  {
     id: 'point-three-planes',
     kind: 'point',
     mode: 'construct',
@@ -218,7 +228,7 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     mode: 'construct',
     label: msg('method.line-axis'),
     hint: msg('method.line-axis.hint'),
-    slots: [{ role: 'axis', label: msg('slot.cylinderConeTorusOrCircle') }],
+    slots: [{ role: 'axis', label: msg('slot.cylinderConeTorusParaboloidOrCircle') }],
     params: [],
   },
   {
@@ -466,6 +476,15 @@ export const CREATION_METHODS: readonly CreationMethod[] = [
     mode: 'fit',
     label: msg('method.torus-fit'),
     hint: msg('method.torus-fit.hint'),
+    slots: [],
+    params: [],
+  },
+  {
+    id: 'fit',
+    kind: 'paraboloid',
+    mode: 'fit',
+    label: msg('method.paraboloid-fit'),
+    hint: msg('method.paraboloid-fit.hint'),
     slots: [],
     params: [],
   },
@@ -824,6 +843,12 @@ export function evaluateConstruction(
       return { kind: 'point', center: pointOf(refs[0], 'Feature'), ...NO_FIT_STATS } satisfies PointFit
     }
 
+    case 'point-focus': {
+      const p = refs[0]
+      if (p.kind !== 'paraboloid') throw new ConstructionError(msg('construct.error.focusNeedsParaboloid'))
+      return { kind: 'point', center: focusOf(paraboloidOfFit(p)), ...NO_FIT_STATS } satisfies PointFit
+    }
+
     case 'point-three-planes': {
       const [a, b, c] = [0, 1, 2].map((i) => need(refPlane(refs[i]), (['planeA', 'planeB', 'planeC'] as const)[i]))
       for (const [x, y, nx, ny] of [[a, b, 'A', 'B'], [a, c, 'A', 'C'], [b, c, 'B', 'C']] as const) {
@@ -1098,6 +1123,8 @@ export function describeConstruction(
       return msg('construct.is.plane-midplane', { a, b })
     case 'point-center':
       return msg('construct.is.point-center', { a })
+    case 'point-focus':
+      return msg('construct.is.point-focus', { a })
     case 'point-three-planes':
       return msg('construct.is.point-three-planes', { a, b, c })
     case 'point-line-line':

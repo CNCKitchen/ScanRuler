@@ -2,10 +2,11 @@
 // The ways measurements leave the tool as geometry: the created elements as
 // analytic STEP, and the scan itself as a mesh (STL or 3MF) or a point cloud
 // in the pose it is shown in.
-import { msg, wordsOf, type Words } from '../i18n'
+import { msg, wordsOf, type Words, sentences } from '../i18n'
 import type { RefObject } from 'react'
 import { drawnFit } from '../core/elements/assumed'
 import type { StepSection } from '../core/exportStep'
+import { hasStepForm } from '../core/elements/kinds'
 import { buildMeshFile, type MeshFormat } from '../core/exportMesh'
 import type { CloudFormat } from '../core/exportPointCloud'
 import { computeVertexNormals } from '../core/geometry/normals'
@@ -120,7 +121,8 @@ export const saveBuilt = (file: BuiltFile | null) => {
  *  to export. */
 export async function buildElementsStep(): Promise<BuiltFile | null> {
   const store = useStore.getState()
-  const els = store.elements.filter((e) => e.fit)
+  const els = store.elements.filter((e) => e.fit && hasStepForm(e.fit.kind))
+  const left = stepLeftOut()
   const groups = sectionStepGroups()
   const onSections = groups.reduce((n, g) => n + g.elements.length, 0)
   const blocks = groups.reduce((n, g) => n + (g.prisms?.length ?? 0), 0)
@@ -153,18 +155,29 @@ export async function buildElementsStep(): Promise<BuiltFile | null> {
   if (blocks && store.stepStyle === 'solids') what.push(msg('export.step.shadows', { n: blocks }))
   const went = what.reduce((a, b) => msg('export.step.and', { a, b }))
   const style = store.stepStyle === 'solids' ? 'solids' : 'surfaces'
+  const done = assumed
+    ? msg('export.step.done.assumed', { style, what: went, name, assumed: msg('export.step.assumed', { n: assumed }) })
+    : msg('export.step.done', { style, what: went, name })
   return {
     name,
     mimeType: 'model/step',
     bytes: textBytes(text),
-    status: assumed
-      ? msg('export.step.done.assumed', { style, what: went, name, assumed: msg('export.step.assumed', { n: assumed }) })
-      : msg('export.step.done', { style, what: went, name }),
+    status: left ? sentences([done, msg('export.step.leftOut', { n: left })]) : done,
   }
 }
 
-/** Hand the created elements over as analytic STEP geometry. */
-export const exportElementsStep = () => runExport(async () => saveBuilt(await buildElementsStep()))
+/** How many elements the STEP file leaves out: the paraboloids, which STEP
+ *  has no surface for. */
+export const stepLeftOut = (): number => useStore.getState().elements.filter((e) => e.fit && !hasStepForm(e.fit.kind)).length
+
+/** Hand the created elements over as analytic STEP geometry. With nothing
+ *  but paraboloids to write, say what was left out rather than nothing. */
+export const exportElementsStep = () =>
+  runExport(async () => {
+    const built = await buildElementsStep()
+    if (built) saveBuilt(built)
+    else if (stepLeftOut()) useStore.getState().setStatus(msg('export.step.onlyLeftOut', { n: stepLeftOut() }))
+  })
 
 /** The scan as a mesh file — an STL or a 3MF — in the pose it is being
  *  shown in. Null with no scan on the viewport.

@@ -92,6 +92,7 @@ const ORIENTABLE_KINDS: readonly ElementKind[] = [
   'cone',
   'circle',
   'torus',
+  'paraboloid',
 ]
 
 export type OrientableFit = Exclude<FitData, { kind: 'point' | 'sphere' }>

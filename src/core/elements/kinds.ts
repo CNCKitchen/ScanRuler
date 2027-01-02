@@ -22,13 +22,19 @@ export interface ElementKindInfo {
 // The words themselves are the languages' (src/locales, kind.<id> and
 // kind.<id>.noun): on screen a kind is named with t(`kind.${id}`). `label`
 // and `noun` here are the English of those — what an agent is told.
-const KIND_IDS = ['point', 'line', 'plane', 'sphere', 'cylinder', 'cone', 'circle', 'torus'] as const
+const KIND_IDS = ['point', 'line', 'plane', 'sphere', 'cylinder', 'cone', 'circle', 'torus', 'paraboloid'] as const
 
 export const ELEMENT_KINDS: readonly ElementKindInfo[] = KIND_IDS.map((id) => ({
   id,
   label: english(msg(`kind.${id}`)),
   noun: english(msg(`kind.${id}.noun`)),
 }))
+
+/** Whether a kind can be written to a STEP file at all. STEP has no paraboloid
+ *  surface, so those are left out of every file. Here, with the other light
+ *  facts about kinds, so the export's caller can count them without loading
+ *  the writer. */
+export const hasStepForm = (kind: string): boolean => kind !== 'paraboloid'
 
 export function elementKindInfo(id: ElementKind): ElementKindInfo {
   const info = ELEMENT_KINDS.find((k) => k.id === id)

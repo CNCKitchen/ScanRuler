@@ -585,6 +585,16 @@ const ICONS = {
       <circle className="i-dt" cx="9" cy="16.5" r="1" />
     </>
   ),
+  elParaboloid: (
+    <>
+      <path className="i-f" d="M3 7c0 8.5 4.2 13.5 9 13.5S21 15.5 21 7a9 2.6 0 0 1-18 0Z" />
+      <ellipse className="i-f" cx="12" cy="7" rx="9" ry="2.6" />
+      <circle className="i-dt" cx="8" cy="12" r="1" />
+      <circle className="i-dt" cx="15.5" cy="11.5" r="1" />
+      <circle className="i-dt" cx="12" cy="16" r="1" />
+      <circle className="i-dt" cx="17.3" cy="15" r="1" />
+    </>
+  ),
   elCircle: (
     <>
       <circle className="i-a" cx="12" cy="12" r="8" />

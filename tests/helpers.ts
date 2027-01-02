@@ -436,3 +436,40 @@ export function unit(v: Vec3): Vec3 {
   const l = Math.hypot(v[0], v[1], v[2])
   return [v[0] / l, v[1] / l, v[2] / l]
 }
+
+/** A paraboloid z = ρ²/4f out to `radius` about Z, opening along +Z, as a
+ *  triangle soup on a polar grid; with `skirt` a flat annulus that wide
+ *  round its rim, at the rim's height — what a fit must stop at. */
+export function paraboloidSoup(f: number, radius: number, { skirt = 0, rings = 40, segments = 96 } = {}): Float32Array {
+  const rimZ = (radius * radius) / (4 * f)
+  const at = (rho: number, th: number): [number, number, number] => [rho * Math.cos(th), rho * Math.sin(th), rho <= radius ? (rho * rho) / (4 * f) : rimZ]
+  const rhos: number[] = []
+  for (let i = 0; i <= rings; i++) rhos.push((radius * i) / rings)
+  if (skirt > 0) for (let i = 1; i <= 6; i++) rhos.push(radius + (skirt * i) / 6)
+  const tris: number[] = []
+  for (let i = 0; i + 1 < rhos.length; i++) {
+    for (let k = 0; k < segments; k++) {
+      const t0 = (2 * Math.PI * k) / segments, t1 = (2 * Math.PI * (k + 1)) / segments
+      const a = at(rhos[i], t0), b = at(rhos[i], t1), c = at(rhos[i + 1], t1), d = at(rhos[i + 1], t0)
+      tris.push(...a, ...b, ...c, ...a, ...c, ...d)
+    }
+  }
+  return Float32Array.from(tris)
+}
+
+/** A height field z = fn(x, y) over [−R, R]² as a triangle soup on an n × n
+ *  grid, a deterministic ripple of amplitude `noise` added to z. */
+export function heightFieldSoup(fn: (x: number, y: number) => number, R: number, n = 60, noise = 0): Float32Array {
+  const P = (i: number, j: number): [number, number, number] => {
+    const x = -R + (2 * R * i) / n, y = -R + (2 * R * j) / n
+    return [x, y, fn(x, y) + noise * Math.sin(i * 12.9 + j * 78.2) * 0.5]
+  }
+  const tris: number[] = []
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1)
+      tris.push(...a, ...b, ...c, ...a, ...c, ...d)
+    }
+  }
+  return Float32Array.from(tris)
+}

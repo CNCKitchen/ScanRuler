@@ -182,6 +182,7 @@ export default {
   'deviation.target.is.plane': 'Ebene, {u} × {v} wie gezeichnet',
   'deviation.target.is.cylinder': 'Zylinder, ⌀{diameter} × {length} wie gezeichnet',
   'deviation.target.is.torus': 'Torus, Rohr R {tube} auf einem Ring ⌀{ring}',
+  'deviation.target.is.paraboloid': 'Paraboloid, f {focal}, ⌀{diameter} wie gezeichnet',
   'deviation.target.is.sphere': 'Kugel, ⌀{diameter}',
 
   'deviation.region': 'Gemessener Bereich',

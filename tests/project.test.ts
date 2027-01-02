@@ -279,6 +279,41 @@ describe('writing a project back onto the stores', () => {
     expect(sessionIsDirty()).toBe(true)
   })
 
+  it('keeps a paraboloid through a save, and opens a project from before there was one', () => {
+    const { manifest } = collectProject(sources(), null, '0.1.0')
+    const fit = {
+      kind: 'paraboloid', center: [1, 2, 3], axis: [0, 0.6, 0.8], focalLength: 12.5, diameter: 80, depth: 32,
+      sigma: 0.02, usedPoints: 900, regionSize: 1000, formError: 0.2, residualMin: -0.1, residualMax: 0.1,
+    }
+    manifest.scan!.elements = [
+      {
+        id: 1,
+        kind: 'paraboloid',
+        name: 'Paraboloid 1',
+        color: '#abc',
+        source: { type: 'fitted', seeds: [10], settings: { method: 'gaussian', sigma: 3 } },
+        status: 'done',
+        visible: true,
+        fit: fit as never,
+      },
+    ]
+    // As an older build saved it: no counter for a kind it did not have.
+    delete (manifest.scan!.nextOfKind as Record<string, number>).paraboloid
+    const saved = JSON.parse(JSON.stringify(manifest))
+    expect(() => validateManifest(saved)).not.toThrow()
+    applyScanPart(saved.scan)
+    const s = useStore.getState()
+    expect(s.elements[0].kind).toBe('paraboloid')
+    expect(s.elements[0].fit).toEqual(fit)
+    expect(s.nextOfKind.paraboloid).toBe(1)
+    // And a project with no paraboloid in it opens as it did: the same names.
+    const plain = JSON.parse(JSON.stringify(collectProject(sources(), null, '0.1.0').manifest))
+    delete plain.scan.nextOfKind.paraboloid
+    expect(() => validateManifest(plain)).not.toThrow()
+    applyScanPart(plain.scan)
+    expect(useStore.getState().nextOfKind).toMatchObject({ sphere: 1, torus: 1, paraboloid: 1 })
+  })
+
   it('restores the deviation, thickness and flat parts', () => {
     useDeviation.setState({
       tolerance: 0.25,

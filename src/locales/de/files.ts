@@ -79,6 +79,8 @@ export default {
     other: '{what} nach {name} exportiert, als Konstruktionsflächen — {assumed}.',
   },
   'export.step.assumed': { one: '{n} mit seinem angenommenen Ø', other: '{n} mit ihrem angenommenen Ø' },
+  'export.step.leftOut': { one: '{n} Paraboloid nicht geschrieben (STEP hat keine Paraboloidfläche).', other: '{n} Paraboloide nicht geschrieben (STEP hat keine Paraboloidfläche).' },
+  'export.step.onlyLeftOut': { one: 'Nichts zu exportieren — {n} Paraboloid nicht geschrieben (STEP hat keine Paraboloidfläche).', other: 'Nichts zu exportieren — {n} Paraboloide nicht geschrieben (STEP hat keine Paraboloidfläche).' },
   'export.mesh.done': { one: 'Scan nach {name} exportiert — {n} Dreieck.', other: 'Scan nach {name} exportiert — {n} Dreiecke.' },
   'export.mesh.done.moved': { one: 'Scan nach {name} exportiert — {n} Dreieck, in seiner ausgerichteten Lage.', other: 'Scan nach {name} exportiert — {n} Dreiecke, in seiner ausgerichteten Lage.' },
   'export.cloud.done': { one: 'Punktwolke nach {name} exportiert — {n} Punkt.', other: 'Punktwolke nach {name} exportiert — {n} Punkte.' },

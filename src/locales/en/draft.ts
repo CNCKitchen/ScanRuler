@@ -314,4 +314,16 @@ export default {
   /** R is the torus's large radius, r the tube's. {limit} is a length with its unit. Not a sentence of its own: it follows a dash or a colon. */
   'fit.torus.why.major': 'R {R} is past the limit of {times} × the scan\'s diagonal ({limit}) — the surface bends too little the long way to place the spine; fit a cylinder or a B-spline surface',
   'fit.torus.why.minor': 'r {r} is past the limit of half the scan\'s diagonal ({limit})',
+
+  'fit.paraboloid.atPoint': 'Couldn\'t fit a paraboloid at this point — try clicking on the middle of the surface.',
+  /** {why} is one of the fit.paraboloid.why entries. */
+  'fit.paraboloid.atPoint.refused': 'Couldn\'t fit a paraboloid at this point: the one found was turned down — {why}.',
+  'fit.paraboloid.marked': 'Couldn\'t fit a paraboloid to the marked surface — it has to curve two ways, like a mirror or an antenna reflector. Mark more of it.',
+  'fit.paraboloid.marked.refused': 'Couldn\'t fit a paraboloid to the marked surface: {why}.',
+  /** Not sentences of their own: they follow a dash or a colon. {off}, {f}, {limit}, {sigma} and {diagonal} are lengths with their unit. */
+  'fit.paraboloid.why.none': 'no paraboloid',
+  'fit.paraboloid.why.vertex': 'the vertex lies {times} × the fitted region\'s diagonal from it ({off}), past the limit of {max} — the surface is too nearly flat, or curves one way only like a cylinder or a saddle, to be a paraboloid; fit a plane or a cylinder',
+  'fit.paraboloid.why.deep': 'it is {times} × as deep as it is wide over the fitted region, past the limit of {max} — a spike or a tube more than a paraboloid; fit a cone or a cylinder',
+  'fit.paraboloid.why.focal': 'the focal length {f} is past the limit of {times} × the scan\'s diagonal ({limit}) — the surface bends too little to place a focus; fit a plane or a sphere',
+  'fit.paraboloid.why.scatter': 'the points scatter σ {sigma} about it, over {percent} % of the fitted region\'s diagonal ({diagonal}) — they are not one smooth paraboloid',
 } as const

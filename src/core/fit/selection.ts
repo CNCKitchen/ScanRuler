@@ -16,7 +16,7 @@ export const MIN_SELECTED = 20
 
 /** What is being marked, as the refusal names it. A language that declines
  *  writes the sentence out for each (fit.marked.few). */
-export type MarkedSurface = 'surface' | 'cylindrical surface' | 'conical surface' | 'sphere' | 'round'
+export type MarkedSurface = 'surface' | 'cylindrical surface' | 'conical surface' | 'sphere' | 'round' | 'paraboloid'
 
 export function requireSelection(selection: Uint32Array, what: MarkedSurface): void {
   if (selection.length < MIN_SELECTED) {

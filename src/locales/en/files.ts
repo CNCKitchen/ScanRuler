@@ -82,6 +82,8 @@ export default {
     other: '{what} exported to {name} as construction surfaces — {assumed}.',
   },
   'export.step.assumed': { one: '{n} at its assumed Ø', other: '{n} at their assumed Ø' },
+  'export.step.leftOut': { one: '{n} paraboloid not written (STEP has no paraboloid surface).', other: '{n} paraboloids not written (STEP has no paraboloid surface).' },
+  'export.step.onlyLeftOut': { one: 'Nothing to export — {n} paraboloid not written (STEP has no paraboloid surface).', other: 'Nothing to export — {n} paraboloids not written (STEP has no paraboloid surface).' },
   // The scan as a mesh, and as a point cloud.
   'export.mesh.done': { one: 'Scan exported to {name} — {n} triangle.', other: 'Scan exported to {name} — {n} triangles.' },
   'export.mesh.done.moved': { one: 'Scan exported to {name} — {n} triangle, in its aligned position.', other: 'Scan exported to {name} — {n} triangles, in its aligned position.' },

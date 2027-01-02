@@ -47,6 +47,7 @@ export default {
   'kind.cone': 'Cone',
   'kind.circle': 'Circle',
   'kind.torus': 'Torus',
+  'kind.paraboloid': 'Paraboloid',
   'kind.point.noun': 'point',
   'kind.line.noun': 'line',
   'kind.plane.noun': 'plane',
@@ -55,6 +56,7 @@ export default {
   'kind.cone.noun': 'cone',
   'kind.circle.noun': 'circle',
   'kind.torus.noun': 'round',
+  'kind.paraboloid.noun': 'paraboloid',
   'kind.element.noun': 'element',
 
   'plane.x': 'YZ plane',

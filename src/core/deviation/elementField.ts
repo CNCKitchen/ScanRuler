@@ -30,19 +30,20 @@
 // the element keeps its value, so the display's max search distance stays a
 // pure display control that can be dragged either way without recomputing.
 
-import type { CylinderFit, FitData, PlaneFit, SphereFit, TorusFit } from '../types'
+import type { CylinderFit, FitData, ParaboloidFit, PlaneFit, SphereFit, TorusFit } from '../types'
+import { paraboloidFoot, paraboloidOfFit } from '../fit/paraboloid'
 import { writeDirection } from './deflection'
 import { fmtLen, type DisplayUnits } from '../units'
 import { msg, type Message } from '../../i18n'
 
-/** The kinds a signed deviation can be measured against: the three with a
+/** The kinds a signed deviation can be measured against: the ones with a
  *  surface and therefore two sides. A point and a line have neither — the
  *  distance to them is unsigned, so there is no zero for a scale to run warm
  *  and cool around, and a map of one would be a different instrument. */
-export type ElementTarget = PlaneFit | CylinderFit | SphereFit | TorusFit
+export type ElementTarget = PlaneFit | CylinderFit | SphereFit | TorusFit | ParaboloidFit
 
 export function isDeviationTarget(fit: FitData | undefined): fit is ElementTarget {
-  return fit !== undefined && (fit.kind === 'plane' || fit.kind === 'cylinder' || fit.kind === 'sphere' || fit.kind === 'torus')
+  return fit !== undefined && (fit.kind === 'plane' || fit.kind === 'cylinder' || fit.kind === 'sphere' || fit.kind === 'torus' || fit.kind === 'paraboloid')
 }
 
 /** Which side of the element the material is on: `1` the element's own outward
@@ -160,6 +161,26 @@ function probeElement(fit: ElementTarget, x: number, y: number, z: number, out: 
     out.oz = sz / d
     // The ring is drawn whole, as the sphere is.
     out.inside = true
+    return
+  }
+
+  if (fit.kind === 'paraboloid') {
+    // Out of the surface, away from the focus, from the nearest point of the
+    // surface — and only where that point is within the rim the fit reached,
+    // as a cylinder's is within its length.
+    const foot = paraboloidFoot(paraboloidOfFit(fit), x, y, z)
+    out.offset = foot.offset
+    if (!foot.normal) {
+      out.ox = 0
+      out.oy = 0
+      out.oz = 0
+      out.inside = false
+      return
+    }
+    out.ox = foot.normal[0]
+    out.oy = foot.normal[1]
+    out.oz = foot.normal[2]
+    out.inside = foot.footRho <= fit.diameter / 2
     return
   }
 
@@ -281,6 +302,9 @@ export function describeTarget(fit: ElementTarget, units: DisplayUnits = 'mm'): 
   }
   if (fit.kind === 'torus') {
     return msg('deviation.target.is.torus', { tube: len(fit.minorRadius, 3), ring: len(2 * fit.majorRadius, 3) })
+  }
+  if (fit.kind === 'paraboloid') {
+    return msg('deviation.target.is.paraboloid', { focal: len(fit.focalLength, 3), diameter: len(fit.diameter, 3) })
   }
   return msg('deviation.target.is.sphere', { diameter: len(2 * fit.radius, 3) })
 }
